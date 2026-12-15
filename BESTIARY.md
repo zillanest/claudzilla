@@ -16,6 +16,7 @@ Each plugin installs as its own part, except `primer`, which always installs. Pi
 | `colophon` | Draws the status line under the prompt: folder, branch, context and limit meters, model and session. A colophon is the note at the foot of a book that says how it was made. |
 | `envoy` | Lets sessions on different machines in your local network message each other, once you accept the sending machine: an envoy presents credentials at a foreign court and speaks once they are accepted. It is an experiment, off by default: until `/claudzilla experimental envoy on`, its command and tools stay hidden. |
 | `folio` | Draws the reply's frame and divider lines at the chat's live width, so they never wrap, and links file paths to the margin. Draws code, diffs and tables with a Copy of their own, and the card a new chat starts with. |
+| `gloss` | Adds the `/sharpen` command: it asks Opus for 5 to 10 best-practice terms for your task and sends them with it. A gloss is a short note that explains a text. |
 | `herald` | Toasts claudzilla update progress, usage limits passing 50, 75 and 90%, when to compact, and when another open session finishes or waits on you. Names each session after its first task. |
 | `ledger` | Pauses Claude's first edit of a file that another live session edited in the last 30 minutes, and tells that session. |
 | `margin` | Shows a side pane with what Claude plans and does, this chat's prompts, a file view, git, your notes, Claude's memory of the project, and where the context and money went. |
