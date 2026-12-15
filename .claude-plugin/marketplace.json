@@ -12,6 +12,7 @@
     { "name": "primer", "source": "./plugins/primer" },
     { "name": "ledger", "source": "./plugins/ledger" },
     { "name": "envoy", "source": "./plugins/envoy" },
+    { "name": "gloss", "source": "./plugins/gloss" },
     { "name": "chamberlain", "source": "./plugins/chamberlain" },
     { "name": "colophon", "source": "./plugins/colophon" }
   ]

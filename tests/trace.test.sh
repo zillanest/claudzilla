@@ -95,10 +95,10 @@ mask_node < "$TMP/mask.in" > "$TMP/mask.node"; mask_perl < "$TMP/mask.in" > "$TM
 mask_ts < "$TMP/mask.in" > "$TMP/mask.ts"
 check "mask parity: node and perl outputs identical" cmp -s "$TMP/mask.node" "$TMP/mask.perl"
 check "mask parity: node and ts outputs identical" cmp -s "$TMP/mask.node" "$TMP/mask.ts"
-for p in margin ballot herald folio byline ledger; do
+for p in margin ballot herald folio byline ledger gloss; do
   check "trace.ts copy in $p identical to primer" cmp -s "$REPO/plugins/primer/hooks/trace.ts" "$REPO/plugins/$p/hooks/trace.ts"
 done
-for p in ballot herald folio byline primer ledger; do
+for p in ballot herald folio byline primer ledger gloss; do
   check "trace-io.ts copy in $p identical to margin" cmp -s "$REPO/plugins/margin/hooks/trace-io.ts" "$REPO/plugins/$p/hooks/trace-io.ts"
 done
 check_eq "mask: no typed password is left" "" "$(grep hunter2 "$TMP/mask.node")"
