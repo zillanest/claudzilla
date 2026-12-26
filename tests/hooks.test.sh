@@ -924,6 +924,11 @@ ust() {
 }
 PRO="tier\tdefault_claude_ai\n"
 printf '{"experimental":{"bursar":true}}' > "$CLAUDE_CONFIG_DIR/claudzilla.json"
+new_session; rm -f "$CLAUDE_CONFIG_DIR/claudzilla-fit.json"
+# the files hud.pl and the colophon plugin both write, from the fixture they share
+node -e 'const fs=require("fs");const [fx,dir,sid]=process.argv.slice(1);for(const [n,t] of Object.entries(JSON.parse(fs.readFileSync(fx,"utf8")).files))fs.writeFileSync(dir+"/"+(n.startsWith("hud-acct-")?n:"hud-"+sid),t)' "$(dirname "${BASH_SOURCE[0]}")/fixtures/hud-shared.json" "$STATE" "$SID"
+check "usage: the shared fixture's percentages" has "$(ul prompt=q)" '5h 30% used, 70% of plan quota left (not money; 1% ≈ $7 at list price, plan est) · week 12% used'
+rm -f "$STATE/hud-acct-11e594f4"
 ust 1a2b3c4d "5h\t62\n5h_reset\t$FUT\nwk\t31\nwk_reset\t$FUT\n$PRO"; echo '{"1a2b3c4d":{"5h":0.35,"wk":2.2,"at":1}}' > "$CLAUDE_CONFIG_DIR/claudzilla-fit.json"
 check_eq "usage: fit, both windows" 'Usage: ctx ~0k · cache cold, new session · 5h 62% used, 38% of plan quota left (not money; 1% ≈ $0.35 at list price) · week 31% used, 69% of plan quota left (not money; 1% ≈ $2.2 at list price) · notice ~$1.75, ask ~$5.25' "$(ul prompt=q)"
 ust 1a2b3c4d "5h\t62\n5h_reset\t$FUT\n$PRO"

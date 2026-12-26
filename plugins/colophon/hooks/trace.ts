@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 type Level = 'debug' | 'info' | 'warn' | 'error'
 export type Tracer = {
-  event(event: string, data?: object, level?: Level): string
+  event(event: string, data?: object, level?: Level, acct?: string): string
   span(event: string, data?: object): { id: string; end(data?: object, status?: 'ok' | 'error'): void }
   error(event: string, err: unknown, data?: object): void
   turn(): void
@@ -111,9 +111,15 @@ export function tracer(part: string, now: () => number = Date.now): Tracer {
     // A resumed session keeps its id: seed the ring so the first flush keeps the earlier process's lines.
     if (fresh && !off) {
       try {
-        const tag = `{"session":${JSON.stringify(id)},`
-        const old = String(await $.fs.read(`${dir}/${id}.${safe(part, 'part')}.jsonl`)).split('\n').filter(l => l.startsWith(tag))
-          .map(l => { const s = '{' + l.slice(tag.length); return { s, n: new TextEncoder().encode(s).length + 64 } })
+        // trace.pl wrote the session's earlier rows with their keys in any order.
+        const old = String(await $.fs.read(`${dir}/${id}.${safe(part, 'part')}.jsonl`)).split('\n').flatMap(l => {
+          let row: any
+          try { row = JSON.parse(l) } catch { return [] }
+          if (row?.session !== id) return []
+          delete row.session
+          const s = JSON.stringify(row)
+          return [{ s, n: new TextEncoder().encode(s).length + 64 }]
+        })
         ring.unshift(...old)
         for (const x of old) bytes += x.n
         while (ring.length > RING || (bytes > BUDGET && ring.length > 1)) drop()
@@ -175,7 +181,7 @@ export function tracer(part: string, now: () => number = Date.now): Tracer {
   }
 
   return {
-    event: (event, data, level = 'info') => add({ event, level, data }),
+    event: (event, data, level = 'info', acct) => add({ event, level, data, ...(acct && { acct }) }),
     span(event, data) {
       const ts = new Date().toISOString(), id = newId()
       return {
