@@ -5,7 +5,7 @@ import type { View } from '../types'
 import { collect, type Chat, type Data } from './collect'
 import { drawStatusLine, type HudState } from './draw'
 import { effortFromWelcome, sanitize } from './gather'
-import type { Palette } from './palette'
+import { SWITCH_COMMANDS, SWITCH_WAITS, type Palette } from './palette'
 import { privateDir, traceChange, writeAccountFile, writeSessionFile } from './state-files'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
@@ -145,6 +145,7 @@ export const register: Register = on => {
     const level = e.args.trim()
     if (e.command === 'effort' && EFFORTS.test(level)) effort = level
     gather($)
+    if (SWITCH_COMMANDS.includes(e.command)) for (const wait of SWITCH_WAITS) $.clock.after(wait, () => gather($))
     return result
   })
 

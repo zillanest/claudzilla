@@ -34,7 +34,7 @@ const props = (bodyColumns = 100, placement: 'dock' | 'inline' = 'dock', bodyRow
 
 // Stands for the clone lookup and GUIDE.md; drives /claudzilla the way a session does.
 function host(on: Parameters<TestBody>[1], { stdout = '/repo\nv1.4.0\n', exitCode = 0, guide = MD as string | null, proc = undefined as ((c: string) => ReturnType<typeof ran>) | undefined, files = undefined as ((p: string) => string | undefined) | undefined } = {}) {
-  const seen = { registered: [] as unknown[], opened: [] as any[], closed: [] as any[], read: [] as string[], toasts: [] as string[], toastMs: [] as number[] }
+  const seen = { registered: [] as unknown[], opened: [] as any[], closed: [] as any[], read: [] as string[], toasts: [] as string[], toastMs: [] as number[], placed: undefined as boolean | undefined }
   on('process.run', (_, e: any) => proc?.(e.argv.join(' ')) ?? ran(exitCode, stdout))
   on('fs.read', (_, e: any) => {
     if (e.path.endsWith('/.off')) throw new Error('ENOENT')
@@ -57,7 +57,7 @@ function host(on: Parameters<TestBody>[1], { stdout = '/repo\nv1.4.0\n', exitCod
     seen.opened.push(e)
     return { value: { isPlaced: true } } as any
   })
-  on('ui.panes', () => ({ value: seen.opened.length > seen.closed.length ? [{ id: 'primer' }] : [] }) as any)
+  on('ui.panes', () => ({ value: seen.opened.length > seen.closed.length ? [{ id: 'primer', isPlaced: seen.placed }] : [] }) as any)
   on('ui.close', (_, e) => {
     seen.closed.push(e)
     return { value: undefined } as any
@@ -616,6 +616,62 @@ test('a palette label colours the header', async ($, on) => {
   on('env.get', (_, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }) as any)
   const ui = await open($)
   expect((await ui.findAll({ type: 'Text' })).slice(0, 2).map(t => t.props.color)).toEqual(['#112233', '#112233'])
+})
+
+// A session on theme `auto` with this light.json on disk; `h.theme` lands when a test sets it.
+const themed = (on: Parameters<TestBody>[1], light: object, user: object = {}) => {
+  const h = { theme: 'auto', fail: false, light, clock: mock.clock(on, { now: 0 }) }
+  const seen = host(on, { files: p => (h.fail ? undefined : p === '/cfg/palettes/light.json' ? JSON.stringify(h.light) : p === '/cfg/claudzilla.json' ? JSON.stringify(user) : undefined) })
+  on('env.get', (_, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }) as any)
+  on('config.list', () => ({ value: [{ key: 'theme', value: h.theme }] }) as any)
+  on('command.run', () => ({ text: 'ran' }) as any)
+  return Object.assign(h, { seen })
+}
+const switchTo = async ($: Parameters<TestBody>[0], h: ReturnType<typeof themed>, theme: string) => {
+  const result = await $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+  await h.clock.advance(140)
+  h.theme = theme
+  await h.clock.advance(160)
+  return result
+}
+test('a theme whose value lands late recolours the labels', async ($, on) => {
+  const h = themed(on, { shared: { label: '#6a4fb0' } })
+  const ui = await open($)
+  await switchTo($, h, 'light')
+  await ui.redraw()
+  expect((await ui.findAll({ type: 'Text' }))[0]?.props.color).toBe('#6a4fb0')
+  h.fail = true
+  expect(await switchTo($, h, 'auto')).toMatchObject({ text: 'ran' })
+  await h.clock.advance(1500)
+})
+test('each open carries shared.pane', async ($, on) => {
+  const h = themed(on, {})
+  await open($, 'picks')
+  expect(h.seen.opened.map(o => o.backgroundColor)).toEqual(['transparent'])
+})
+test('each open carries a set shared.pane, a bare guide command too', async ($, on) => {
+  const h = themed(on, {}, { palette: { shared: { pane: '#112233' } } })
+  await open($, 'picks')
+  await $.command.run({ command: 'claudzilla-guide', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as any)
+  expect(h.seen.opened.map(o => o.backgroundColor)).toEqual(['#112233', '#112233'])
+})
+test('an open pane takes a new shared.pane once, without the keys; one waiting for room stays', async ($, on) => {
+  const h = themed(on, { shared: { pane: '#112233' } })
+  await open($)
+  h.seen.placed = true
+  h.seen.opened.length = 1
+  await switchTo($, h, 'light')
+  await h.clock.advance(1200)
+  expect(h.seen.opened.slice(1).map(o => [o.backgroundColor, o.focus])).toEqual([['#112233', undefined]])
+  h.seen.placed = false
+  await switchTo($, h, 'auto')
+  expect(h.seen.opened).toHaveLength(2)
+})
+test('a closed pane is not opened by a switch', async ($, on) => {
+  const h = themed(on, { shared: { pane: '#112233' } })
+  await $.session.start(start)
+  await switchTo($, h, 'light')
+  expect(h.seen.opened).toEqual([])
 })
 
 test('experimentalArgs: other commands pass through', () => { expect(experimentalArgs('report x')).toBe(undefined); expect(experimentalArgs('')).toBe(undefined) })

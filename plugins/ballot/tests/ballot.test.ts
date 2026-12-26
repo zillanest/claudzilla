@@ -776,6 +776,33 @@ test('a palette muted colours "go ahead, except…"', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: 'go ahead, except…' }))?.props.color).toBe('#112233')
 })
 
+test('a theme whose value lands late recolours "go ahead, except…"', async ($, on) => {
+  engine(on)
+  const clock = mock.clock(on, { now: 0 })
+  let theme = 'auto'
+  let fail = false
+  on('config.list', () => ({ value: [{ key: 'theme', value: theme }] }) as any)
+  on('command.run', () => ({ text: 'ran' }) as any)
+  on('env.get', (_: any, e: any) => ({ value: ({ CLAUDE_CONFIG_DIR: '/cfg', HOME: '/home/u' } as Record<string, string>)[e.name] }))
+  on('session.id', () => ({ value: 's1' }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  on('fs.read', (_: any, e: any) => (fail ? { deny: 'EIO' } : { value: e.path === '/cfg/palettes/light.json' ? JSON.stringify({ shared: { muted: '#5f656b' } }) : '' }) as any)
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
+  await $.turn.complete(done(LONE))
+  const ui = await $.ui.mount({ plugin: 'ballot', surface: 'terminal', ...BAND })
+  const colour = async () => (await ui.redraw(), (await ui.find({ type: 'Text', text: 'go ahead, except…' }))?.props.color)
+  const run = () => $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+  expect(await colour()).toBe('#808286')
+  await run()
+  await clock.advance(140)
+  theme = 'light'
+  await clock.advance(160)
+  expect(await colour()).toBe('#5f656b')
+  fail = true
+  expect(await run()).toMatchObject({ text: 'ran' })
+  await clock.advance(1500)
+})
+
 const ASK = 'Continue SDD at Task 5. Trap: margin runs from the cache, so check live, or ask me first.'
 const NEXT = (ask: string) => `Done.\n\n**Next:** run \`/claudzilla handoff ${ask}\``
 

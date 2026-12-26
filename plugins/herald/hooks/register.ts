@@ -3,7 +3,7 @@ import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
 import { askOf, chainName, freeName, isNote, isSkip, numbered, pickName, pickTask, projectTag } from './names'
-import { DEFAULTS, readPalette } from './palette'
+import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
 import { drawRule } from './rule'
 
 const t = tracer('herald')
@@ -722,6 +722,12 @@ async function nameSession($: EngineInterface, c: NameCtx): Promise<void> {
   }
 }
 
+let colors = DEFAULTS.shared
+const refreshPalette = async ($: EngineInterface) => {
+  colors = (await readPalette($)).palette.shared
+  $.ui.invalidate('ui.render')
+}
+
 export const register: Register = on => {
   let note: string | undefined
   let interactive = false
@@ -739,7 +745,6 @@ export const register: Register = on => {
   let hookRan = false
   // From the Stop hook, which runs before turn.complete; a skipped Stop hook leaves it false, so the rule places as before.
   let background = false
-  let colors = DEFAULTS.shared
   const stateOf = (id: string): Naming => {
     let st = naming.get(id)
     if (!st) naming.set(id, (st = { skips: 0, pending: false, stopped: false, byHand: false }))
@@ -761,7 +766,7 @@ export const register: Register = on => {
     $.ui.status(undefined)
     live.pinned = live.coldLine = false
     cfg = config($, e.cwd)
-    void readPalette($).then(p => (colors = p.palette.shared), () => undefined)
+    void refreshPalette($).catch(() => undefined)
     const startedS = Math.floor((await $.clock.now()) / 1000)
     // session.start is awaited before the first prompt: the watch runs on detached, for the module's life.
     void watch($, startedS, text => (note = text), async () => (await cfg).toasts.update).catch(err => t.error('update.watch.failed', err))
@@ -790,6 +795,12 @@ export const register: Register = on => {
   on('classic.Stop', ($, e, next) => {
     background = !!e.background_tasks?.length
     return next(e)
+  })
+
+  on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {
+    const result = await next(e)
+    for (const wait of SWITCH_WAITS) $.clock.after(wait, () => refreshPalette($).catch(() => undefined))
+    return result
   })
 
   // A rename from anyone but herald is the person's and stays. A plugin's own call skips its own hooks, so nameSession checks byHand itself.

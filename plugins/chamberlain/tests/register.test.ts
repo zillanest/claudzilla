@@ -8,6 +8,7 @@ const ok = (stdout = '', exitCode = 0) => ({ value: { exitCode, stdout, stderr: 
 
 let liveSet: { calls: unknown[]; reply: unknown; failWrite?: string; reject?: boolean; mvs?: number; rms?: string[] } = { calls: [], reply: undefined }
 
+let clock: ReturnType<typeof mock.clock>
 function host(on: Parameters<TestBody>[1], env: Record<string, string> = { CLAUDE_CONFIG_DIR: '/cfg' }, links: Record<string, unknown> = {}) {
   const files: Record<string, string> = {}
   liveSet = { calls: [], reply: undefined, rms: [] }
@@ -28,7 +29,7 @@ function host(on: Parameters<TestBody>[1], env: Record<string, string> = { CLAUD
   on('fs.exists', (_, e: any) => ({ value: e.path in files }) as any)
   on('fs.write', (_, e: any) => { if (e.path === liveSet.failWrite) throw new Error('disk full'); files[e.path] = e.content ?? e.text; return { value: undefined } as any })
   on('fs.stat', (_, e: any) => { if (e.path in links) return { value: links[e.path] } as any; throw new Error('ENOENT') })
-  mock.clock(on, { now: 0 })
+  clock = mock.clock(on, { now: 0 })
   return files
 }
 const props = { placement: 'dock', bodyColumns: 100, scroll: { bodyRows: 40 } } as any
@@ -62,6 +63,77 @@ test('a rail press re-reads a file changed since the last open', { plugins: [rai
   await (await mountRail($)).press({ key: 'wide:Settings' })
   await ui.redraw()
   expect(await layout()).toBe('compact')
+})
+// A session on theme `auto` with this light.json on disk; `h.theme` lands when a test sets it.
+const themed = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], light: object, user: object = {}) => {
+  const files = host(on)
+  files['/cfg/palettes/light.json'] = JSON.stringify(light)
+  files['/cfg/claudzilla.json'] = JSON.stringify(user)
+  const h = { theme: 'auto', files, panes: [] as { id: string; isPlaced: boolean }[], opens: [] as any[] }
+  on('config.list', () => ({ value: [{ key: 'theme', value: h.theme }] }) as any)
+  on('command.run', () => ({ text: 'ran' }) as any)
+  on('ui.panes', () => ({ value: h.panes }) as any)
+  on('ui.open', (_, e: any) => (h.opens.push(e), { value: { isPlaced: true } }) as any)
+  await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+  return h
+}
+type Themed = Awaited<ReturnType<typeof themed>>
+const settings = ($: Parameters<TestBody>[0]) => $.command.run({ command: 'claudzilla-settings', args: '', origin: { kind: 'composer' } } as any)
+const switchTo = async ($: Parameters<TestBody>[0], h: Themed, theme: string) => {
+  const result = await $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+  await clock.advance(140)
+  h.theme = theme
+  await clock.advance(160)
+  return result
+}
+test('a theme whose value lands late redraws the labels, with no redraw asked by the test', async ($, on) => {
+  const h = await themed($, on, { shared: { label: '#6a4fb0' } })
+  const ui = await mount($)
+  const label = async () => ((await ui.find({ key: 'body' }))?.props as any).props.palette.label
+  expect(await label()).toBe('#a396d2')
+  await switchTo($, h, 'light')
+  expect(await label()).toBe('#6a4fb0')
+  for (const path of Object.keys(h.files)) delete h.files[path]
+  expect(await switchTo($, h, 'auto')).toMatchObject({ text: 'ran' })
+  await clock.advance(1500)
+})
+test('Settings opens with shared.pane: transparent, or the set colour', async ($, on) => {
+  const h = await themed($, on, {})
+  await settings($)
+  h.files['/cfg/claudzilla.json'] = JSON.stringify({ palette: { shared: { pane: '#112233' } } })
+  await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+  await settings($)
+  expect(h.opens.map(o => o.backgroundColor)).toEqual(['transparent', '#112233'])
+})
+test('Settings drawn after another session switched the theme reopens with the new shared.pane', async ($, on) => {
+  const h = await themed($, on, { shared: { pane: '#112233' } })
+  h.theme = 'light'
+  await mount($)
+  await settings($)
+  expect(h.opens.map(o => o.backgroundColor)).toEqual(['#112233'])
+})
+test('a draw between the landing and the read does not cost an open Settings its new shared.pane', async ($, on) => {
+  const h = await themed($, on, { shared: { pane: '#112233' } })
+  h.panes = [{ id: 'chamberlain', isPlaced: true }]
+  const ui = await mount($)
+  await $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+  await clock.advance(140)
+  h.theme = 'light'
+  await ui.redraw()
+  await clock.advance(160)
+  expect(h.opens.map(o => o.backgroundColor)).toEqual(['#112233'])
+})
+test('an open Settings takes a new shared.pane once, without the keys; closed or waiting for room it stays', async ($, on) => {
+  const h = await themed($, on, { shared: { pane: '#112233' } })
+  h.panes = [{ id: 'chamberlain', isPlaced: true }]
+  await switchTo($, h, 'light')
+  await clock.advance(1200)
+  expect(h.opens.map(o => [o.backgroundColor, o.focus])).toEqual([['#112233', undefined]])
+  h.panes = [{ id: 'chamberlain', isPlaced: false }]
+  await switchTo($, h, 'auto')
+  h.panes = []
+  await switchTo($, h, 'light')
+  expect(h.opens).toHaveLength(1)
 })
 test('edits posted in one frame are both saved, in order', async ($, on) => {
   const files = host(on)

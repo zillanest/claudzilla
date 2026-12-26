@@ -1539,6 +1539,29 @@ test('a plugin beneath still sees the rule row it replaces', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: 'engine' })).toBeUndefined()
 })
 
+test('a theme whose value lands late recolours a rule row', async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  let theme = 'auto'
+  let fail = false
+  on('ui.render', { component: 'Placed' }, () => ({ type: 'Text' as const, children: ['engine'] }))
+  on('config.list', () => ({ value: [{ key: 'theme', value: theme }] }) as any)
+  on('env.get', (_, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }) as any)
+  on('fs.read', (_, e: any) => (!fail && e.path === '/cfg/palettes/light.json' ? { value: JSON.stringify({ shared: { label: '#6a4fb0' } }) } : { deny: 'ENOENT' }) as any)
+  on('command.run', () => ({ text: 'ran' }) as any)
+  const ui = await $.ui.mount({ plugin: 'herald', surface: 'terminal', component: 'Placed', requestId: 'row-2', props: { id: ruleId('juliet'), plugin: 'herald' }, viewport: { columns: 80, rows: 20 } })
+  const draws = async (hex: string) => (await ui.redraw(), JSON.stringify(await ui.drawn()).includes(hex))
+  const run = () => $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+  expect(await draws('#a396d2')).toBe(true)
+  await run()
+  await clock.advance(140)
+  theme = 'light'
+  await clock.advance(160)
+  expect(await draws('#6a4fb0')).toBe(true)
+  fail = true
+  expect(await run()).toMatchObject({ text: 'ran' })
+  await clock.advance(1500)
+})
+
 test('a rule row draws from its id alone, as after /reload-plugins, any letters in the name', async ($, on) => {
   on('ui.render', { component: 'Placed' }, () => ({ type: 'Text' as const, children: ['engine'] }))
   expect(ruleId('next.js-café')).toMatch(/^name-[A-Za-z0-9_-]+$/)
