@@ -57,7 +57,10 @@ g init -q; g commit -q --allow-empty -m "chore: start"
 check_eq "version: none without a release tag" "" "$(ver "$G")"
 g tag v1.2.0
 check_eq "version: the tag at HEAD" v1.2.0 "$(ver "$G")"
+g commit -q --allow-empty -m "docs: note"
+check_eq "version: the last tag when no release is due" v1.2.0 "$(ver "$G")"
 g commit -q --allow-empty -m "feat: more"
+g tag backup
 ln -s "$G" "$TMP/clonelink"
 check_eq "version: the next tag when ahead" v1.3.0 "$(ver "$TMP/clonelink")"
 

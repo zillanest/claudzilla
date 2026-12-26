@@ -1,4 +1,4 @@
-// Frames captured from the perl status line this plugin replaced: do not edit by hand.
+// The expected frames of the status line and the inputs that draw them: do not edit by hand.
 export const NOW = 1795845600
 
 export const STATES = {

@@ -10,9 +10,9 @@ filelink.gif: plugins/folio/hooks/mentions.ts plugins/folio/hooks/register.tsx p
 run.gif: plugins/folio/hooks/register.tsx plugins/folio/hooks/palette.ts
 fold.png: plugins/folio/hooks/fold.tsx plugins/folio/hooks/register.tsx plugins/folio/hooks/prompt.ts plugins/folio/hooks/palette.ts
 edits.png: plugins/folio/hooks/fold.tsx plugins/folio/hooks/register.tsx plugins/folio/hooks/palette.ts
-statusline.png: claude/hud
-statusline-compact.png: claude/hud
-statusline-minimal.png: claude/hud
+statusline.png: plugins/colophon
+statusline-compact.png: plugins/colophon
+statusline-minimal.png: plugins/colophon
 overview.gif: plugins/margin/hooks/register.tsx plugins/margin/hooks/footer.tsx plugins/margin/hooks/kit.tsx plugins/margin/hooks/palette.ts plugins/margin/hooks/tab-overview.tsx plugins/margin/hooks/row.tsx
 git.png: plugins/margin/hooks/register.tsx plugins/margin/hooks/footer.tsx plugins/margin/hooks/kit.tsx plugins/margin/hooks/palette.ts plugins/margin/hooks/tab-git.tsx plugins/margin/hooks/git-data.ts
 history.png: plugins/margin/hooks/register.tsx plugins/margin/hooks/footer.tsx plugins/margin/hooks/kit.tsx plugins/margin/hooks/palette.ts plugins/margin/hooks/tab-history.tsx

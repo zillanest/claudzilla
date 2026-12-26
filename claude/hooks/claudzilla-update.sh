@@ -41,7 +41,7 @@ due() { [ "$(behind)" -gt 0 ] 2>/dev/null || { b=$(tbr); [ -n "$b" ] && [ "$b" !
 relsha() { git -C "$repo" rev-parse -q --verify "$(target)^{commit}"; }
 told() { relsha > "$seen"; }
 list() { paste -sd, - | sed 's/,/, /g'; }
-# A path's part: its first two segments (plugins/margin, claude/hud), or the path itself.
+# A path's part: its first two segments (plugins/margin, claude/rules), or the path itself.
 parts() { sed -E 's#^([^/]+/[^/]+)/.*#\1#' | sort -u; }
 # Why the update must wait: local commits not upstream (a rebased release still carries its old ones), or edits in a part the release changes, since
 # files in one part depend on each other. Other edits stay and ride along. Untracked files

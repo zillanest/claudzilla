@@ -85,3 +85,35 @@ test('a clean branch keeps the space before its changes', async () => {
   for (const dirty of ['', undefined])
     expect(draw({ ...STATES.sub, dirty }, 156)).toContain('status-line\x1b[2m \x1b[0m\x1b[2m ')
 })
+
+const columns = (s: string) => [...s].length + (s.match(/[\u4e00-\u9fff]/g)?.length ?? 0)
+
+test('no row is wider than the terminal, and the minimal spend sheds month before here', async () => {
+  const cwd = '~/项目文件夹中文路径很长很长很长很长很长'
+  for (const layout of [undefined, 'compact', 'minimal'])
+    for (let w = 40; w <= 170; w += 5)
+      for (const login of logins)
+        for (const row of plain(draw({ ...as(login, layout), cwd }, w)).split('\n')) expect(columns(row) <= w).toBe(true)
+  for (let w = 21; w <= 170; w++) {
+    const got = plain(draw(as('api', 'minimal'), w))
+    expect(got.includes('\n') || columns(got) > w).toBe(false)
+    if (got.includes('month')) expect(got).toContain('here')
+    if (got.includes('here')) expect(got).toContain('$')
+  }
+})
+
+test('compact never shows the clock without the skill', async () => {
+  for (let w = 40; w <= 170; w++) {
+    const bottom = plain(draw(as('sub', 'compact'), w)).split('\n').at(-1)!
+    if (bottom.includes('06:00')) expect(bottom).toContain('pr')
+  }
+})
+
+test('palette overrides reach the branch, its prefix and the session name', async () => {
+  const palette = structuredClone(DEFAULTS) as any
+  palette.shared.action = '#010203'
+  palette.hud.session = '#040506'
+  palette.margin.types.feat = '#070809'
+  const got = drawStatusLine({ ...STATES.sub, name: 'n1', branch: 'feat/x' }, 156, 5, palette, now)
+  for (const s of ['\x1b[38;2;1;2;3m', '\x1b[38;2;4;5;6mn1', '\x1b[38;2;7;8;9mfeat/']) expect(got).toContain(s)
+})
