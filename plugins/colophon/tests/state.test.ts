@@ -244,8 +244,8 @@ test('transcript: 64 KB head, 4 MB tail, whole lines, missing file empty', async
   // 4,000,000 bytes, so the read stays under the engine's cap; the cut first line is dropped
   expect(t.tail.length).toBe(3999)
   expect(t.tail.every(l => l.length === 999)).toBe(true)
-  expect(await readTranscript(w.$, '/small')).toEqual({ head: ['a', 'b'], tail: ['a', 'b'] })
-  expect(await readTranscript(w.$, '/none')).toEqual({ head: [], tail: [] })
+  expect(await readTranscript(w.$, '/small')).toEqual({ head: ['a', 'b'], tail: ['a', 'b'], isHeadFull: false })
+  expect(await readTranscript(w.$, '/none')).toEqual({ head: [], tail: [], isHeadFull: false })
 })
 
 test('layout', async () => {
@@ -286,7 +286,7 @@ test('trace row, and old trace.pl rows of the session survive the flush', async 
   const w = world({ [file]: `${old}\n{"event":"hud.change","session":"other"}\nbroken\n` })
   const t = tracer('hud')
   await t.start(w.$)
-  traceChange(t, 's1', '11e594f4', { '5h': '30', wk: '12' }, { '5h': '9' })
+  traceChange(t, '11e594f4', { '5h': '30', wk: '12' }, { '5h': '9' })
   await t.flush(w.$)
   const rows = w.files[file]!.trim().split('\n')
   expect(rows.map(r => JSON.parse(r).session)).toEqual(['s1', 's1'])

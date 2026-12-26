@@ -60,7 +60,7 @@ const pick = (values: Record<string, string | undefined>, keys: string[]) =>
   Object.fromEntries(keys.flatMap(k => (values[k] ? [[k, sanitize(values[k]!)]] : []))) as Record<string, string>
 
 // whole lines only; a missing file gives none
-export async function readTranscript($: EngineInterface, path: string): Promise<{ head: string[]; tail: string[] }> {
+export async function readTranscript($: EngineInterface, path: string): Promise<{ head: string[]; tail: string[]; isHeadFull: boolean }> {
   const lines = (text: string) => text.split('\n').filter(Boolean)
   try {
     const { size } = await $.fs.stat(path)
@@ -69,9 +69,9 @@ export async function readTranscript($: EngineInterface, path: string): Promise<
     const from = Math.max(0, size - TAIL)
     let tail = await $.fs.read(path, { offset: from, length: TAIL })
     if (from > 0) tail = tail.includes('\n') ? tail.slice(tail.indexOf('\n') + 1) : ''
-    return { head: lines(head), tail: lines(tail) }
+    return { head: lines(head), tail: lines(tail), isHeadFull: size > HEAD }
   } catch {
-    return { head: [], tail: [] }
+    return { head: [], tail: [], isHeadFull: false }
   }
 }
 
@@ -153,8 +153,7 @@ export async function writeAccountFile(
   if (kvText(rec) !== kvText(old)) await writeAtomic($, file, kvText(rec))
 }
 
-// the tracer tags the row with the engine's session id, so sid goes unused
-export function traceChange(trace: Tracer, _sid: string, acct: string | undefined, changed: Record<string, string>, prev: Record<string, string>): void {
+export function traceChange(trace: Tracer, acct: string | undefined, changed: Record<string, string>, prev: Record<string, string>): void {
   trace.event('hud.change', { changed, prev }, 'info', acct)
 }
 

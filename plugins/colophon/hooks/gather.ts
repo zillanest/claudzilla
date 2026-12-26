@@ -89,8 +89,15 @@ export function startOf(headLines: string[]): number | undefined {
   return undefined
 }
 
+// percent of the TTL used and whole minutes left
+export function cacheFigure(expiresSec: number, ttlSec: number, nowSec: number): { cch: number; note: string } {
+  // clamped: a clock stepped back puts the reply in the future
+  const left = Math.min(ttlSec, Math.max(0, expiresSec - nowSec))
+  return { cch: Math.trunc((1 - left / ttlSec) * 100), note: left > 0 ? `${Math.floor((left + 59) / 60)}m` : 'cold' }
+}
+
 // Each main-chat request restarts the prompt cache TTL; a pure cache read keeps the TTL the last write chose.
-export function cacheFromTranscript(lines: string[], nowMs: number): { cch: number; note: string } | undefined {
+export function cacheClock(lines: string[]): { last?: number; ttl?: number } {
   let seen = false
   let last: number | undefined
   let ttl: number | undefined
@@ -105,15 +112,16 @@ export function cacheFromTranscript(lines: string[], nowMs: number): { cch: numb
       last = resetEpoch(e.timestamp)
     }
     if (!seen) continue
-    if (count(usage.cache_creation?.ephemeral_1h_input_tokens)) ttl = 3600000
-    else if (count(usage.cache_creation?.ephemeral_5m_input_tokens)) ttl = 300000
+    if (count(usage.cache_creation?.ephemeral_1h_input_tokens)) ttl = 3600
+    else if (count(usage.cache_creation?.ephemeral_5m_input_tokens)) ttl = 300
   }
+  return { last, ttl }
+}
+
+export function cacheAt({ last, ttl }: ReturnType<typeof cacheClock>, nowSec: number): { cch: number; note: string } {
   if (last === undefined) return { cch: 0, note: 'hot' }
   if (ttl === undefined) return { cch: 100, note: 'cold' }
-  const sec = ttl / 1000
-  // clamped: a clock stepped back puts the reply in the future
-  const left = Math.min(sec, Math.max(0, last + sec - Math.floor(nowMs / 1000)))
-  return { cch: Math.trunc((1 - left / sec) * 100), note: left > 0 ? `${Math.floor((left + 59) / 60)}m` : 'cold' }
+  return cacheFigure(last + ttl, ttl, nowSec)
 }
 
 export function skillFromTranscript(lines: string[]): string | undefined {
