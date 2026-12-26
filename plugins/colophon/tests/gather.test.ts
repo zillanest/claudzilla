@@ -54,7 +54,7 @@ test('reset times', async () => {
   expect(resetIn(undefined, NOW)).toBe(undefined)
 })
 
-test('sanitize blanks control characters as hud.pl clean does', async () => {
+test('sanitize blanks control characters', async () => {
   for (const c of ['\x00', '\x07', '\t', '\n', '\r', '\x1b', '\x1f', '\x7f', '\x80', '\x9b', '\x9f', '\ud800', '\udfff'])
     expect(sanitize(`a${c}b`)).toBe(c >= '\ud800' ? 'a\ufffdb' : 'a b')
   expect(sanitize('設計 ~\xa0é \u{1f600} \ufffd')).toBe('設計 ~\xa0é \u{1f600} \ufffd')
@@ -122,7 +122,7 @@ test('cacheClock and cacheAt', async () => {
 })
 
 // an escaped type shows whether the line was parsed at all
-test('cacheClock skips a line without "assistant" unparsed, as hud.pl does', async () => {
+test('cacheClock skips a line without "assistant" unparsed', async () => {
   const escaped = reply(5, write5m).replace('"assistant"', '"\\u0061ssistant"')
   expect(cacheOf([escaped])).toEqual(hot)
 })

@@ -58,7 +58,7 @@ export function redrawPane($: EngineInterface): Promise<unknown> {
 }
 
 export const PAD = 1
-// HUD colors (claudzilla/claude/hud/hud.pl) the theme has no key for; latest, a lighter
+// Status line colors (plugins/colophon) the theme has no key for; latest, a lighter
 // dirty yellow, is the panel's own.
 export const HUD = {} as Record<'label' | 'faint' | 'idle' | 'action' | 'compacted' | 'dirty' | 'churn' | 'latest' | 'clock' | 'rampLow' | 'rampHigh' | 'rampHot' | 'track' | 'note', string>
 // Divider lines: their word's HUD color at 60%.

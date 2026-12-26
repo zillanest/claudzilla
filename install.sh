@@ -351,13 +351,13 @@ for (const id of fresh) s[id] = now;
 if (fresh.length) writeFileSync(process.env.STAMPS, `${JSON.stringify(s, null, 2)}\n`);' </dev/null
 }
 
-# node runs the statusline + this script's JSON merge; rtk (deps_rtk) backs the Bash hook.
+# node runs the hooks + this script's JSON merge; rtk (deps_rtk) backs the Bash hook.
 # No sudo: official node build (SHA-256 checked) into ~/.local.
 NODE_NEW_DIR="" NODE_NEW_LINK=""
 deps() {
   export PATH="$HOME/.local/bin:$PATH"
   local c; for c in curl tar; do command -v "$c" >/dev/null || { echo "claudzilla: $c is required" >&2; exit 1; }; done
-  command -v perl >/dev/null || echo "claudzilla: perl missing - the statusline needs it" >&2
+  command -v perl >/dev/null || echo "claudzilla: perl missing - the auto-update needs it" >&2
   if ! command -v node >/dev/null; then
     local os arch base sum file tmp dir got
     case "$(uname -s)" in Linux) os=linux ;; Darwin) os=darwin ;; *) echo "claudzilla: install node yourself" >&2; exit 1 ;; esac

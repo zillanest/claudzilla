@@ -363,24 +363,29 @@ If you installed the status line (the `hud` part), it fills the bottom of the sc
 From top to bottom:
 
 - **Top row:** the folder, the git branch, and uncommitted changes: `!3` files changed and `?2` new files git does not track. The Git tab in margin shows the lines added and removed. On the right: `⇄ rc` while the session is connected to Remote Control (`/remote-control`), the email of the account you are logged in with, masked to the first and last letter before `@` (`a…h@gmail.com`), and the claudzilla version.
-- **Two thin lines** frame the meters: the top one shows the time, the bottom one the date.
+- **Divider:** one line under the meters, with the time and date in its middle.
 - **`ctx` meter:** how full context is, as a percentage, and the token count, such as `150k`.
 - **`cch` meter:** how long the prompt cache stays warm, as the share of its time used and the minutes left, such as `55m`. The prompt cache holds the conversation so far, so the next message reads it back at a fraction of the full price; it lasts 5 minutes or 1 hour after each request. The meter starts at 0% after each reply. Its bar stays full and changes colour as the cache cools, from blue to orange at 100% and `cold`: the next message then pays again for the whole conversation, so a cold cache is a good moment to `/compact` or `/clear`. Before the first reply it shows 0% and `hot`.
 - **`5h` and `wk` meters:** how much of your 5-hour and weekly usage limits you used, and the time until each resets, such as `2h13m` or `3d4h`. Claude Code sends these only to a Claude subscription login, such as Pro, Max or Team, after the first reply of a session; until they arrive, also after a `/login` mid-session, a logged-in session shows them as `--%` and `--`, and on an API-key login the two rows do not show, and spend takes their place.
 - **API-key login:** a session billed to `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, or one with no Claude account, shows its spend instead of the `5h` and `wk` meters. The login tag takes the email's place: the host of `ANTHROPIC_BASE_URL`, such as `openrouter.ai`, or `api key`. The right column's first row reads `$1.24 here  $4.80 today  $96.40 month`, with the hourly rate and the cost per day at the right edge. The second row is a 24-hour spend chart from `24h ago` to `now`, with a `╎` at local midnight. Spend is kept in `claudzilla-spend.tsv` in the config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`), per profile and shared by all its sessions, so `today` and `month` add up across them. On `openrouter.ai`, `today` and `month` show what OpenRouter billed the key instead, from its `/api/v1/key` endpoint. That covers every machine and app on the key. `month` follows OpenRouter's UTC month, but `today` starts at local midnight: it counts from the key's first billed total read after midnight, and shows the ledger's estimate until that read. A background fetch refreshes them at most once a minute for all sessions of the profile, and the status line never waits for it. The ledger's estimate returns when the last fetch is over 10 minutes old.
 - **Bottom row:** the model and the effort level, such as `high`; the last skill Claude loaded; and `◇ thinking` when Claude was thinking in the last 30 seconds. On the right: the session name, the first 8 characters of the session id, and the time since the session started, such as `up 42m`.
 
-The meters sit in two columns, `ctx` over `cch` on the left and `5h` over `wk` on the right; on a terminal too narrow for two columns they stack, one per row. Each meter bar runs from blue to orange: the cells past about two thirds of the bar are orange. The `cch` bar instead is solid and one colour. The status line redraws every 30 seconds and on Claude Code's own events.
+The meters sit in two columns, `ctx` over `cch` on the left and `5h` over `wk` on the right; on a terminal too narrow for two columns they stack, one per row, and `full` and `compact` then show the folder row, `ctx`, `5h`, `wk` and the model row, with no divider and no `cch`. Each meter bar runs from blue to orange: the cells past about two thirds of the bar are orange. The `cch` bar instead is solid and one colour. The status line redraws every 30 seconds and on Claude Code's own events.
 
 > **Your email is masked:** only the first and last letter before `@` and the domain show, enough to tell your accounts apart. Anyone who sees your screen, a screen share or a screenshot sees that much.
 
 On a narrow terminal, the top row drops the version first, then drops the email's domain, then the rest of the email, then the changes and the branch, and finally cuts the folder from the left. The bottom row drops thinking, then the skill, the compact time and date, the session id, the session name, and the model last.
 
-To use fewer rows, set `hud.layout` in `~/.claude/claudzilla.json`. With `{"hud":{"layout":"compact"}}`, the two thin lines go, the time and date move to the right side of the bottom row, and all four meters sit on one row with `cch` first, for 3 rows in total. An API-key login shows its spend text in place of `5h` and `wk`, then the 24-hour chart, which takes the rest of the row. Under about 109 columns, or about 127 on an API-key login, the meters keep their two columns or stack as usual.
+To use fewer rows, set `hud.layout` in `~/.claude/claudzilla.json`. With `{"hud":{"layout":"compact"}}`, the divider goes, the time and date move to the right side of the bottom row, and all four meters sit on one row with `cch` first, for 3 rows in total. An API-key login shows its spend text in place of `5h` and `wk`, then the 24-hour chart, which takes the rest of the row. Under about 109 columns, or about 127 on an API-key login, the meters keep their two columns or stack as usual.
 
 With `{"hud":{"layout":"minimal"}}`, the status line is one row: the folder, branch, changes, model and effort on the left, then `rc` while the session is connected to Remote Control, and the meters on the right; an API-key login shows `$1.24 here  $96.40 month` after `ctx` instead of `5h` and `wk`. `cch` comes first and counts down the minutes the cache stays warm, such as `40m`, in the same colours as its bar: `0m` once cold, `--` before the first reply. The email, version, time, date, session, skill and thinking do not show. On a narrow terminal the bars shrink and then go, then `rc` goes, then the row drops the model version and the `wk` meter. An API-key login then drops the month, then the `here` label. Next go the changes, the reset times and token count, the model and the branch. An API-key login then drops its spend, and then the `5h` and `cch` meters go. Last, the folder is cut from the left.
 
-`full`, the default, is the 6-row layout. The change shows within a second. Before v1.9 the compact layout was `{"hud":{"compact":true}}`; the installer changes it to `"layout":"compact"` on update.
+`full`, the default, is the 5-row layout. When Claude Code gives the status line fewer rows than a layout needs, `full` drops the divider first, then a smaller layout takes its place. The change shows within 30 seconds. Before v1.9 the compact layout was `{"hud":{"compact":true}}`; the installer changes it to `"layout":"compact"` on update.
+
+The `colophon` plugin draws the status line. If you set your own `statusLine` command and it prints something, your line shows instead.
+
+- **After an update:** a session that was open during the update keeps the old command, so its line is blank until you run `/reload-plugins` or restart.
+- **No status line at all:** if the install failed to add the plugin, run the retry command it printed. `/claudzilla doctor` shows it too.
 
 To change the status line colours, see *Customize claudzilla* (`/claudzilla customize`).
 
@@ -583,7 +588,7 @@ In this list, `env`, `permissions` and `model` go in `~/.claude/settings.overrid
 - **Commit to `main` in a solo repository:** put `{"rulesGuard":{"allowMain":true}}` in `<repo>/.claude/claudzilla.local.json`.
 - **Stop auto-update:** put `{"rulesGuard":{"autoUpdate":false}}` in `~/.claude/claudzilla.json`; you still get the notice. If preview moved your clone to a release branch, that notice also shows the command to return to the newest tag on `main`.
 - **Change other guard settings:** `compactNudge` (the context size, in tokens, at which Claude suggests compacting; `0` turns it off), `coldCompact` (how many times `compactNudge` the context must reach before claudzilla compacts by itself while you are away, `2` by default; `0` never), `reviewNudge`, `autoUpdate` and `trace` (`false` stops the local trace; machine file only) sit next to `rules`, not inside it.
-- **Recolour claudzilla:** put a `palette` key in `~/.claude/claudzilla.json`. Each colour is `#rrggbb`; any other value keeps its default. The status line changes at once, the plugins after `/reload-plugins` or in a new session. The margin names each ignored key in a toast.
+- **Recolour claudzilla:** put a `palette` key in `~/.claude/claudzilla.json`. Each colour is `#rrggbb`; any other value keeps its default. The status line changes within 30 seconds, the other plugins after `/reload-plugins` or in a new session. The margin names each ignored key in a toast.
 - **Try a new behaviour early:** turn on an experimental feature. See *Experimental features* (`/claudzilla labs`).
 - **Add your own instructions:** write them in `~/.claude/CLAUDE.local.md`. claudzilla's rules load it in every session on this machine.
 - **Change keys:** run `/keybindings` to open `~/.claude/keybindings.json`. To free **alt+i**, **alt+w**, **alt+o**, **alt+h**, **alt+e**, **alt+g**, **alt+u**, **alt+n**, **alt+m**, **alt+k**, **alt+s**, **alt+q** or **alt+c**, set it to `null` in the `Chat` block. Changes apply without a restart.
@@ -761,9 +766,9 @@ It checks:
 
 - **Plugins:** each claudzilla plugin in the plugin cache matches the clone. A cache can stay old when an update ran but the plugins did not, so the status line shows a new version while a plugin still runs the old one.
 - **Restart:** a plugin changed after this session started, so the session still runs the old code.
-- **Links, plugins and settings:** the files in `~/.claude` point into the clone, the parts you picked are installed and turned on, and `settings.json` still has claudzilla's hooks and status line.
+- **Links, plugins and settings:** the files in `~/.claude` point into the clone, the parts you picked are installed and turned on, and `settings.json` still has claudzilla's hooks.
 - **Tools:** `node`, `perl` and `git` are on your PATH, and `rtk` when you picked it.
-- **Status line, hooks and the last update:** the status line runs and shows the version, each hook file parses, and the last auto-update did not fail.
+- **Hooks and the last update:** each hook file parses, and the last auto-update did not fail.
 - **Symbols:** the margin rail icons and status line symbols, printed so you can see them. Doctor cannot read your terminal's font, so this row starts with `?`. Boxes mean the font lacks them: set MesloLGS NF as your terminal font, or switch to basic symbols and restart Claude.
 
 ```text
@@ -892,7 +897,7 @@ It asks first, then removes claudzilla's links, settings entries, keys and plugi
 - Run `/help` to list Claude Code's commands, or `/doctor` to check your Claude Code setup.
 - Report a claudzilla problem or ask a question in [claudzilla's GitHub issues](https://github.com/zillanest/claudzilla/issues).
 - Read every claudzilla setting in [CONFIGURATION.md](https://github.com/zillanest/claudzilla/blob/main/CONFIGURATION.md).
-- Read each plugin's README: [margin](https://github.com/zillanest/claudzilla/blob/main/plugins/margin/README.md), [ballot](https://github.com/zillanest/claudzilla/blob/main/plugins/ballot/README.md), [chamberlain](https://github.com/zillanest/claudzilla/blob/main/plugins/chamberlain/README.md), [folio](https://github.com/zillanest/claudzilla/blob/main/plugins/folio/README.md), [byline](https://github.com/zillanest/claudzilla/blob/main/plugins/byline/README.md), [primer](https://github.com/zillanest/claudzilla/blob/main/plugins/primer/README.md), [herald](https://github.com/zillanest/claudzilla/blob/main/plugins/herald/README.md), [ledger](https://github.com/zillanest/claudzilla/blob/main/plugins/ledger/README.md).
+- Read each plugin's README: [margin](https://github.com/zillanest/claudzilla/blob/main/plugins/margin/README.md), [ballot](https://github.com/zillanest/claudzilla/blob/main/plugins/ballot/README.md), [chamberlain](https://github.com/zillanest/claudzilla/blob/main/plugins/chamberlain/README.md), [folio](https://github.com/zillanest/claudzilla/blob/main/plugins/folio/README.md), [byline](https://github.com/zillanest/claudzilla/blob/main/plugins/byline/README.md), [primer](https://github.com/zillanest/claudzilla/blob/main/plugins/primer/README.md), [herald](https://github.com/zillanest/claudzilla/blob/main/plugins/herald/README.md), [ledger](https://github.com/zillanest/claudzilla/blob/main/plugins/ledger/README.md), [colophon](https://github.com/zillanest/claudzilla/blob/main/plugins/colophon/README.md).
 - Learn Claude Code itself in [Claude Code's docs](https://code.claude.com/docs/en/overview).
 - claudzilla is built on [caveman](https://github.com/JuliusBrussee/caveman), [ponytail](https://github.com/DietrichGebert/ponytail), [superpowers](https://github.com/obra/superpowers) and [rtk](https://github.com/rtk-ai/rtk).
 
@@ -953,7 +958,7 @@ Some say yours will one day learn your world, with your names and your stories.
 
 On its back, creatures soon moved in. They live in three places:
 
-- **The print shop:** folio, margin, ledger, byline and primer set the type, keep the records and mind this guide.
+- **The print shop:** folio, margin, ledger, byline, colophon and primer set the type, keep the records and mind this guide.
 - **The court:** herald brings the news, ballot counts your vote, steward decides who goes where, and chancery drafts and files every job.
 - **The road:** atlas scouts the code and comes back with a map, and baton runs a long job on to a fresh session.
 
@@ -981,6 +986,9 @@ Every part of claudzilla is a creature with a name. Most come from the print sho
   - **Habit:** it saves one value per click or key press, and only to a file your project never commits.
   - **Quirk:** it leaves lists, such as the guard's word lists, to you as file edits.
   - **First seen:** v1.11.
+- **colophon:** a printer who sets the note at the foot of the screen. It draws the status line: where Claude works, how full context and your limits are, and which model runs.
+  - **Habit:** it leaves a status line command of your own alone when that command prints something.
+  - **First seen:** v1.14.
 - **folio:** a typesetter who lives in the chat. Before every reply it measures the page and sets the frame to fit, so not one line wraps, and it turns file paths into doors to the margin.
   - **Habit:** it draws every code block as a card with Copy, and a shell block also gets Run. The first click arms Run, the second runs it, and the output streams into the card.
   - **Habit:** in the fullscreen layout, finished tool calls fold into rows such as `◼ Ran (1 command)`, strung along a `│` rail.
