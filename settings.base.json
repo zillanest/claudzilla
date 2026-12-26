@@ -172,11 +172,6 @@
   "worktree": {
     "baseRef": "fresh"
   },
-  "statusLine": {
-    "type": "command",
-    "command": "perl \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/hud.pl\"",
-    "refreshInterval": 30
-  },
   "enabledPlugins": {
     "caveman@caveman": true,
     "ponytail@ponytail": true,
@@ -188,7 +183,8 @@
     "herald@claudzilla": true,
     "primer@claudzilla": true,
     "ledger@claudzilla": true,
-    "chamberlain@claudzilla": true
+    "chamberlain@claudzilla": true,
+    "colophon@claudzilla": true
   },
   "extraKnownMarketplaces": {
     "claude-plugins-official": {

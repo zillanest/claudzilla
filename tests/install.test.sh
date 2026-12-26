@@ -85,14 +85,14 @@ check "content: tour skill has six Next lines and its stop headings" tour_texts
 
 # --- parts ---
 check "parts: every base key/hook/plugin claimed exactly once" node "$REPO/tests/parts-check.mjs" "$REPO"
-check_eq "parts: links == old LINKS set" "CLAUDE.md RTK.md agents/atlas.md agents/notary.md agents/taster.md hooks/actions.mjs hooks/agent-name.mjs hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/doctor.mjs hooks/experimental.mjs hooks/notes.mjs hooks/rules-guard.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs hud rules skills/blueprint skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-report skills/claudzilla-tour skills/pr skills/rule-review themes/claudzilla.json" "$(node -p 'Object.values(require(process.argv[1])).flatMap(p=>p.links||[]).sort().join(" ")' "$REPO/parts.json")"
+check_eq "parts: links == old LINKS set" "CLAUDE.md RTK.md agents/atlas.md agents/notary.md agents/taster.md hooks/actions.mjs hooks/agent-name.mjs hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/doctor.mjs hooks/experimental.mjs hooks/notes.mjs hooks/rules-guard.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs rules skills/blueprint skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-report skills/claudzilla-tour skills/pr skills/rule-review themes/claudzilla.json" "$(node -p 'Object.values(require(process.argv[1])).flatMap(p=>p.links||[]).sort().join(" ")' "$REPO/parts.json")"
 H=$(new_home); run_install "$H"; cp -a "$H/.claude" "$H/before"; run_install "$H"
 check "existing: re-run byte-identical" diff -r --exclude=.claudzilla-backup "$H/before" "$H/.claude"
 
 # --- fresh machine ---
 H=$(new_home); run_install "$H"; rc=$?
 check "fresh: exit 0" [ "$rc" -eq 0 ]
-for f in CLAUDE.md RTK.md rules themes/claudzilla.json hud agents/atlas.md agents/notary.md agents/taster.md hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/rules-guard.mjs hooks/experimental.mjs hooks/agent-name.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs skills/pr skills/blueprint skills/rule-review skills/claudzilla-report skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-tour hooks/doctor.mjs; do
+for f in CLAUDE.md RTK.md rules themes/claudzilla.json agents/atlas.md agents/notary.md agents/taster.md hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/rules-guard.mjs hooks/experimental.mjs hooks/agent-name.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs skills/pr skills/blueprint skills/rule-review skills/claudzilla-report skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-tour hooks/doctor.mjs; do
   check "fresh: $f linked" [ "$(readlink "$H/.claude/$f")" = "$REPO/claude/$f" ]
 done
 H2=$(new_home); mkdir -p "$H2/.claude/skills/mine"; echo x > "$H2/.claude/skills/mine/SKILL.md"; run_install "$H2"
@@ -182,9 +182,8 @@ check_eq "upgrade: a user's own link at the retired path stays" "$TMP/own.mjs" "
 check "fresh: one unfiltered Bash rules-guard hook" node -e 'const h=require(process.argv[1]).hooks.PreToolUse.filter(e=>e.matcher==="Bash").flatMap(e=>e.hooks).filter(x=>/rules-guard/.test(x.command));process.exit(h.length===1&&!h[0].if?0:1)' "$H/.claude/settings.json"
 check "fresh: rtk hook kept once" [ "$(grep -c 'rtk hook claude' "$H/.claude/settings.json")" -eq 1 ]
 check "fresh: no backup dir" [ ! -e "$H/.claude/.claudzilla-backup" ]
-sl=$(cd /tmp && clean_env HOME="$H" sh -c "$(node -p 'require(process.argv[1]).statusLine.command' "$H/.claude/settings.json")" \
-     <<<'{"cwd":"/tmp","session_id":"t","model":{"display_name":"M"}}' 2>/dev/null | perl -pe 's/\e\[[0-9;]*m//g')  # hud colours letters one by one
-check "fresh: statusline shows ctx" grep -q '^ctx ' <<<"$sl" || printf '%s\n' "$sl" | sed -n 1,8p >&2
+check_eq "fresh: no statusLine" undefined "$(q "$H/.claude/settings.json" .statusLine)"
+check_eq "fresh: colophon enabled" true "$(q "$H/.claude/settings.json" '.enabledPlugins["colophon@claudzilla"]')"
 
 # --- existing machine with its own extras ---
 H=$(new_home); S="$H/.claude/settings.json"; mkdir -p "$H/.claude"
@@ -210,26 +209,51 @@ check_eq "override: beats repo value" '"dontAsk"' "$(q "$S" .permissions.default
 check_eq "override: beats repo theme" '"dark"' "$(q "$S" .theme)"
 check "local: CLAUDE.local.md untouched" grep -qx 'keep me' "$H/.claude/CLAUDE.local.md"
 
-# --- hooks left pointing at files moved to the backup (#175) ---
-M=$(new_home); mkdir -p "$M/.claude/hud"; : > "$M/.claude/hud/busy.sh"; : > "$M/.claude/hud/hud.pl"; : > "$M/.claude/hud/mine.mjs"
-cat > "$M/.claude/settings.json" <<'JSON'
-{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"sh ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/busy.sh on"},{"type":"command","command":"perl ~/.claude/hud/hud.pl"}]}]}}
-JSON
+# --- hooks on files in the user's own hud folder (#175) ---
+M=$(new_home); mkdir -p "$M/.claude/hud"; : > "$M/.claude/hud/busy.sh"; : > "$M/.claude/hud/mine.mjs"
+echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"sh ~/.claude/hud/busy.sh on"}]}]}}' > "$M/.claude/settings.json"
 echo '{"statusLine":{"type":"command","command":"node ~/.claude/hud/mine.mjs"}}' > "$M/.claude/settings.overrides.json"
 run_install "$M"
-check "moved: hook on a moved file named with its backup" bash -c "grep -F 'hud/busy.sh on' '$M/install.log' | grep -qF '.claudzilla-backup/'"
-check "moved: statusLine on a moved file named" bash -c "grep -F 'node ~/.claude/hud/mine.mjs' '$M/install.log' | grep -F 'warning:' | grep -qF .claudzilla-backup/"
-check "moved: no warning for a file the new link still has" bash -c "! grep -qF 'perl ~/.claude/hud/hud.pl' '$M/install.log'"
-M2=$(new_home); mkdir -p "$M2/myhud" "$M2/.claude"; : > "$M2/myhud/busy.sh"; ln -s "$M2/myhud" "$M2/.claude/hud"
-echo '{"hooks":{"Stop":[null,{"hooks":[{"type":"command","command":"sh ~/.claude/hud/busy.sh"}]}]}}' > "$M2/.claude/settings.json"
-run_install "$M2"
-check "moved: hook on a file behind a moved symlink named" bash -c "grep -F 'sh ~/.claude/hud/busy.sh' '$M2/install.log' | grep -qF .claudzilla-backup/"
+check "hud folder: files stay" [ -f "$M/.claude/hud/busy.sh" -a -f "$M/.claude/hud/mine.mjs" ]
+check "hud folder: no backup of them, no warning" bash -c "! ls '$M'/.claude/.claudzilla-backup/*/hud >/dev/null 2>&1 && ! grep -q 'warning:' '$M/install.log'"
+M2=$(new_home); mkdir -p "$M2/myhud" "$M2/.claude"; ln -s "$M2/myhud" "$M2/.claude/hud"; run_install "$M2"
+check_eq "hud link: the user's own stays" "$M2/myhud" "$(readlink "$M2/.claude/hud")"
 
-# --- statusLine redraws every 30 s ---
-N=$(new_home); inst "$N"
-check_eq "refresh: fresh install -> refreshInterval 30" 30 "$(q "$N/.claude/settings.json" .statusLine.refreshInterval)"
-N3=$(new_home); mkdir -p "$N3/.claude"; echo '{"statusLine":{"refreshInterval":5}}' > "$N3/.claude/settings.overrides.json"; inst "$N3"
-check_eq "refresh: settings.overrides.json still wins" 5 "$(q "$N3/.claude/settings.json" .statusLine.refreshInterval)"
+# --- the shipped statusLine goes, the plugin draws now ---
+cat > "$TMP/shipped" <<'EOF'
+"perl \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/hud.pl\""
+"H=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud; node \"$H/hud-data.mjs\" | perl \"$H/hud-filter.pl\""
+"H=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud; export OMC_PLUGIN_ROOT=\"$H/omc-vendor\" OMC_STATE_DIR=\"$HOME/.omc/projects\"; IN=$(cat); export HUD_META=$(printf '%s' \"$IN\" | node -e 'let d=\"\";process.stdin.on(\"data\",c=>d+=c).on(\"end\",()=>{try{const j=JSON.parse(d);process.stdout.write([j.workspace?.current_dir||j.cwd||\"\",j.effort?.level||\"\",j.session_id||\"\"].join(\"\\u001f\"))}catch{}})'); { printf '%s' \"$IN\" | node $H/session-prefix.mjs; printf '%s' \"$IN\" | node $H/omc-hud.mjs; } | perl $H/hud-filter.pl"
+"H=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud; export OMC_PLUGIN_ROOT=\"$H/omc-vendor\" OMC_STATE_DIR=\"$HOME/.omc/projects\"; IN=$(cat); export HUD_META=$(printf '%s' \"$IN\" | node -e 'let d=\"\";process.stdin.on(\"data\",c=>d+=c).on(\"end\",()=>{try{const j=JSON.parse(d);process.stdout.write([j.workspace?.current_dir||j.cwd||\"\",j.effort?.level||\"\",j.session_id||\"\"].join(\"\\u001f\"))}catch{}})'); { printf '%s' \"$IN\" | node \"$H/session-prefix.mjs\"; printf '%s' \"$IN\" | node \"$H/omc-hud.mjs\"; } | perl \"$H/hud-filter.pl\""
+EOF
+# old <home> <command as JSON> [record]: an install that shipped a statusLine, running <command>
+old() {
+  mkdir -p "$1/.claude"; ln -sfn "$REPO/claude/hud" "$1/.claude/hud"
+  CMD=$2 node -e 'const fs=require("fs"),[base,dir]=process.argv.slice(1),b=require(base),sl=c=>({type:"command",command:c,refreshInterval:30});
+fs.writeFileSync(dir+"/.claudzilla-base.json",JSON.stringify({...b,statusLine:sl("perl \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/hud.pl\"")}));
+fs.writeFileSync(dir+"/settings.json",JSON.stringify({...b,statusLine:sl(JSON.parse(process.env.CMD))}))' "$REPO/settings.base.json" "$1/.claude"
+}
+n=0
+while IFS= read -r c; do n=$((n+1))
+  O=$(new_home); old "$O" "$c"; inst "$O"
+  check_eq "update: shipped command $n dropped" undefined "$(q "$O/.claude/settings.json" .statusLine)"
+done < "$TMP/shipped"
+check_eq "update: all four shipped commands tried" 4 "$n"
+check "update: hud link gone" [ ! -e "$O/.claude/hud" -a ! -L "$O/.claude/hud" ]
+cur=$(grep -F 'hud/hud.pl' "$TMP/shipped")
+O=$(new_home); old "$O" "$cur"; printf '{"statusLine":{"type":"command","command":%s}}' "$cur" > "$O/.claude/settings.overrides.json"; inst "$O"
+check_eq "update: dropped though settings.overrides.json brings it back" undefined "$(q "$O/.claude/settings.json" .statusLine)"
+cp "$O/.claude/settings.json" "$O/first"; inst "$O"
+check "update: re-run byte-identical" cmp -s "$O/first" "$O/.claude/settings.json"
+wrap='"sh ~/wrap.sh perl \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/hud.pl\""'
+O=$(new_home); old "$O" "$wrap"; inst "$O"
+check_eq "update: a wrapper is kept whole" "{\"type\":\"command\",\"command\":$wrap,\"refreshInterval\":30}" "$(q "$O/.claude/settings.json" .statusLine)"
+O=$(new_home); echo_o='{"statusLine":{"refreshInterval":5}}'; mkdir -p "$O/.claude"; echo "$echo_o" > "$O/.claude/settings.overrides.json"; inst "$O"
+check_eq "statusLine: no command is dropped" undefined "$(q "$O/.claude/settings.json" .statusLine)"
+for fl in "--remove hud" "--add margin"; do   # --add on a fresh home installs without hud
+  O=$(new_home); mkdir -p "$O/.claude"; printf '{"statusLine":{"type":"command","command":%s}}' "$cur" > "$O/.claude/settings.overrides.json"; inst "$O" $fl
+  check_eq "without hud ($fl): no shipped statusLine" undefined "$(q "$O/.claude/settings.json" .statusLine)"
+done
 
 # --- re-run is a no-op ---
 nb=$(ls "$H/.claude/.claudzilla-backup" | wc -l); cp "$S" "$H/s1"; sleep 1
@@ -391,7 +415,7 @@ check "tabkeys: margin-file on another key renamed" bash -c "[ '$(key "$K" Globa
 sec_modes() {
 # --- install modes: --full, --add, --remove ---
 A=$(new_home); inst "$A" --add hud
-check "add: hud linked" [ -L "$A/.claude/hud" ]
+check_eq "add: colophon enabled" true "$(q "$A/.claude/settings.json" '.enabledPlugins["colophon@claudzilla"]')"
 check "add: no rules" [ ! -e "$A/.claude/rules" ]
 check "add: updater linked" [ -L "$A/.claude/hooks/claudzilla-update.sh" ]
 check_eq "add: alt+i without core" '"command:claudzilla"' "$(key "$A" Chat alt+i)"
@@ -404,8 +428,7 @@ check_eq "add: no alt+s without chamberlain" undefined "$(key "$A" Chat alt+s)"
 check_eq "add: no alt+q without folio" undefined "$(key "$A" Chat alt+q)"
 check_eq "add: no alt+c without folio" undefined "$(key "$A" Chat alt+c)"
 inst "$A" --remove hud
-check "remove: hud unlinked" [ ! -e "$A/.claude/hud" ]
-check_eq "remove: statusLine gone" undefined "$(q "$A/.claude/settings.json" .statusLine)"
+check_eq "remove: colophon disabled" undefined "$(q "$A/.claude/settings.json" '.enabledPlugins["colophon@claudzilla"]')"
 inst "$A" --remove margin
 check "tabkeys: --remove margin drops the seven tab keys, keeps alt+i" [ "$(key "$A" Chat alt+o)$(key "$A" Chat alt+h)$(key "$A" Chat alt+e)$(key "$A" Chat alt+g)$(key "$A" Chat alt+u)$(key "$A" Chat alt+n)$(key "$A" Chat alt+m)$(key "$A" Chat alt+i)" = 'undefinedundefinedundefinedundefinedundefinedundefinedundefined"command:claudzilla"' ]
 R=$(new_home); inst "$R" --remove rtk
@@ -426,7 +449,7 @@ D=$(new_home); inst "$D" --remove rtk
 node -e 'const f=process.argv[1],j=require(f);j.install.skip=["rtk","gone"];require("fs").writeFileSync(f,JSON.stringify(j))' "$D/.claude/claudzilla.json"; inst "$D"; rc=$?
 check "saved: dropped part ignored" [ "$rc" -eq 0 ]
 E=$(new_home); inst "$E"
-node -e 'const f=process.argv[1],j=require(f);j.statusLine.command="mine";require("fs").writeFileSync(f,JSON.stringify(j))' "$E/.claude/settings.json"; inst "$E" --remove hud
+node -e 'const f=process.argv[1],j=require(f);j.statusLine={type:"command",command:"mine"};require("fs").writeFileSync(f,JSON.stringify(j))' "$E/.claude/settings.json"; inst "$E" --remove hud
 check_eq "remove: user-edited key kept" '"mine"' "$(q "$E/.claude/settings.json" .statusLine.command)"
 }
 
@@ -496,9 +519,7 @@ check "bootstrap: links point at clone" [ "$(readlink "$H/.claude/CLAUDE.md")" =
 
 # --- home path with a space ---
 H="$(new_home)/sp ace"; mkdir -p "$H"; run_install "$H"
-sl=$(cd /tmp && clean_env HOME="$H" sh -c "$(node -p 'require(process.argv[1]).statusLine.command' "$H/.claude/settings.json")" \
-     <<<'{"cwd":"/tmp","session_id":"t","model":{"display_name":"M"}}' 2>/dev/null | perl -pe 's/\e\[[0-9;]*m//g')  # hud colours letters one by one
-check "space: statusline shows ctx" grep -q '^ctx ' <<<"$sl" || printf '%s\n' "$sl" | sed -n 1,8p >&2
+check_eq "space: colophon enabled" true "$(q "$H/.claude/settings.json" '.enabledPlugins["colophon@claudzilla"]')"
 
 # --- update notice (SessionStart hook) ---
 g() { git -c user.name=t -c user.email=t@t -c init.defaultBranch=main "$@" >/dev/null 2>&1; }
@@ -785,7 +806,7 @@ check "bad flag no tty: exit 1, flag error, no change" bash -c "[ $rc -eq 1 ] &&
 for fl in "--remove hud" "--uninstall --yes"; do
   K=$(new_home); inst "$K"; echo '{bad' > "$K/.claude/settings.json"; inst "$K" $fl; rc=$?
   check "bad settings ($fl): exit 1" [ "$rc" -eq 1 ]
-  check "bad settings ($fl): links kept" bash -c "[ -L '$K/.claude/hud' ] && [ -L '$K/.claude/rules' ]"
+  check "bad settings ($fl): links kept" [ -L "$K/.claude/rules" ]
   check "bad settings ($fl): claudzilla message, no node stack" bash -c "grep -q '^claudzilla: .*settings.json' '$K/install.log' && ! grep -qE 'SyntaxError|    at ' '$K/install.log'"
   check "bad settings ($fl): no temp base left" bash -c "! ls -a '$K/.claude' | grep -q 'claudzilla\$'"
 done
@@ -835,7 +856,7 @@ S=$(new_stub); H=$(new_home); seedbase "$H"; pinst "$H" "$S" --remove margin
 check "plugins: kept part still installed" grep -q 'plugin install ballot@claudzilla' "$S/log"
 check "plugins: removed panel not installed" bash -c "! grep -q 'plugin install margin@claudzilla' '$S/log'"
 S=$(new_stub); H=$(new_home); pinst "$H" "$S" --remove rtk,caveman,ponytail,folio,margin,ballot,chamberlain,herald,byline,ledger
-check "plugins: only core+hud installs just superpowers and primer" [ "$(grep 'plugin install' "$S/log")" = $'plugin install superpowers@claude-plugins-official\nplugin install primer@claudzilla' ]
+check "plugins: only core+hud installs just superpowers, colophon and primer" [ "$(grep 'plugin install' "$S/log")" = $'plugin install superpowers@claude-plugins-official\nplugin install colophon@claudzilla\nplugin install primer@claudzilla' ]
 check "plugins: unpicked third-party not recorded-uninstalled" bash -c "! grep -q 'plugin uninstall caveman' '$S/log'"
 check "plugins: primer keeps the claudzilla marketplace added" grep -q "marketplace add $REPO" "$S/log"
 S=$(new_stub); H=$(new_home); echo '[{"id":"caveman@caveman"}]' > "$S/list"; echo '[{"name":"caveman"}]' > "$S/mlist"; pinst "$H" "$S"

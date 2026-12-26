@@ -96,8 +96,8 @@ check "settings: missing base hook gives install" row "$(run --json)" 'x.check==
 fixture; edit "$CFG/settings.json" "j.hooks.SessionStart.push({hooks:[{type:'command',command:'echo mine'}]})"
 check "settings: user-added hook is ok" js "$(run --json)" '!r.some(x=>x.check=="settings"&&!x.ok)'
 
-fixture; edit "$CFG/settings.json" "j.statusLine.command='echo other'"
-check "settings: statusLine differs gives install" row "$(run --json)" 'x.check=="settings"&&!x.ok&&x.fix.kind=="install"'
+fixture; edit "$CFG/settings.json" "j.statusLine={type:'command',command:'echo other'}"
+check "settings: the user's own statusLine is ok" js "$(run --json)" '!r.some(x=>x.check=="settings"&&!x.ok)'
 
 fixture; edit "$CFG/settings.json" "j.enabledPlugins['margin@claudzilla']=false"
 check "plugins: disabled picked plugin gives install" row "$(run --json)" 'x.check=="plugins"&&!x.ok&&x.fix.kind=="install"'
@@ -109,13 +109,25 @@ check "plugins: third-party plugin from a local marketplace is ok" row "$(run --
 fixture; reid margin@claudzilla margin@fork
 check "plugins: claudzilla plugin from another marketplace gives install" row "$(run --json)" 'x.check=="plugins"&&!x.ok&&x.text.includes("margin@claudzilla")'
 
+C=colophon@claudzilla
+fixture; edit "$(IP)" "delete j.plugins['$C']"
+out=$(run --json)
+check "colophon: missing gives the retry fix" row "$out" "x.check=='colophon'&&!x.ok&&x.fix.kind=='install-plugin'&&x.fix.id=='$C'"
+check "colophon: missing is one row" js "$out" 'r.filter(x=>!x.ok).length==1'
+check "render: colophon retry line" grep -qxF "  fix: claude plugin install $C && claude plugin update $C" <<<"$(run)"
+check "skill: maps the install-plugin fix" grep -qF "| \`install-plugin\` | \`claude plugin install '<id>' && claude plugin update '<id>'\` |" "$REPO/claude/skills/claudzilla-doctor/SKILL.md"
+fixture; edit "$CFG/settings.json" "j.enabledPlugins['$C']=false"
+check "colophon: disabled gives install" row "$(run --json)" 'x.check=="plugins"&&!x.ok&&x.fix.kind=="install"'
+fixture; edit "$(IP)" "delete j.plugins['$C']"; edit "$CFG/claudzilla.json" "j.install={skip:['rtk','hud']}"
+check "colophon: no row when hud is skipped" js "$(run --json)" '!r.some(x=>!x.ok&&x.check=="colophon")'
+
 fixture; printf '{}' >"$CFG/plugins/known_marketplaces.json"
 check "marketplace: missing gives install" row "$(run --json)" 'x.check=="marketplace"&&!x.ok&&x.fix.kind=="install"'
 
 fixture; edit "$(IP)" "j.plugins['panel@claudzilla']=j.plugins['margin@claudzilla']"
 check "oldid: panel@claudzilla installed gives install" row "$(run --json)" 'x.check=="oldid"&&!x.ok&&x.fix.kind=="install"&&x.text.includes("panel@claudzilla")'
 
-fixture; printf '{"install":{"skip":["hud","rtk"]}}' >"$CFG/claudzilla.json"; rm "$CFG/hud" "$CFG/themes/claudzilla.json"
+fixture; printf '{"install":{"skip":["hud","rtk"]}}' >"$CFG/claudzilla.json"; rm "$CFG/themes/claudzilla.json"
 check "skip: a skipped part is not a row" js "$(run --json)" '!r.some(x=>x.check=="links"&&!x.ok)'
 
 fixture; mkdir -p "$TMP/bin"; ln -sf "$(command -v node)" "$TMP/bin/node"; ln -sf "$(command -v git)" "$TMP/bin/git"
@@ -148,7 +160,7 @@ sid() { ( cd "$TMP/home/proj" && HOME="$TMP/home" CLAUDE_CONFIG_DIR="$CFG" TMPDI
 bump_margin() { stale_margin; edit "$(IP)" "j.plugins['margin@claudzilla'][0].gitCommitSha='$(git -C "$CL" rev-parse HEAD)'"; }
 
 fixture; hook '{"session_id":"s1"}' >/dev/null
-check "note: --hook writes doctor-<sid>.json with one record per claudzilla entry" js "$(cat "$SD/doctor-s1.json")" 'r.length==8&&r.every(x=>x.id.endsWith("@claudzilla")&&x.sha)'
+check "note: --hook writes doctor-<sid>.json with one record per claudzilla entry" js "$(cat "$SD/doctor-s1.json")" 'r.length==9&&r.every(x=>x.id.endsWith("@claudzilla")&&x.sha)'
 cp "$SD/doctor-s1.json" "$TMP/note1"; bump_margin; hook '{"session_id":"s1"}' >/dev/null
 check "note: a second run keeps the first record" cmp -s "$SD/doctor-s1.json" "$TMP/note1"
 out=$(sid s1 --json)
@@ -188,11 +200,7 @@ GD() { git -C "$CL" rev-parse --absolute-git-dir; }
 events() { printf '%b' "$1" >"$(GD)/claudzilla-update.events"; }
 
 fixture
-check "full: status line row shows the clone version" row "$(run --json)" 'x.check=="statusline"&&x.ok'
-fixture notag; out=$(run --json); rc=$?
-check "full: no tag gives no statusline row" js "$out" '!r.some(x=>x.check=="statusline")'
-check "full: no tag exits 0" [ "$rc" -eq 0 ]
-
+check "full: no statusline row" js "$(run --json)" '!r.some(x=>x.check=="statusline")'
 fixture; printf 'function (\n' >"$CL/claude/hooks/trace.mjs"
 check "full: a hook that does not parse gives hooks with no fix" row "$(run --json)" 'x.check=="hooks"&&!x.ok&&!("fix" in x)'
 fixture; printf 'sub {\n' >"$CL/claude/hooks/trace.pl"
@@ -207,8 +215,8 @@ check "full: a fail then an updating line is still a failure" row "$(run --json)
 events '1\tfail\tx\n2\tlive\tclaudzilla: updating to v9.9.9\n3\tlive\tclaudzilla: updated to v9.9.9\n'
 check "full: a fail then the success line is ok" js "$(run --json)" '!r.some(x=>x.check=="update"&&!x.ok)'
 
-fixture; out=$(run --json)
-check "glyphs: sample shows every rail icon and HUD glyph, ok with an ask" row "$out" 'x.check=="glyphs"&&x.ok&&x.ask&&x.fix?.kind=="basic-glyphs"&&["\uEA70","\uEA82","\uEAF0","\uE702","\uEAA4","\uEB01","\u25B0","\u2387","\u2691"].every(g=>x.text.includes(g))'
+fixture; sed -i.bak '/^const FULL_GLYPHS/s/u2691/u2605/' "$CL/plugins/colophon/hooks/draw.ts"; out=$(run --json)
+check "glyphs: sample shows every rail icon and HUD glyph, ok with an ask" row "$out" 'x.check=="glyphs"&&x.ok&&x.ask&&x.fix?.kind=="basic-glyphs"&&["\uEA70","\uEA82","\uEAF0","\uE702","\uEAA4","\uEB01","\u25B0","\u2387","\u2605"].every(g=>x.text.includes(g))'
 check "render: glyphs row starts with ?" grep -q '^? glyphs ' <<<"$(run)"
 check "render: glyphs hint names CLAUDZILLA_FONT=no" grep -qF 'CLAUDZILLA_FONT=no bash install.sh' <<<"$(run)"
 check "render: glyphs fix is not in Fix all" sh -c '! printf "%s" "$1" | grep -q "^Fix all"' _ "$(run)"

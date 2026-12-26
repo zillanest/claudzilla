@@ -4,9 +4,9 @@
 //   node doctor.mjs --quick        state checks only; prints nothing when all pass
 //   node doctor.mjs --json         every check as JSON; with --quick, state checks only
 //   node doctor.mjs --hook         SessionStart hook: quick checks, one JSON line on a problem; notes the session's plugin commits
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -37,16 +37,16 @@ function pickedParts(ctx, parts, results, showPath) {
   return new Set([...pick, "primer"]);
 }
 
-// The base settings install.sh applies for the picked parts (install.sh base_for), hooks and statusLine only.
-function baseFor(base, parts, on) {
+// The base hooks install.sh applies for the picked parts (install.sh base_for).
+function baseHooks(base, parts, on) {
   const hooks = {};
   for (const [ev, entries] of Object.entries(base.hooks ?? {})) {
     hooks[ev] = entries.filter((e) => !Object.keys(parts).some((p) => !on.has(p) && e.hooks.some((h) => (parts[p].hooks ?? []).some((s) => h.command.includes(s)))));
   }
-  return { hooks, statusLine: on.has("hud") ? base.statusLine : undefined };
+  return hooks;
 }
 
-// The temp state dir hud.pl uses (hud.pl:142-148): only when it is ours and private.
+// The temp state dir the status line and hooks share: only when it is ours and private.
 export function stateDir(env, uid) {
   const dir = join(env.TMPDIR || "/tmp", `claudzilla-rules-${uid}`);
   try { mkdirSync(dir, { mode: 0o700 }); } catch { /* exists */ }
@@ -148,19 +148,21 @@ export function checks(ctx, showPath = String) {
   const has = (id) => Array.isArray(installed[id]) && installed[id].some((e) => e?.scope === "user") && settings.enabledPlugins?.[id] === true;
   // A local copy of a third-party plugin counts: a proxy can block its own marketplace.
   const off = want.filter((id) => !has(id) && (id.endsWith("@claudzilla") || !Object.keys(installed).some((k) => k.split("@")[0] === id.split("@")[0] && has(k))));
-  results.push(off.length ? { check: "plugins", label: "plugins", ok: false, text: `not installed or not enabled: ${off.join(", ")}`, fix: install } : { check: "plugins", label: "plugins", ok: true, text: `${want.length}/${want.length} installed and enabled` });
+  // Without its plugin there is no status line, and the retry alone gets it back.
+  const line = "colophon@claudzilla";
+  const unlined = off.includes(line) && !(Array.isArray(installed[line]) && installed[line].some((e) => e?.scope === "user"));
+  if (unlined) { off.splice(off.indexOf(line), 1); results.push({ check: "colophon", label: "colophon", ok: false, text: `${line} is not installed: no status line`, fix: { kind: "install-plugin", id: line } }); }
+  if (off.length || !unlined) results.push(off.length ? { check: "plugins", label: "plugins", ok: false, text: `not installed or not enabled: ${off.join(", ")}`, fix: install } : { check: "plugins", label: "plugins", ok: true, text: `${want.length}/${want.length} installed and enabled` });
 
   results.push(markets.claudzilla ? { check: "marketplace", label: "marketplace", ok: true, text: "claudzilla registered" } : { check: "marketplace", label: "marketplace", ok: false, text: "claudzilla marketplace is not registered", fix: install });
 
-  const b = baseFor(base, parts, on);
   const missing = [];
-  for (const [ev, entries] of Object.entries(b.hooks)) {
+  for (const [ev, entries] of Object.entries(baseHooks(base, parts, on))) {
     const list = settings.hooks?.[ev];
     const have = new Set((Array.isArray(list) ? list : []).flatMap((e) => (Array.isArray(e?.hooks) ? e.hooks : []).map((h) => h?.command)));
     for (const e of entries) for (const h of e.hooks) if (!have.has(h.command)) missing.push(`${ev} hook`);
   }
-  if (b.statusLine && settings.statusLine?.command !== b.statusLine.command) missing.push("statusLine");
-  results.push(missing.length ? { check: "settings", label: "settings", ok: false, text: `missing from settings.json: ${[...new Set(missing)].join(", ")}`, fix: install } : { check: "settings", label: "settings", ok: true, text: "base hooks and status line present" });
+  results.push(missing.length ? { check: "settings", label: "settings", ok: false, text: `missing from settings.json: ${[...new Set(missing)].join(", ")}`, fix: install } : { check: "settings", label: "settings", ok: true, text: "base hooks present" });
 
   const tools = ["node", "perl", "git", ...(on.has("rtk") ? ["rtk"] : [])];
   const gone = tools.filter((t) => !onPath(t));
@@ -187,16 +189,6 @@ export function fullChecks(ctx, links, on = new Set()) {
   const results = [];
   const glyphs = glyphRow(ctx, on);
   if (glyphs) results.push(glyphs);
-  const ver = version(ctx.clone);
-  if (ver) {
-    const tmp = mkdtempSync(join(tmpdir(), "claudzilla-doctor-"));
-    const input = JSON.stringify({ session_id: "doctor", workspace: { current_dir: ctx.clone }, model: { display_name: "Opus" }, context_window: { used_percentage: 10, context_window_size: 200000 } });
-    const r = spawnSync("perl", [join(ctx.clone, "claude/hud/hud.pl")], { encoding: "utf8", input, env: { ...process.env, TMPDIR: tmp, CLAUDE_CONFIG_DIR: tmp }, stdio: ["pipe", "pipe", "ignore"] });
-    rmSync(tmp, { recursive: true, force: true });
-    results.push(r.status === 0 && (r.stdout ?? "").includes(ver) ? { check: "statusline", label: "statusline", ok: true, text: `shows ${ver}` }
-      : { check: "statusline", label: "statusline", ok: false, text: `hud.pl ${r.status === 0 ? `does not show ${ver}` : "failed"}`, why: "run /claudzilla report to file it" });
-  }
-
   const files = links.filter((l) => l.startsWith("hooks/")).concat(links.includes("skills/rule-review") ? ["skills/rule-review/scan.mjs"] : []);
   const CHECK = { ".mjs": ["node", "--check"], ".pl": ["perl", "-c"], ".sh": ["sh", "-n"] };
   const missing = [], broken = [];
@@ -226,7 +218,7 @@ function glyphRow(ctx, on) {
   const read = (f) => { try { return readFileSync(join(ctx.clone, f), "utf8"); } catch { return ""; } };
   const codes = (text, re) => [...text.matchAll(re)].map((m) => JSON.parse(`"\\u${m[1].padStart(4, "0")}"`)).join(" ");
   const rail = on.has("margin") ? codes(read("plugins/margin/hooks/kit.tsx").match(/export const ICON = \{.*\}/)?.[0] ?? "", /\\u([0-9A-Fa-f]{4})/g) : "";
-  const hud = on.has("hud") ? codes(read("claude/hud/hud.pl").match(/^\s*: \(.*\);$/m)?.[0] ?? "", /\\x\{([0-9A-Fa-f]+)\}/g) : "";
+  const hud = on.has("hud") ? codes(read("plugins/colophon/hooks/draw.ts").match(/^const FULL_GLYPHS = .*$/m)?.[0] ?? "", /\\u([0-9A-Fa-f]{4})/g) : "";
   const text = [rail, hud].filter(Boolean).join("   ");
   if (!text) return undefined;
   return { check: "glyphs", label: "glyphs", ok: true, text, ask: "boxes? set MesloLGS NF as your terminal font, or", fix: { kind: "basic-glyphs", cwd: ctx.clone } };
@@ -245,6 +237,7 @@ const sh = (p) => (/^[\w@%+=:,./~-]+$/.test(p) ? p : `'${p}'`);
 const FIX = {
   install: (f) => `cd ${sh(f.cwd)} && bash install.sh`,
   "update-plugin": (f) => `claude plugin update ${f.id}`,
+  "install-plugin": (f) => `claude plugin install ${f.id} && claude plugin update ${f.id}`,
   "uninstall-project": (f) => `cd ${sh(f.cwd)} && claude plugin uninstall ${f.id} --scope project`,
   "basic-glyphs": (f) => `cd ${sh(f.cwd)} && CLAUDZILLA_FONT=no bash install.sh`,
   restart: () => "restart, or ignore if you ran /reload-plugins",
