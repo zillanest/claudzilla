@@ -5,7 +5,7 @@ import type { BodyProps, View } from './layout'
 import { href } from './href'
 import { resolve, rowsFrom, valid } from './model'
 import type { Experimental, Layer, Row } from './model'
-import { readPalette } from './palette'
+import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
 import { configDir, display, lineOf, save, saveSuggestion, targetFor } from './write'
 
 const PANE = 'chamberlain'
@@ -18,6 +18,10 @@ const NOTICE_MS = 3000
 
 type Files = { layers: Record<Layer, unknown>; texts: Record<Layer, string>; paths: Record<Layer, string> }
 
+let paneFill = DEFAULTS.shared.pane
+// The background the pane was last opened with: a draw may read a new paneFill before the refresh does.
+let openedFill = paneFill
+const openArgs = () => ({ ...OPEN, backgroundColor: (openedFill = paneFill) })
 let rows: Row[] = []
 let start: Record<string, unknown> = {}
 let version = ''
@@ -99,6 +103,7 @@ function load($: EngineInterface): Promise<void> {
 
 async function bodyProps($: EngineInterface): Promise<BodyProps> {
   const { palette } = await readPalette($)
+  paneFill = palette.shared.pane
   const max = entries(rows).length
   const list = Math.max(3, bodyRowsSeen - DETAIL_ROWS)
   wheelSent = wheel.seq
@@ -151,13 +156,20 @@ async function handleEdits($: EngineInterface, edits: { seq: number; path: strin
   $.ui.invalidate('ui.render')
 }
 
+// Colours are read on each draw. Only a reopen changes a pane's background, and without focus it leaves the keys where they are.
+const refreshPalette = async ($: EngineInterface) => {
+  paneFill = (await readPalette($)).palette.shared.pane
+  $.ui.invalidate('ui.render')
+  if (paneFill !== openedFill && (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)) await $.ui.open({ ...openArgs(), focus: undefined })
+}
+
 export const register: Register = on => {
   on('engine.create', async (_$, e, next) => {
     const built = await next(e)
     const open = async (path?: string) => {
       stale = true
       pendingFocus = path ? { path, seq: ++focusSeq } : undefined
-      const opened = await built.ui.open(OPEN)
+      const opened = await built.ui.open(openArgs())
       // The open result has no isShown: only the pane list says whether Settings is in front.
       const shown = (await built.ui.panes()).find(p => p.id === PANE)?.isShown
       if (!opened.isPlaced) built.ui.toast('Settings waits: terminal too narrow.')
@@ -167,7 +179,14 @@ export const register: Register = on => {
     return { ...built, chamberlain: { open } }
   })
 
+  on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {
+    const result = await next(e)
+    for (const wait of SWITCH_WAITS) $.clock.after(wait, () => refreshPalette($).catch(() => undefined))
+    return result
+  })
+
   on('session.start', async ($, e, next) => {
+    paneFill = (await readPalette($)).palette.shared.pane
     await $.command.register({ name: 'claudzilla-settings', description: 'Open or close the Settings pane', immediate: true })
     void load($).catch(() => undefined)
     return next(e)
@@ -190,7 +209,7 @@ export const register: Register = on => {
     if (!/^(wide:)?Settings$/.test(e.element ?? '')) return next(e)
     stale = true
     pendingFocus = undefined
-    await $.ui.open(OPEN)
+    await $.ui.open(openArgs())
     return { element: e.element }
   })
 
@@ -202,7 +221,7 @@ export const register: Register = on => {
     await load($).catch(() => undefined)
     await refresh($)
     pendingFocus = undefined
-    await $.ui.open(OPEN)
+    await $.ui.open(openArgs())
     $.ui.invalidate('ui.render')
     return {}
   })

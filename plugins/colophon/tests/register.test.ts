@@ -95,6 +95,29 @@ const step = async ($: any, w: ReturnType<typeof world>, e: object) => {
   await w.clock.settle()
 }
 
+test('a switch whose value lands late recolours the model name with no tick', async ($, on) => {
+  const w = world(on)
+  w.files['/cfg/palettes/light.json'] = JSON.stringify({ hud: { model: '#b5532f' } })
+  let theme = 'auto'
+  on('config.list', () => ({ value: [{ key: 'theme', value: theme }] }) as any)
+  await begin($, w)
+  const model = async (rgb: string) => (await raw($, w)).includes(`\x1b[38;2;${rgb}mOpus 5.6`)
+  expect(await model('127;182;217')).toBe(true)
+  await run($, w, 'theme')
+  await w.clock.advance(140)
+  theme = 'light'
+  await w.clock.advance(160)
+  await w.clock.settle()
+  expect(await model('181;83;47')).toBe(true)
+})
+test("the hook gives the command's own result when every read fails", async ($, on) => {
+  const w = world(on)
+  await begin($, w)
+  for (const path of Object.keys(w.files)) delete w.files[path]
+  expect(await $.command.run({ command: 'theme', args: '', origin: { kind: 'user' } } as any)).toMatchObject({ text: '' })
+  await w.clock.advance(1500)
+})
+
 test('the first draw has nothing; after the gather it draws the line', async ($, on) => {
   const w = world(on)
   expect(await draw($, w)).toBe('')

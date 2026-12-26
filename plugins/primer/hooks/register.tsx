@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { DEFAULTS, readPalette } from './palette'
+import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
 
@@ -13,6 +13,7 @@ const MIN_TOC = 3
 const MIN_BODY = 3
 // The panel plugin's palette: section labels.
 const HUD = { label: DEFAULTS.shared.label }
+let paneFill = DEFAULTS.shared.pane
 
 export type Section = { slug: string; heading: string; part: string; body: string }
 
@@ -681,6 +682,19 @@ async function snapshot($: EngineInterface, columns: number | undefined) {
 export const openSlug = (topic: string | undefined, wasOpen: boolean, shown: string) =>
   topic?.trim().toLowerCase() || (wasOpen ? shown : 'start')
 
+const applyShared = async ($: EngineInterface) => {
+  const { label, pane } = (await readPalette($)).palette.shared
+  HUD.label = label
+  paneFill = pane
+}
+// Only a reopen changes a pane's background, and without focus it leaves the keys where they are.
+const refreshPalette = async ($: EngineInterface) => {
+  const was = paneFill
+  await applyShared($)
+  $.ui.invalidate('ui.render')
+  if (paneFill !== was && (await $.ui.panes()).some(pane => pane.id === PANE && pane.isPlaced)) await $.ui.open({ id: PANE, title: 'Primer', closeOnEscape: true, backgroundColor: paneFill })
+}
+
 export const register: Register = on => {
   // `$.primer.open` for other plugins: no chat line, as a /claudzilla run leaves, and it never toggles.
   on('engine.create', async (_$, e, next) => {
@@ -698,7 +712,7 @@ export const register: Register = on => {
         await built.state.set({ plugin: 'primer', key: 'bodyTop' } as const, 0)
         reveal = true
       }
-      const opened = await built.ui.open({ id: PANE, title: 'Primer', focus: true, closeOnEscape: true })
+      const opened = await built.ui.open({ id: PANE, title: 'Primer', focus: true, closeOnEscape: true, backgroundColor: paneFill })
       // The open result has no isShown: only the pane list says whether Primer is in front.
       const shown = (await built.ui.panes()).find(pane => pane.id === PANE)?.isShown
       if (!opened.isPlaced) built.ui.toast('Primer waits: terminal too narrow.')
@@ -709,10 +723,16 @@ export const register: Register = on => {
     return { ...built, primer: { open } }
   })
 
+  on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {
+    const result = await next(e)
+    for (const wait of SWITCH_WAITS) $.clock.after(wait, () => refreshPalette($).catch(() => undefined))
+    return result
+  })
+
   on('session.start', async ($, e, next) => {
     handing = false
     await t.start(traceIo($))
-    HUD.label = (await readPalette($)).palette.shared.label
+    await applyShared($)
     await $.command.register({ name: 'claudzilla', description: 'The claudzilla guide, one section at a time', argumentHint: '[topic | tour | report [what happened] | compact | doctor [fix] | handoff [ask] | experimental [id on|off] | cost [session-id | all [--since d] [--until d] [--project p]]]', immediate: true })
     await $.command.register({ name: 'claudzilla-guide', description: 'Open the claudzilla guide, or a topic in it', argumentHint: '[topic]', immediate: true })
     await $.command.register({ name: 'claudzilla-worlds', description: 'Open the Worlds part of the guide', immediate: true })
@@ -787,7 +807,7 @@ export const register: Register = on => {
     const topic = e.command === 'claudzilla-worlds' ? 'lore' : e.args
     // Bare /claudzilla-guide on an open Primer keeps its place, as the rail's Guide button does.
     if (plain && !topic.trim() && (await $.ui.panes()).some(pane => pane.id === PANE)) {
-      await $.ui.open({ id: PANE, title: 'Primer', focus: true, closeOnEscape: true })
+      await $.ui.open({ id: PANE, title: 'Primer', focus: true, closeOnEscape: true, backgroundColor: paneFill })
 
       return {}
     }
@@ -871,7 +891,7 @@ export const register: Register = on => {
     note = labNote ?? hit.note
     if (hit.section) await update($, bodyTop, () => 0)
     reveal = true
-    const opened = await $.ui.open({ id: PANE, title: 'Primer', focus: true, closeOnEscape: true })
+    const opened = await $.ui.open({ id: PANE, title: 'Primer', focus: true, closeOnEscape: true, backgroundColor: paneFill })
     if (!opened.isPlaced) $.ui.toast('Primer waits: terminal too narrow.')
     $.ui.invalidate('ui.render')
 

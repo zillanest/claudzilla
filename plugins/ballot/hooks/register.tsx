@@ -1,6 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import { DEFAULTS, readPalette } from './palette'
+import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
 
@@ -320,7 +320,18 @@ const restoreSent = ($: EngineInterface) => {
   $.ui.invalidate('ui.render')
 }
 
+const refreshPalette = async ($: EngineInterface) => {
+  FAINT = (await readPalette($)).palette.shared.muted
+  $.ui.invalidate('ui.render')
+}
+
 export const register: Register = on => {
+  on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {
+    const result = await next(e)
+    for (const wait of SWITCH_WAITS) $.clock.after(wait, () => refreshPalette($).catch(() => undefined))
+    return result
+  })
+
   on('session.start', async ($, e, next) => {
     await t.start(traceIo($))
     FAINT = (await readPalette($)).palette.shared.muted
