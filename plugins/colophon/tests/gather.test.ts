@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import {
-  acctId, cacheFromTranscript, effortFromWelcome, loginOf, maskEmail, parseAccount, parseStatus,
+  acctId, cacheAt, cacheClock, effortFromWelcome, loginOf, maskEmail, parseAccount, parseStatus,
   resetEpoch, resetIn, sanitize, shortModel, skillFromTranscript, startOf,
 } from '../hooks/gather'
 import { SUBSCRIPTION_USAGE } from './fixtures'
@@ -13,6 +13,7 @@ const write1h = { input_tokens: 2, cache_creation: { ephemeral_1h_input_tokens: 
 const write5m = { input_tokens: 2, cache_creation: { ephemeral_5m_input_tokens: 500 } }
 const read = { cache_read_input_tokens: 500 }
 const hot = { cch: 0, note: 'hot' }
+const cacheOf = (lines: string[]) => cacheAt(cacheClock(lines), NOW / 1000)
 
 test('shortModel', async () => {
   for (const [id, name] of [
@@ -103,8 +104,8 @@ test('startOf takes the first timestamped line', async () => {
   expect(startOf(['', '{}'])).toBe(undefined)
 })
 
-test('cacheFromTranscript', async () => {
-  const cache = (...lines: string[]) => cacheFromTranscript(lines, NOW)
+test('cacheClock and cacheAt', async () => {
+  const cache = (...lines: string[]) => cacheOf(lines)
   expect(cache()).toEqual(hot)
   expect(cache('cut":1}', 'null', `{"timestamp":"${at(5)}","message":{"content":"hi"}}`)).toEqual(hot)
   expect(cache(reply(1200, write1h))).toEqual({ cch: 33, note: '40m' })
@@ -121,9 +122,9 @@ test('cacheFromTranscript', async () => {
 })
 
 // an escaped type shows whether the line was parsed at all
-test('cacheFromTranscript skips a line without "assistant" unparsed, as hud.pl does', async () => {
+test('cacheClock skips a line without "assistant" unparsed, as hud.pl does', async () => {
   const escaped = reply(5, write5m).replace('"assistant"', '"\\u0061ssistant"')
-  expect(cacheFromTranscript([escaped], NOW)).toEqual(hot)
+  expect(cacheOf([escaped])).toEqual(hot)
 })
 
 test('skillFromTranscript takes the newest call', async () => {
