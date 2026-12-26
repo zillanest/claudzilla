@@ -5,7 +5,7 @@ import { href, linked, mentions, type Mention } from './mentions'
 import { ownFolders, type OwnFolders } from './own-folders'
 import { citeLinks, pagesOf, shared, shas, type Pages } from './web'
 import { layoutOf, pairWidths, parseDiff, type Hunk as DiffHunk } from './diff'
-import { DEFAULTS, readPalette } from './palette'
+import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette, type Palette } from './palette'
 import { drawnHash } from './drawn-hash.mjs'
 import { frame, restore } from './stream-format.mjs'
 import { callsSeen, cells as textCells, doneAt, foldLines, foldNeedsScroll, framePieces, HIDDEN_TOOLS, ID_PREFIX, INTENT_TOOL, lineSeen, newScan, opensInView, rowLines, sentAt, shouldScroll, splitAsk, stamp, stopsSeen, textRows, tidy, unpaste, widest, wrap } from './prompt'
@@ -34,6 +34,7 @@ let NOTE = DEFAULTS.shared.note
 const PAD = 1
 let SKILL = DEFAULTS.hud.skill
 let HORN = DEFAULTS.hud.rampHot
+let AGENT = DEFAULTS.shared.agents
 
 type State = 'running' | 'working' | 'remote' | 'done' | 'failed' | 'stopped' | 'interrupted'
 const stateColour = (state: State) => ({ running: 'claude', working: 'claude', remote: 'claude', done: 'success', failed: 'error', stopped: 'inactive', interrupted: 'inactive' })[state]
@@ -103,13 +104,11 @@ const host = (url: string) => {
 }
 const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`)
 // Margin's agent colours (`plugins/margin/hooks/tab-overview.tsx`), so an agent reads the same in chat and in PLAN.
-const AGENT_FIXED: Record<string, string> = { 'general-purpose': '#e8927c', 'cavecrew-reviewer': '#d17fcf', 'cavecrew-investigator': '#b3c46a', 'cavecrew-builder': '#c8b08a' }
-const AGENT_HASHED = ['#7f9cb0', '#8a8fe0']
+const AGENT_FIXED: Record<string, keyof typeof AGENT> = { 'general-purpose': 'general', 'cavecrew-reviewer': 'reviewer', 'cavecrew-investigator': 'investigator', 'cavecrew-builder': 'builder' }
+const AGENT_HASHED = ['other1', 'other2'] as const
 const agentTone = ({ type }: { type?: string }) => {
   const shown = (type ?? '').replace(/^[^:]+:/, '')
-  const fixed = AGENT_FIXED[shown]
-  if (fixed) return fixed
-  return AGENT_HASHED[[...(shown || 'agent')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % AGENT_HASHED.length]
+  return AGENT[AGENT_FIXED[shown] ?? AGENT_HASHED[[...(shown || 'agent')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % AGENT_HASHED.length]!]
 }
 const AGENT_TAIL: Record<string, string> = { completed: 'done', async_launched: 'working', remote_launched: 'remote' }
 
@@ -1814,22 +1813,32 @@ async function drawText(
   return <Box flexDirection="column">{rows}</Box>
 }
 
+function applyColours({ shared, hud }: Palette): void {
+  LIT = shared.lit
+  FAINT = shared.faint
+  MUTED = shared.muted
+  CARD = shared.prompt
+  REF = shared.ref
+  FILE = shared.file
+  WEB = shared.web
+  MEMORY = shared.memory
+  NOTE = shared.note
+  SKILL = hud.skill
+  HORN = hud.rampHot
+  DIVIDER = shared.tableLine
+  AGENT = shared.agents
+}
+// Takes the picked theme's colours; the kept section trees hold the old ones.
+async function refreshPalette($: EngineInterface): Promise<void> {
+  applyColours((await readPalette($)).palette)
+  sectionTrees.clear()
+  $.ui.invalidate('ui.render')
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await t.start(traceIo($))
-    const { shared, hud } = (await readPalette($)).palette
-    LIT = shared.lit
-    FAINT = shared.faint
-    MUTED = shared.muted
-    CARD = shared.prompt
-    REF = shared.ref
-    FILE = shared.file
-    WEB = shared.web
-    MEMORY = shared.memory
-    NOTE = shared.note
-    SKILL = hud.skill
-    HORN = hud.rampHot
-    DIVIDER = shared.tableLine
+    applyColours((await readPalette($)).palette)
     isConfigRead = true
     const read = await readFolioConfig($, e.cwd)
     if (applyConfig(read)) $.ui.invalidate('ui.render')
@@ -1852,6 +1861,11 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {
+    const result = await next(e)
+    for (const wait of SWITCH_WAITS) $.clock.after(wait, () => refreshPalette($).catch(() => undefined))
+    return result
+  })
   on('command.run', { command: ['folio-quote'] }, async $ => {
     const picked = (await $.ui.selection())?.text ?? ''
     const { text: draft } = await $.prompt.read()
