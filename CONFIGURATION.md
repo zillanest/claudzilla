@@ -37,6 +37,7 @@ settings.base.json     ──merge────▶  ~/.claude/settings.json  your
 | `~/.claude/settings.overrides.json` | settings for this machine only, merged last (e.g. `{"permissions":{"defaultMode":"dontAsk"}}`) |
 | `.claude/claudzilla.local.json` | the project file the settings pane saves a shared value to; git-ignore it, the pane never writes a committed file |
 | `claudzilla.json` | turn guard checks on or off, see below; `{"hud":{"layout":"compact"}}` draws the status line in 3 rows on a wide terminal, `"minimal"` in 1 row (`~/.claude/claudzilla.json` only); `palette` recolours claudzilla, with its keys listed in `/claudzilla customize` (same file only) |
+| `palettes/<theme>.json` | the same tables as `palette`, for the custom theme in `themes/<theme>.json`; the `palette` key wins over it. `dark.json` and `light.json` there are claudzilla's own, for the built-in Dark and Light themes, and an install replaces them. The `auto` theme keeps the default colours. After you pick a theme in `/theme` or `/config`, all plugins in that session follow by themselves. In other open sessions the status line follows within 30 seconds, Settings when it next draws, and the rest after `/reload-plugins`. |
 
 ## Guard hook config
 

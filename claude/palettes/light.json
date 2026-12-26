@@ -1,0 +1,19 @@
+{
+  "shared": {
+    "label": "#6a4fb0", "faint": "#7f878e", "idle": "#4a6a94", "action": "#2e7a4f", "dirty": "#8a6a1a", "churn": "#4f7550", "muted": "#5f656b", "lit": "#e3ecf6",
+    "prompt": "#a05a14", "flash": "#a9dcb9", "tableLine": "#c9d1d9", "ref": "#7a6420", "file": "#1f766a", "web": "#2460b0", "memory": "#a03f78", "note": "#5a6d10", "pane": "transparent",
+    "agents": { "general": "#b04a30", "reviewer": "#9a3f98", "investigator": "#5f7016", "builder": "#85662f", "other1": "#4a6c84", "other2": "#5358b8" }
+  },
+  "hud": {
+    "rampLow": "#6d98c4", "rampHigh": "#1f5f9e", "rampHot": "#c0500a", "track": "#dde3ea", "note": "#6f777f", "cwdLow": "#54769b", "cwdHigh": "#234f80",
+    "profile": "#2f7580", "version": "#9a4a33", "divider": "#c9d1d9", "sweep": "#8a5a00", "model": "#b5532f", "skill": "#2f5f9e", "thinking": "#7a4fb5",
+    "clock": "#4a6480", "session": "#3c7a7a", "remote": "#23804a"
+  },
+  "margin": {
+    "compacted": "#8a6a1a", "latest": "#7d6a1a", "ahead": "#8a6500", "behind": "#7d4f96", "card": "#f7f9fb", "hairline": "#b9c0c7", "faded": "#c4c4c4",
+    "pill": { "green": "#d9efdf", "gray": "#e6e9ec", "purple": "#e8e0f6", "red": "#f9dfe2", "yellow": "#f6edd0", "blue": "#dce9f8", "cyan": "#d8eff1" },
+    "types": { "feat": "#3a7520", "fix": "#b92c38", "refactor": "#1c68b4", "perf": "#9a590d", "docs": "#7d6000", "test": "#17727e" },
+    "usage": { "systemTools": "#8a5c34", "skills": "#8a6000" },
+    "status": { "M": "#7d6000", "A": "#3a7520", "D": "#b92c38", "U": "#b92c38", "R": "#1c68b4", "C": "#1c68b4", "?": "#17727e" }
+  }
+}

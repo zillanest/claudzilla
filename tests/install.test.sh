@@ -85,14 +85,14 @@ check "content: tour skill has six Next lines and its stop headings" tour_texts
 
 # --- parts ---
 check "parts: every base key/hook/plugin claimed exactly once" node "$REPO/tests/parts-check.mjs" "$REPO"
-check_eq "parts: links == old LINKS set" "CLAUDE.md RTK.md agents/atlas.md agents/notary.md agents/taster.md hooks/actions.mjs hooks/agent-name.mjs hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/doctor.mjs hooks/experimental.mjs hooks/notes.mjs hooks/rules-guard.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs rules skills/blueprint skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-report skills/claudzilla-tour skills/pr skills/rule-review themes/claudzilla.json" "$(node -p 'Object.values(require(process.argv[1])).flatMap(p=>p.links||[]).sort().join(" ")' "$REPO/parts.json")"
+check_eq "parts: links == old LINKS set" "CLAUDE.md RTK.md agents/atlas.md agents/notary.md agents/taster.md hooks/actions.mjs hooks/agent-name.mjs hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/doctor.mjs hooks/experimental.mjs hooks/notes.mjs hooks/rules-guard.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs palettes/dark.json palettes/light.json rules skills/blueprint skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-report skills/claudzilla-tour skills/pr skills/rule-review themes/claudzilla.json" "$(node -p 'Object.values(require(process.argv[1])).flatMap(p=>p.links||[]).sort().join(" ")' "$REPO/parts.json")"
 H=$(new_home); run_install "$H"; cp -a "$H/.claude" "$H/before"; run_install "$H"
 check "existing: re-run byte-identical" diff -r --exclude=.claudzilla-backup "$H/before" "$H/.claude"
 
 # --- fresh machine ---
 H=$(new_home); run_install "$H"; rc=$?
 check "fresh: exit 0" [ "$rc" -eq 0 ]
-for f in CLAUDE.md RTK.md rules themes/claudzilla.json agents/atlas.md agents/notary.md agents/taster.md hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/rules-guard.mjs hooks/experimental.mjs hooks/agent-name.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs skills/pr skills/blueprint skills/rule-review skills/claudzilla-report skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-tour hooks/doctor.mjs; do
+for f in CLAUDE.md RTK.md rules themes/claudzilla.json palettes/dark.json palettes/light.json agents/atlas.md agents/notary.md agents/taster.md hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/rules-guard.mjs hooks/experimental.mjs hooks/agent-name.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs skills/pr skills/blueprint skills/rule-review skills/claudzilla-report skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-tour hooks/doctor.mjs; do
   check "fresh: $f linked" [ "$(readlink "$H/.claude/$f")" = "$REPO/claude/$f" ]
 done
 H2=$(new_home); mkdir -p "$H2/.claude/skills/mine"; echo x > "$H2/.claude/skills/mine/SKILL.md"; run_install "$H2"
@@ -123,6 +123,10 @@ HT4=$(new_home); mkdir -p "$HT4/.claude"; ln -s "$TMP/gone/claude/themes" "$HT4/
 check "themes: dead old link, exit 0" [ "$rc" -eq 0 ]
 check "themes: dead old link, claudzilla linked" [ "$(readlink "$HT4/.claude/themes/claudzilla.json")" = "$REPO/claude/themes/claudzilla.json" ]
 check "themes: dead old link kept in backup" bash -c "ls -d '$HT4'/.claude/.claudzilla-backup/*/themes >/dev/null"
+HP=$(new_home); mkdir -p "$HP/.claude/palettes"; echo mine > "$HP/.claude/palettes/mine.json"; echo dark > "$HP/.claude/palettes/dark.json"; run_install "$HP"
+check_eq "palettes: own palette kept" mine "$(cat "$HP/.claude/palettes/mine.json")"
+check_eq "palettes: own dark.json kept in backup" dark "$(cat "$HP"/.claude/.claudzilla-backup/*/palettes/dark.json)"
+check "palettes: dark linked over own" [ "$(readlink "$HP/.claude/palettes/dark.json")" = "$REPO/claude/palettes/dark.json" ]
 check "fresh: CLAUDE.local.md created" [ -f "$H/.claude/CLAUDE.local.md" ]
 check "fresh: settings == base + ponytail seed" [ "$(node -p 'const j=require(process.argv[1]);delete j.pluginConfigs["ponytail@ponytail"];if(!Object.keys(j.pluginConfigs).length)delete j.pluginConfigs;JSON.stringify(j)' "$H/.claude/settings.json")" = "$(q "$REPO/settings.base.json" '')" ]
 check_eq "fresh: permissions ask by default" '"default"' "$(q "$H/.claude/settings.json" .permissions.defaultMode)"
@@ -428,6 +432,7 @@ check_eq "add: no alt+s without chamberlain" undefined "$(key "$A" Chat alt+s)"
 check_eq "add: no alt+q without folio" undefined "$(key "$A" Chat alt+q)"
 check_eq "add: no alt+c without folio" undefined "$(key "$A" Chat alt+c)"
 inst "$A" --remove hud
+check "remove: palettes stay without hud" [ -L "$A/.claude/palettes/dark.json" -a -L "$A/.claude/palettes/light.json" ]
 check_eq "remove: colophon disabled" undefined "$(q "$A/.claude/settings.json" '.enabledPlugins["colophon@claudzilla"]')"
 inst "$A" --remove margin
 check "tabkeys: --remove margin drops the seven tab keys, keeps alt+i" [ "$(key "$A" Chat alt+o)$(key "$A" Chat alt+h)$(key "$A" Chat alt+e)$(key "$A" Chat alt+g)$(key "$A" Chat alt+u)$(key "$A" Chat alt+n)$(key "$A" Chat alt+m)$(key "$A" Chat alt+i)" = 'undefinedundefinedundefinedundefinedundefinedundefinedundefined"command:claudzilla"' ]
