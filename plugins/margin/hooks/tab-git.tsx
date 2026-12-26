@@ -3,7 +3,7 @@ import type { EngineInterface, RenderSurface } from 'claude-code'
 
 import type { Check, CheckState, CommitView, Counts, Gh, LogRow, Modal, ModalKey, Op, Pr, PrState, PrView, Stage, Word } from '../types'
 import { LOG_FORMAT, age, ago, branches, cutMiddle, fetchDue, fileKey, incomingPrs, ownPrs, parseHead, parseLog, parseMerge, parseNumstat, parseRebase, parseShortstat, parseStatusZ, printable, sortChecks, stashCount, syncMark, treeRows, untrackedFlag, worktrees, worst } from './git-data'
-import { AHEAD, BEHIND, DIMMED, HUD, LIT, PAD, PILL_BG, PILL_CAPS, SCOPE, STATUS, TYPES, basicGlyphs, nf, capped, card as kitCard, clock, configDir, contentFrame, counted as kitCounted, cues, dayName, dim, drawLayer as kitDrawLayer, emptyNote, fade, fadeBg, fit, flashCopied, heading as kitHeading, mdBody, kv as kitKv, line as kitLine, modalFrame, modalZone, nudge, readTheme, row as kitRow, rowHovers, stackFrame, toPieces, colWidth, zoneWindow } from './kit'
+import { AHEAD, BEHIND, DIMMED, HUD, LIT, PAD, PILL_BG, PILL_CAPS, SCOPE, STATUS, TYPES, basicGlyphs, nf, capped, card as kitCard, clock, configDir, contentFrame, counted as kitCounted, cues, dayName, dim, drawLayer as kitDrawLayer, emptyNote, fade, fadeBg, fit, flashCopied, heading as kitHeading, mdBody, kv as kitKv, line as kitLine, modalFrame, modalZone, nudge, paletteEpoch, row as kitRow, rowHovers, stackFrame, toPieces, colWidth, zoneWindow } from './kit'
 import type { Frame, Layer, LayerCtx, LazyRow, Piece, RowCtx, TabCtx, TabDraw, Zone } from './kit'
 import { firstChangeLine } from './explorer-diff'
 import { gitDiff, statOf } from './explorer-load'
@@ -255,7 +255,6 @@ export async function draw($: EngineInterface, ctx: GitCtx): Promise<TabDraw> {
   }
   const [status, diff, unpushed, count, remote, gitDir, stash, refs, worktreeRun] = runs
   const now = await $.clock.now()
-  await readTheme($)
   const basic = await basicGlyphs($)
   const open = await read($, modal)
   const isFetching = await read($, fetching)
@@ -1426,7 +1425,7 @@ export async function draw($: EngineInterface, ctx: GitCtx): Promise<TabDraw> {
         const stat = stats.get(full)
         // The author gives way first: the age and counts stay whole. `commit` or `changes`, and 2 more, sets the label.
         const authorRoom = cardWidth - 4 - (stat ? 9 : 8) - 2 - when.length - short.length - 4
-        const memo = JSON.stringify([when, authorRoom, hd.name, refs, tags, stat])
+        const memo = JSON.stringify([when, authorRoom, hd.name, refs, tags, stat, paletteEpoch])
         const kept = commitCards.get(full)
         const rows =
           kept?.memo === memo

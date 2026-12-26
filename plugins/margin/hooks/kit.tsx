@@ -83,7 +83,7 @@ export let LIT: string
 export let DIMMED: string
 // The faint rule between wrapped table rows.
 export let TABLE_LINE: string
-// A faded background: each colour at half, as an opacity over the black pane; one with no hex to scale, a dark grey.
+// A faded background: each colour half way to the pane's black or white; one with no hex to mix, a grey.
 export let FADED: string
 // The first colour of a row flash; it fades to the row's diff colour, or drops at the end when that has no hex.
 export let FLASH: string
@@ -91,8 +91,20 @@ export let FLASH: string
 export const PILL_BG = {} as Palette['margin']['pill']
 // The Usage tab's colours; its muted comes from SCOPE, label and faint from HUD.
 export const USAGE = {} as { model: string; note: string; rampLow: string; rampHigh: string; rampHot: string; systemTools: string; skills: string }
+// An agent's name, by its type.
+export const AGENT = {} as Palette['shared']['agents']
+// Counts the palettes applied, for a memo that keeps drawn colours.
+export let paletteEpoch = 0
+// A custom theme's own colours by key, so a theme key fades by its own hue. A built-in theme, or a key it leaves to
+// its base, has none and fades to FADED.
+let themeColors: Record<string, string> = {}
 // Fills the holders above from a palette; DIM and chore follow its final colours.
-export function applyPalette(p: Palette): void {
+export function applyPalette(p: Palette, theme: Record<string, string> = {}): void {
+  paletteEpoch++
+  themeColors = theme
+  // Before dim, which reads it.
+  CARD = p.margin.card
+  Object.assign(AGENT, p.shared.agents)
   const { label, faint, idle, action, dirty, churn } = p.shared
   Object.assign(HUD, { label, faint, idle, action, dirty, churn, compacted: p.margin.compacted, latest: p.margin.latest, clock: p.hud.clock, rampLow: p.hud.rampLow, rampHigh: p.hud.rampHigh, rampHot: p.hud.rampHot, track: p.hud.track, note: p.hud.note })
   Object.assign(DIM, { label: dim(HUD.label), action: dim(HUD.action), compacted: dim(HUD.compacted) })
@@ -101,7 +113,6 @@ export function applyPalette(p: Palette): void {
   SCOPE = p.shared.muted
   AHEAD = p.margin.ahead
   BEHIND = p.margin.behind
-  CARD = p.margin.card
   LIT = p.shared.lit
   DIMMED = p.margin.hairline
   TABLE_LINE = p.shared.tableLine
@@ -110,19 +121,7 @@ export function applyPalette(p: Palette): void {
   Object.assign(PILL_BG, p.margin.pill)
   Object.assign(USAGE, { model: p.hud.model, note: p.hud.note, rampLow: p.hud.rampLow, rampHigh: p.hud.rampHigh, rampHot: p.hud.rampHot, systemTools: p.margin.usage.systemTools, skills: p.margin.usage.skills })
 }
-// The active custom theme's colours by key (claude/themes/<name>.json), read once a session, so a theme key fades by
-// its own hue. A built-in theme, or a key it leaves to its base, has none and fades to FADED.
-// shortcut: a theme switched mid-session fades by the old one until a reload; read again on config.set if it matters.
-let themeColors: Record<string, string> = {}
-let themeRead: Promise<unknown> | undefined
-export function readTheme($: EngineInterface): Promise<unknown> {
-  return (themeRead ??= (async () => {
-    const theme = (await $.config.list()).find(row => row.key === 'theme')?.value
-    if (typeof theme !== 'string' || !theme.startsWith('custom:')) return
-    themeColors = JSON.parse(String(await $.fs.read(`${await configDir($)}/themes/${theme.slice(7)}.json`))).overrides ?? {}
-  })().catch(() => undefined))
-}
-export const themeHex = (key: string): string | undefined => (/^#[0-9a-f]{6}$/i.test(themeColors[key] ?? '') ? themeColors[key] : undefined)
+export const themeHex = (key: string): string | undefined => themeColors[key]
 export function mixHex(a: string, b: string, t: number): string {
   const ch = (i: number) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')
   return `#${ch(1)}${ch(3)}${ch(5)}`
@@ -132,11 +131,10 @@ export const fade = (_color?: unknown) => DIMMED
 export const ICON = { Overview: '\uEA70', History: '\uEA82', Explorer: '\uEAF0', Git: '\uE702', Usage: '\uEB03', Notes: '\uEB26', Memory: '\u{F09D1}', Guide: '\uEAA4', Worlds: '\uEB01', Settings: '\uEB51' }
 // A pill's caps are Texts coloured as its background, so they halve with it.
 export const PILL_CAPS = new Set(['\ue0b6', '\ue0b4'])
+const onLight = () => [1, 3, 5].reduce((sum, i) => sum + parseInt(CARD.slice(i, i + 2), 16), 0) / 3 > 127
 export const fadeBg = (color: unknown) => {
   const hex = typeof color === 'string' ? (/^#[0-9a-f]{6}$/i.test(color) ? color : themeColors[color]) : undefined
-  return typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex)
-    ? `#${hex.slice(1).replace(/../g, c => Math.round(parseInt(c, 16) * 0.5).toString(16).padStart(2, '0'))}`
-    : FADED
+  return hex ? mixHex(hex, onLight() ? '#ffffff' : '#000000', 0.5) : FADED
 }
 // A drawn tree behind a modal, copied node by node: Text and Box colours faded, and Buttons swapped for a Text,
 // so nothing there lights or presses. The node keyed `open` (the row that opened the modal) keeps its colours,
@@ -190,7 +188,8 @@ export const toPieces = (node: unknown, style: Omit<Piece, 'text'> = {}): Piece[
   const own = Object.fromEntries(Object.entries({ color, backgroundColor, dimColor, bold, inverse }).filter(([, v]) => v !== undefined))
   return toPieces(el.children ?? el.props?.children, { ...style, ...own })
 }
-export const dim = (hex: string) => `#${hex.slice(1).replace(/../g, c => Math.round(parseInt(c, 16) * 0.6).toString(16).padStart(2, '0'))}`
+// Less on a light card: at 0.4 a dimmed word is too pale to read on white.
+export const dim = (hex: string) => (onLight() ? mixHex(hex, '#ffffff', 0.25) : mixHex(hex, '#000000', 0.4))
 applyPalette(DEFAULTS)
 // Claude Code's own folder: CLAUDE_CONFIG_DIR moves it.
 export async function configDir($: EngineInterface): Promise<string> {
