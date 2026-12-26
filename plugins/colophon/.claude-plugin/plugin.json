@@ -1,0 +1,6 @@
+{
+  "name": "colophon",
+  "description": "Status line under the prompt: model, context, limits, cost and branch",
+  "author": { "name": "HT0710", "url": "https://github.com/HT0710" },
+  "types": "./types/index.d.ts"
+}
