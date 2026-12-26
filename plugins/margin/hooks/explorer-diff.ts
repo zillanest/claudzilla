@@ -168,15 +168,16 @@ export function barCells(total: number, cells: number, rows: readonly { row: num
 }
 
 export type BarKey = { layout: Layout; reload?: DiffMarks; diff?: DiffMarks; showDiff: boolean; cells: number }
-export type BarCache = BarKey & { marks: (string | null)[] }
+type BarColours = { add: string; del: string; mixed: string }
+export type BarCache = BarKey & { colours: BarColours; marks: (string | null)[] }
 
-// Reload marks win a cell over git marks. The same key returns prev itself.
-export function cachedBar(prev: BarCache | undefined, key: BarKey, colours: { add: string; del: string; mixed: string }): BarCache {
-  if (prev && prev.layout === key.layout && prev.reload === key.reload && prev.diff === key.diff && prev.showDiff === key.showDiff && prev.cells === key.cells) return prev
+// Reload marks win a cell over git marks. The same key and colours return prev itself.
+export function cachedBar(prev: BarCache | undefined, key: BarKey, colours: BarColours): BarCache {
+  if (prev && prev.layout === key.layout && prev.reload === key.reload && prev.diff === key.diff && prev.showDiff === key.showDiff && prev.cells === key.cells && prev.colours.add === colours.add && prev.colours.del === colours.del && prev.colours.mixed === colours.mixed) return prev
   const { layout, cells } = key
   const reloadCells = barCells(layout.rows, cells, toneRows(layout, key.reload), colours)
   const gitCells = barCells(layout.rows, cells, key.showDiff ? toneRows(layout, key.diff) : [], colours)
-  return { ...key, marks: reloadCells.map((r, i) => r ?? gitCells[i]!) }
+  return { ...key, colours, marks: reloadCells.map((r, i) => r ?? gitCells[i]!) }
 }
 
 export function churnText(marks: DiffMarks | undefined): string {

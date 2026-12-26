@@ -6,7 +6,7 @@ import { footerRow, leftColumn, stackedFooter } from './footer'
 import { meterEstimate } from './meters'
 import type { FooterProps, FooterState } from './footer'
 import { printable } from './git-data'
-import { DIMMED, EMPTY_INTENT, EMPTY_OVERVIEW, EMPTY_USED, HUD, LIT, PAD, PILL_CAPS, SCOPE, TYPES, USE_KINDS, card as kitCard, clock, contentFrame, capped, counted, cues, drawLayer, emptyNote, fade, fadeBg, fit, heading, kv as kitKv, modalFrame, modalZone, readersOf, stackFrame, row as kitRow, rowHovers, toPieces, colWidth, zoneWindow } from './kit'
+import { AGENT, DIMMED, EMPTY_INTENT, EMPTY_OVERVIEW, EMPTY_USED, HUD, LIT, PAD, PILL_CAPS, SCOPE, TYPES, USE_KINDS, card as kitCard, clock, contentFrame, capped, counted, cues, drawLayer, emptyNote, fade, fadeBg, fit, heading, kv as kitKv, modalFrame, modalZone, readersOf, stackFrame, row as kitRow, rowHovers, toPieces, colWidth, zoneWindow } from './kit'
 import type { Layer, LayerCtx, Piece, RowCtx, TabCtx, TabDraw, UseKind, Zone } from './kit'
 
 const intent = atom({ plugin: 'margin', key: 'intent' } as const, EMPTY_INTENT)
@@ -110,8 +110,8 @@ export const wrapLines = (text: string, w: number): string[] =>
 
 // Agent colours, none near one that already means something (memory: one colour per meaning): the common types
 // (99% of calls, transcripts since 2026-10-01) their own, any other name one of AGENT_HASHED, so never a fixed one.
-const AGENT_FIXED: Record<string, string> = { 'general-purpose': '#e8927c', 'cavecrew-reviewer': '#d17fcf', 'cavecrew-investigator': '#b3c46a', 'cavecrew-builder': '#c8b08a' }
-const AGENT_HASHED = ['#7f9cb0', '#8a8fe0']
+const AGENT_FIXED: Record<string, keyof typeof AGENT> = { 'general-purpose': 'general', 'cavecrew-reviewer': 'reviewer', 'cavecrew-investigator': 'investigator', 'cavecrew-builder': 'builder' }
+const AGENT_HASHED = ['other1', 'other2'] as const
 // An agent's shown name: its launch name, else its type without the plugin; `agent` for one no longer listed.
 const agentShown = (one?: Spawn) => (one && printable(one.name ?? (one.type ?? '').replace(/^[^:]+:/, ''))) || 'agent'
 // A model id as name and version (`claude-haiku-5-5` reads `haiku 5.5`); an alias or other id as given.
@@ -121,9 +121,9 @@ export const modelName = (id: string) => id.replace(/^claude-([a-z]+)-(\d+)-(\d+
 const agentTone = (one?: Spawn) => {
   if (!one) return HUD.faint
   const fixed = AGENT_FIXED[(one.type ?? '').replace(/^[^:]+:/, '')]
-  if (fixed) return fixed
+  if (fixed) return AGENT[fixed]
   const type = printable((one.type ?? '').replace(/^[^:]+:/, '')) || 'agent'
-  return AGENT_HASHED[[...type].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % AGENT_HASHED.length]
+  return AGENT[AGENT_HASHED[[...type].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % AGENT_HASHED.length]!]
 }
 
 export type OverviewCtx = TabCtx & {

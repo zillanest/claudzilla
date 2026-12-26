@@ -1333,8 +1333,8 @@ export const register: Register = (on, options) => {
   })
 
   on('session.start', async ($, e, next) => {
-    const { palette, ignored } = await readPalette($)
-    applyPalette(palette)
+    const { palette, ignored, theme } = await readPalette($)
+    applyPalette(palette, theme)
     // Paths are the user's own JSON keys: no control bytes into the toast, and a bounded length.
     for (const { file, keys } of ignored) {
       const more = keys.length > 5 ? ` +${keys.length - 5} more` : ''

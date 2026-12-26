@@ -1008,6 +1008,8 @@ test('a dimmed row takes the one dim colour, a theme key too', async ($, on) => 
   quiet(on, 5 * MIN, false, { ...rebaseDir(2), '/home/me/themes/mine.json': JSON.stringify({ name: 'mine', base: 'dark', overrides: { warning: '#d9a441' } }) })
   on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'custom:mine' }] }) as any)
   on('process.run', (_, e) => ran(git(conflictRepo())(e.argv) ?? ''))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
   const ui = await mount($)
   const pieces = ((await ui.find({ key: 'row:rebase' }))?.props.props as { left: { text: string; hover?: { color?: string } }[] }).left
   expect(pieces.find(p => p.text.startsWith('↺'))?.hover?.color).toBe('#3a424a')
@@ -2061,6 +2063,20 @@ test('commit card: commit, refs, changes', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: '+80' })).toBeDefined()
 })
 
+test('an open commit card redraws after a switch', async ($, on) => {
+  const dir = { '/home/me/claudzilla.json': '{}' }
+  quiet(on, 5 * MIN, false, dir)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('process.run', (_, e) => ran(commitsRepo([logLine(A, 'feat: one')], [])(e.argv) ?? ''))
+  const ui = await mount($)
+  await hover(ui, `c:${A}`)
+  const by = async () => (await ui.find({ type: 'Text', text: /^ by $/ }))?.props.color
+  expect(await by()).toBe('#4f5c68')
+  dir['/home/me/claudzilla.json'] = JSON.stringify({ palette: { shared: { faint: '#112233' } } })
+  await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+  await ui.redraw()
+  expect(await by()).toBe('#112233')
+})
 test('commit card: long refs share the info column, cut with … at its end, so the counts stay whole', async ($, on) => {
   quiet(on)
   const stat = `\x1e${A}\n\n 5 files changed, 105 insertions(+), 23 deletions(-)\n`

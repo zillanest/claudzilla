@@ -6516,6 +6516,20 @@ test('web rows: a page links in parts, a search says search; other rows name the
   expect(await inModal(ui, 'slack')).toBe('#4f5c68')
 })
 
+test('an agent is drawn in shared.agents', async ($, on) => {
+  on('fs.read', { path: '/home/me/claudzilla.json' }, () => ({ value: JSON.stringify({ palette: { shared: { agents: { general: '#123456', other1: '#0a0b0c', other2: '#0a0b0c' } } } }) }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  const ui = await usedPane($, on)
+  await paletteStart($)
+  await $.tool.call({ tool: INTENT, ...REPORT } as any)
+  await spawn($, 'one', { subagentType: 'general-purpose' })
+  await spawn($, 'two', { name: 'scout' })
+  for (const n of [1, 2]) await $.tool.call({ tool: 'Read', file_path: `/proj/${n}.ts`, agentId: `a${n}` } as any)
+  await ui.redraw({ ...props, bodyColumns: 64, scroll: { offset: 0, bodyRows: 40 - 1 } })
+  await tapRow(ui, 'o:used:files')
+  expect([await inModal(ui, 'general-purpose'), await inModal(ui, 'scout')]).toEqual(['#123456', '#0a0b0c'])
+})
+
 test('a web page too wide for the modal ends in …', async ($, on) => {
   const ui = await usedPane($, on)
   await $.tool.call({ tool: 'WebFetch', url: 'https://example.com/' + 'a'.repeat(300) } as any)

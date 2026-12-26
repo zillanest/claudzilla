@@ -24,7 +24,7 @@ import type { Listing } from './explorer-tree'
 import { fileKey, printable } from './git-data'
 import { mdLayout, mdTopFor } from './markdown'
 import type { MdRow } from './markdown'
-import { CARD, DIMMED, FLASH, HUD, LIT, PAD, PILL_BG, STATUS, TABLE_FIT, TYPES, basicGlyphs, clock, emptyNote, flashCopied, mdView, mixHex, readTheme, redrawPane, rowHovers, themeHex, toPieces } from './kit'
+import { CARD, DIMMED, FLASH, HUD, LIT, PAD, PILL_BG, STATUS, TABLE_FIT, TYPES, basicGlyphs, clock, emptyNote, flashCopied, mdView, mixHex, redrawPane, rowHovers, themeHex, toPieces } from './kit'
 import type { TabCtx, TabDraw } from './kit'
 import { isWanted, ownTab, takeWanted, want } from './own-tabs'
 import type { OwnTab } from './own-tabs'
@@ -218,8 +218,6 @@ let flashGen = 0
 // Flashes the given new-side lines (1-based) of a file; an empty list ends the flash. Called from a draw, so the first frame is that draw's own (a draw may not write state).
 export async function flashRows($: EngineInterface, path: string, lines: readonly number[]): Promise<void> {
   const gen = ++flashGen
-  await readTheme($)
-  if (gen !== flashGen) return
   if (!lines.length) return endFlash()
   flashing = { path, lines: new Set(lines), step: 0 }
   const tick = async () => {
