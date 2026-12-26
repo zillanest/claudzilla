@@ -108,6 +108,10 @@ test('the first draw has nothing; after the gather it draws the line', async ($,
   expect(w.files['/state/hud-abcdef12-0000']).toContain('model\tOpus 5.6\n')
   expect(Object.keys(w.files).some(f => /hud-acct-[0-9a-f]{8}$/.test(f))).toBe(true)
   expect(w.files['/cfg/claudzilla-trace/abcdef12-0000.hud.jsonl']).toContain('hud.change')
+  // a subscription keeps no ledger, the account uuid is never stored, and git takes no index lock
+  expect(w.files['/cfg/claudzilla-spend.tsv']).toBeUndefined()
+  expect(JSON.stringify(Object.entries(w.files).filter(([f]) => f !== '/cfg/.claude.json'))).not.toContain('u-1')
+  expect(w.runs.find(a => a[0] === 'git')).toContain('--no-optional-locks')
 })
 
 test('a -p run writes no state file and runs no git', async ($, on) => {
@@ -368,6 +372,14 @@ test('an API login on OpenRouter draws spend and never stores the key', async ($
   expect(JSON.stringify(w.files)).not.toContain('SECRET')
 })
 
+test('a limit window that reset and dropped out reads 0%', async ($, on) => {
+  const w = world(on, { usage: { startedAt: NOW, context: { window: 200000 }, rateLimits: [{ kind: 'seven_day', percentUsed: 12 }] } })
+  await begin($, w)
+  const text = await draw($, w)
+  expect(text).toMatch(/5h .* 0%/)
+  expect(text).toMatch(/wk .* 12%/)
+})
+
 test('a window past its reset reads 0% and leaves a newer sample of the account alone', async ($, on) => {
   const five = (percentUsed: number, resetsAt: string) => ({ startedAt: NOW, context: { window: 200000 }, rateLimits: [{ kind: 'five_hour', percentUsed, resetsAt }] })
   const w = world(on, { usage: five(30, '2026-12-26T18:00:00.000Z') })
@@ -400,4 +412,13 @@ test('a long transcript head with no timestamp is read once; a missing one is tr
   await w.clock.advance(30_000)
   await w.clock.advance(30_000)
   expect(w.transcriptStats).toBe(3)
+})
+
+test('the key of another API host never goes to OpenRouter', async ($, on) => {
+  const w = world(on, {
+    usage: { startedAt: NOW, context: { window: 200000 }, rateLimits: [], cost: { usd: 1 } },
+    env: { ANTHROPIC_API_KEY: 'sk-other', ANTHROPIC_BASE_URL: 'https://gw.example.test' },
+  })
+  await begin($, w)
+  expect(w.runs.some(a => a[0] === 'curl')).toBe(false)
 })

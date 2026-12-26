@@ -294,3 +294,26 @@ test('trace row, and old trace.pl rows of the session survive the flush', async 
   const { ts, id } = JSON.parse(TRACE_ROW)
   expect(rows[1]!.replace(/"ts":"[^"]*"/, `"ts":"${ts}"`).replace(/"id":"[^"]*"/, `"id":"${id}"`)).toBe(TRACE_ROW)
 })
+
+test('ledger: a cost drop is a new baseline, sessions add up, corrupt lines are skipped', async () => {
+  const w = world()
+  for (const [i, [sid, cost]] of ([['a', 1], ['a', 0.9], ['a', 1], ['b', 0], ['b', 0.4]] as const).entries())
+    await ledgerTick(w.$, '/c', sid, cost, NOW + i)
+  expect(await ledgerTick(w.$, '/c', '', 0, NOW + 9)).toMatchObject({ spend_today: '0.500000' })
+  const bad = world({ '/c/claudzilla-spend.tsv': `garbage\nslot\tbad\t1\nslot\t${Math.floor(NOW / 600) * 600 - 600}\t0.75\nslot\t17` })
+  expect(await ledgerTick(bad.$, '/c', '', 0, NOW)).toMatchObject({ spend_today: '0.750000' })
+})
+
+test('openrouter: another key or a lower usage resets the day base; the key limit is the fallback for left', async () => {
+  const w = world({ '/c/claudzilla-or-key.tsv': `at\t${NOW - 300}\nusage\t50\nmonthly\t40\nbase\t45\nbday\t20261215\nkid\t1\n` })
+  const fetch = async (data: object, at: number) => {
+    w.opts.curl.stdout = JSON.stringify({ data })
+    await openRouterFigures(w.$, '/c', KEY, at)
+    await openRouterRefresh
+    return kv(w.files['/c/claudzilla-or-key.tsv']!)
+  }
+  expect(await fetch({ usage: 90.5, usage_monthly: 1, limit_remaining: 26.5, effective_budget: null }, NOW)).toMatchObject({ base: '90.500000', left: '26.500000' })
+  const next = await fetch({ usage: 3, usage_monthly: 1 }, NOW + 61)
+  expect(next.base).toBe('3.000000')
+  expect(next.left).toBeUndefined()
+})
