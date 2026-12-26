@@ -68,13 +68,18 @@ const prune=(mine,old,repo)=>{
       o[k]=prune(o[k],old[k],r[k])}
     return o}
   return mine};
+// every statusLine command claudzilla shipped (sha256 prefixes): the colophon plugin draws instead
+const SHIPPED="72e009b2da0fb53b faad713efe64f19d 510f0ef55d0112c9 3eb495136ea83b78".split(" ");
 let old=null;try{old=JSON.parse(fs.readFileSync(rec,"utf8"))}catch{}
 const b=read(base),d=read(dst);
 // v1.5 plugin ids: Claude Code moves their settings only while the old id is enabled, and the prune below drops it first
 // in the record too, or prune would keep the renamed keys as set by hand
 for(const o of [d.enabledPlugins,d.pluginConfigs,old?.enabledPlugins,old?.pluginConfigs])if(isObj(o))for(const r of ids.split(" ")){const[a,n]=r.split(":").map(x=>x+"@claudzilla");
   if(a in o){if(!(n in o))o[n]=o[a];delete o[a]}}
-fs.writeFileSync(out,JSON.stringify(merge(merge(old?prune(d,old,b):d,b),read(over)),null,2)+"\n");
+delete old?.statusLine;   // prune would strip "type" from a command of the user
+const m=merge(merge(old?prune(d,old,b):d,b),read(over)),sl=m.statusLine;
+if(sl&&(!sl.command||SHIPPED.includes(require("crypto").createHash("sha256").update(String(sl.command)).digest("hex").slice(0,16))))delete m.statusLine;
+fs.writeFileSync(out,JSON.stringify(m,null,2)+"\n");
 fs.copyFileSync(base,rec+".claudzilla")' \
     "$base" "$dst" "$tmp" "$DEST/settings.overrides.json" "$rec" "$OLD_IDS"
   if [ -f "$dst" ] && cmp -s "$tmp" "$dst"; then rm -f "$tmp"
@@ -222,7 +227,7 @@ unlink_part() {  # $1: part; drops its links only while they still point into th
 
 drop_retired() {  # links to files that no part lists anymore; same rule as unlink_part
   local f
-  for f in hooks/md-display.pl hooks/delegate-nudge.mjs; do
+  for f in hud hooks/md-display.pl hooks/delegate-nudge.mjs; do
     case "$(readlink "$DEST/$f" 2>/dev/null || true)" in "$REPO/claude/"*) rm -f "$DEST/$f" ;; esac
   done
 }

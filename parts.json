@@ -7,8 +7,9 @@
     "rest": true
   },
   "hud": {
-    "links": ["hud", "themes/claudzilla.json"],
-    "keys": ["statusLine", "theme", "env.COLORTERM", "env.CLAUDE_CODE_TMUX_TRUECOLOR"]
+    "links": ["themes/claudzilla.json"],
+    "keys": ["theme", "env.COLORTERM", "env.CLAUDE_CODE_TMUX_TRUECOLOR"],
+    "plugins": ["colophon@claudzilla"]
   },
   "rtk": { "hooks": ["rtk hook claude"] },
   "caveman": {

@@ -18,6 +18,7 @@ Rules:
 |---|---|
 | `install` | `cd '<cwd>' && bash install.sh` |
 | `update-plugin` | `claude plugin update '<id>'` |
+| `install-plugin` | `claude plugin install '<id>' && claude plugin update '<id>'` |
 | `uninstall-project` | `cd '<cwd>' && claude plugin uninstall '<id>' --scope project` |
 | `basic-glyphs` | `cd '<cwd>' && CLAUDZILLA_FONT=no bash install.sh` |
 | `restart` | none |
