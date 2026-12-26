@@ -121,7 +121,7 @@ Answer first, evidence cited, one fix proposed, nothing edited until you say go,
 - **Two sessions, one file:** before Claude edits a file another session edited in the last 30 minutes, it pauses once and the other session is told ([details](plugins/ledger/README.md)).
 
 ### A better terminal
-- **Statusline:** cwd, branch, masked account email, context / prompt cache / 5h / weekly meters, model, effort, active skill, claudzilla version. `{"hud":{"layout":"compact"}}` in `~/.claude/claudzilla.json` draws it in 3 rows, `"minimal"` in 1 row.
+- **Statusline:** drawn by the [`colophon`](plugins/colophon/README.md) plugin, so it needs no `perl`. It shows cwd, branch, masked account email, context / prompt cache / 5h / weekly meters, model, effort, active skill, claudzilla version. `{"hud":{"layout":"compact"}}` in `~/.claude/claudzilla.json` draws it in 3 rows, `"minimal"` in 1 row.
 
   <img src=".github/assets/statusline.png" alt="The full status line after a turn: the context meter and the loaded skill beside the model" width="720">
 

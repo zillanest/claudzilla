@@ -137,7 +137,7 @@ test('ledger: a fresh lock skips the write, a stale one is taken over', async ()
   expect(w.dirs).toEqual({})
 })
 
-test('ledger: reads a hud.pl file, keeps the month, drops old slots, counts a change once, mode private', async () => {
+test('ledger: reads a file the old status line wrote, keeps the month, drops old slots, counts a change once, mode private', async () => {
   const s0 = Math.floor(NOW / 600) * 600
   const w = world({
     '/c/claudzilla-spend.tsv': `day\t2026-11-30\t9.000000\nday\t2026-12-01\t100.000000\nsess\ta\t1.000000\t${NOW - 60}\nslot\t${s0 - 172800 - 600}\t5.000000\nslot\t${s0 - 6 * 600}\t2.000000\n`,

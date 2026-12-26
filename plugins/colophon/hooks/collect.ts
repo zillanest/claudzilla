@@ -37,7 +37,6 @@ async function from<T>(source: string, fail: Fail, read: () => Promise<T>): Prom
   }
 }
 
-// as hud.pl's pct
 const pct = (v: number | undefined) => (v === undefined || !Number.isFinite(v) ? undefined : String(Math.min(100, Math.max(0, Math.round(v)))))
 const tokens = (n: number) => (n >= 999_500 ? `${Math.round(n / 1e5) / 10}M` : `${Math.round(n / 1e3)}k`)
 

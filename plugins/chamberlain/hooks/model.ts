@@ -23,7 +23,7 @@ const toast = (key: string, description: string, def: number): Row => ({
 })
 
 export const SMALL_TABLE: Row[] = [
-  { path: 'hud.layout', section: 'STATUS LINE', kind: 'choice', choices: ['full', 'compact', 'minimal'], default: 'full', description: 'full is 6 rows, compact 3 rows on a wide terminal, minimal 1 row.', applies: 'next status line redraw', machineOnly: true },
+  { path: 'hud.layout', section: 'STATUS LINE', kind: 'choice', choices: ['full', 'compact', 'minimal'], default: 'full', description: 'full is 5 rows, compact 3 rows on a wide terminal, minimal 1 row.', applies: 'next status line redraw', machineOnly: true },
   { path: 'herald.names', section: 'HERALD', kind: 'choice', choices: ['task', 'nickname', 'off'], default: 'task', description: 'How herald names a session after its first answer: task titles, one-word nicknames, or off.', applies: 'next session', machineOnly: false },
   toast('update', 'Seconds the update toast shows. 0 turns it off.', 10),
   toast('usage', 'Seconds the toast shows when a usage limit passes 50, 75 or 90%. 0 turns it off.', 10),

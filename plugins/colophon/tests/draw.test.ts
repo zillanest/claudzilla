@@ -12,7 +12,7 @@ const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '')
 const logins = ['sub', 'api'] as const
 const as = (login: 'sub' | 'api', layout?: string): HudState => ({ ...STATES[login], layout })
 
-test('compact and minimal match hud.pl', async () => {
+test('compact and minimal match the golden frames', async () => {
   for (const login of logins) {
     for (const w of [156, 96]) expect(draw(as(login, 'compact'), w)).toBe(golden(`compact-${w}-${login}`))
     for (const w of [156, 96, 48]) expect(draw(as(login, 'minimal'), w)).toBe(golden(`minimal-${w}-${login}`))

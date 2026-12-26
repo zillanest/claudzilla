@@ -174,7 +174,7 @@ export async function readLayout($: EngineInterface, configDir: string): Promise
 export async function readSessionName($: EngineInterface, configDir: string, sid: string): Promise<{ name?: string; remote: boolean } | undefined> {
   if (!sid) return undefined
   const files = await $.fs.list(`${configDir}/sessions`).catch(() => [])
-  // hud.pl's glob is sorted
+  // sorted, so two files for one session always give the same name
   for (const f of [...files].sort((a, b) => (a.name < b.name ? -1 : 1))) {
     if (!f.name.endsWith('.json')) continue
     const s = parseJson(await $.fs.read(`${configDir}/sessions/${f.name}`).catch(() => ''))

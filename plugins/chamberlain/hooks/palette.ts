@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 // Fixed accent colours; claudzilla.json's palette key overrides them. Copied byte for byte into margin, folio,
-// primer, ballot and herald (each plugin is cached on its own); claude/hud/hud.pl keeps shared, hud and margin.types (tests/hud.test.sh).
+// primer, ballot, herald, chamberlain and colophon (each plugin is cached on its own); tests/copies.test.sh checks it.
 export const DEFAULTS = {
   shared: { label: '#a396d2', faint: '#4f5c68', idle: '#456186', action: '#5d9678', dirty: '#8c7850', churn: '#6e8c6e', muted: '#808286', lit: '#0f1c28', prompt: '#e0a878', flash: '#2f6b45', tableLine: '#263240', ref: '#c8b88a', file: '#6cb6a8', web: '#5b8fd8', memory: '#d08ab0', note: '#b0c46e' },
   hud: {

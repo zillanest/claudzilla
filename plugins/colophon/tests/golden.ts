@@ -1,4 +1,4 @@
-// Captured output of claude/hud/hud.pl: do not edit by hand.
+// Frames captured from the perl status line this plugin replaced: do not edit by hand.
 export const NOW = 1795845600
 
 export const STATES = {

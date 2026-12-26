@@ -204,7 +204,7 @@ const TDD_ASK = /\b(?:write|add|writing|adding)[ \t]+(?:(?:the|a|some|new)[ \t]+
 const triggerText = (text) => unquote(text).replace(TDD_ASK, "");
 const fresh = () => ({ skills: [], checked: false, debug: false, debugNudged: false, writingNudged: [], edited: false, ended: false, flags: [], judged: "", panel: false, reportFrom: -1 });
 // Per user and private, because tmpdir is shared on Linux: another user's planted dir or symlink would get our writes or plant state.
-// hud.pl and folio use the same dir and check.
+// colophon and folio use the same dir and check.
 function stateDir() {
   const uid = process.getuid?.();
   const dir = join(tmpdir(), `claudzilla-rules-${uid ?? "u"}`);
@@ -339,7 +339,7 @@ function tailLines(path) {
     if (fd !== undefined) closeSync(fd);
   }
 }
-// Tokens in the prompt (what the statusline's ctx shows).
+// Tokens in the prompt (what the status line's ctx shows).
 const promptTokens = (u) => [u.input_tokens, u.cache_creation_input_tokens, u.cache_read_input_tokens].reduce((s, v) => s + (Number.isFinite(v) && v > 0 ? v : 0), 0);
 // The newest main-thread reply row; "compact" if a compact came after it; null if the session has none.
 function lastReply(lines) {
@@ -389,7 +389,7 @@ function cachePart(reply, lines, now, path) {
 
 // $ per 1% of each window by plan tier; the account's own fit wins.
 const PLAN = { default_claude_ai: { "5h": 0.35, wk: 2.2 }, default_claude_max_5x: { "5h": 1.75, wk: 11 }, default_claude_max_20x: { "5h": 7, wk: 44 } };
-// hud.pl writes these as key<TAB>value lines.
+// colophon writes these as key<TAB>value lines.
 function readKv(path) {
   const o = {};
   for (const l of readFileSync(path, "utf8").split("\n")) { const i = l.indexOf("\t"); if (i > 0) o[l.slice(0, i)] = l.slice(i + 1); }
@@ -406,7 +406,7 @@ function sessionKeyLeft(sid) {
   const v = sessionHud(sid, "key_left");
   return v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
 }
-// "t:v,t:v" from hud.pl; a pair that is not two finite numbers is dropped.
+// "t:v,t:v" from colophon; a pair that is not two finite numbers is dropped.
 function parseSamples(text) {
   const out = [];
   for (const pair of String(text ?? "").split(",")) {
@@ -503,7 +503,7 @@ function nearLimitWarning(d, warned) {
   const acct = sessionAcct(d.session_id);
   if (!acct) return null;
   const nowSec = Date.now() / 1000, near = nearWindows(acct, accountRecord(acct), readFit(), nowSec);
-  // hud.pl rewrites the reset from the engine's value, which drifts a few seconds between renders: within 60 s is the same reset.
+  // colophon rewrites the reset from the engine's value, which drifts a few seconds between renders: within 60 s is the same reset.
   const same = ({ w, reset }) => w in warned && (reset === undefined ? warned[w] === null : warned[w] !== null && Math.abs(warned[w] - reset) <= 60);
   if (!near.length || near.every(same)) return null;
   const text = ({ name, v, reset }) => `${quotaText(name, v)}${reset === undefined ? "" : `, resets in ${untilText(reset - nowSec)}`}`;

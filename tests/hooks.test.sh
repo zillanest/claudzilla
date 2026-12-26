@@ -925,7 +925,7 @@ ust() {
 PRO="tier\tdefault_claude_ai\n"
 printf '{"experimental":{"bursar":true}}' > "$CLAUDE_CONFIG_DIR/claudzilla.json"
 new_session; rm -f "$CLAUDE_CONFIG_DIR/claudzilla-fit.json"
-# the files hud.pl and the colophon plugin both write, from the fixture they share
+# the files the colophon plugin writes, from the fixture its tests share
 node -e 'const fs=require("fs");const [fx,dir,sid]=process.argv.slice(1);for(const [n,t] of Object.entries(JSON.parse(fs.readFileSync(fx,"utf8")).files))fs.writeFileSync(dir+"/"+(n.startsWith("hud-acct-")?n:"hud-"+sid),t)' "$(dirname "${BASH_SOURCE[0]}")/fixtures/hud-shared.json" "$STATE" "$SID"
 check "usage: the shared fixture's percentages" has "$(ul prompt=q)" '5h 30% used, 70% of plan quota left (not money; 1% ≈ $7 at list price, plan est) · week 12% used'
 rm -f "$STATE/hud-acct-11e594f4"
