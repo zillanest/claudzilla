@@ -165,7 +165,7 @@ export function drawStatusLine(state: HudState, width: number, maxRows = 5, pale
     const [, prefix = '', type = '', rest = ''] = /^(([^/]+)\/)?([\s\S]*)$/.exec(name)!
     const colour = type === 'chore' ? shared.label : (palette.margin.types as Record<string, string>)[type] ?? shared.faint
     // the full branch glyph draws 2 cells wide in 1
-    return GAP + tint(shared.action, BRANCH + (BRANCH === '\u2387' ? '  ' : ' ')) + (prefix && tint(colour, prefix)) + rest
+    return GAP + tint(shared.action, BRANCH + (BRANCH === '\u2387' ? '  ' : ' ')) + (prefix && tint(colour, prefix)) + (rest && tint(shared.muted, rest))
   }
   const dirtyText = (dirty: string) => dim(' ') + dirty.split(' ').filter(Boolean)
     .map(part => tint(part.startsWith('?') ? shared.faint : shared.dirty, ` ${part}`)).join('')
@@ -192,17 +192,18 @@ export function drawStatusLine(state: HudState, width: number, maxRows = 5, pale
     return pad(...build())
   }
 
+  const effort = state.effort ? tint(shared.muted, `  ${state.effort}`) : ''
+
   // model, skill, thinking left; clock (compact), session and uptime right
   const activity = (compact: boolean) => {
-    const effort = state.effort ? `\x1b[0m\x1b[2m  ${state.effort}\x1b[0m` : ''
     const left = [
-      state.model && tint(hud.model, state.model + effort),
+      state.model && tint(hud.model, state.model) + effort,
       state.skill && tint(hud.skill, `${SKILL} ${state.skill}`),
       state.thinking && tint(hud.thinking, '\u25c7 thinking'),
     ]
     const right = [
       compact && tint(hud.clock, `${clock} ${date}`),
-      state.name && (hud.session ? fg(hud.session) : '\x1b[38;5;109m') + `${state.name}\x1b[0m`,
+      state.name && tint(hud.session, state.name),
       state.id && tint(shared.faint, state.id),
       state.up && tint(shared.idle, `up ${state.up}`),
     ]
@@ -281,7 +282,7 @@ export function drawStatusLine(state: HudState, width: number, maxRows = 5, pale
     let detail = 2
     let shown = meters('cch', 'ctx', '5h', 'wk')
     const left = () => pathText(path) + (branch ? branchText(branch) : '') + (dirty ? dirtyText(dirty) : '')
-      + (model ? '  ' + tint(hud.model, model) + (state.effort ? dim(`  ${state.effort}`) : '') : '')
+      + (model ? '  ' + tint(hud.model, model) + effort : '')
       + (remote ? '  ' + tint(hud.remote, 'rc') : '')
     const right = () => {
       const parts = shown.map(({ label, pct, note: full }) => {

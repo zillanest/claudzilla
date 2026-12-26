@@ -6200,12 +6200,12 @@ test('alt+o on a closed pane reads TOPICS once', async ($, on) => {
 })
 
 // History and claudzilla.json answers from /home/me, a session.start host; the returned array gathers the toasts.
-const paletteHost = (on: Parameters<TestBody>[1], config: string, history = '', now = () => 0) => {
+const paletteHost = (on: Parameters<TestBody>[1], config: string, history = '', now = () => 0, files: Record<string, unknown> = {}) => {
   const toasts: string[] = []
   on('clock.now', () => ({ value: now() }))
   on('env.get', () => ({ value: '/home/me' }))
   on('session.id', () => ({ value: 'chat-1' }))
-  on('fs.read', (_, e) => ({ value: e.path === '/home/me/claudzilla.json' ? config : history }))
+  on('fs.read', (_, e) => ({ value: e.path === '/home/me/claudzilla.json' ? config : files[e.path] ? JSON.stringify(files[e.path]) : history }))
   on('store.keys', () => ({ value: [] }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -6276,6 +6276,14 @@ test('more than 5 ignored paths: toast names 5, then +N more, cut by code point'
   await paletteStart($)
   const p = 'palette.shared.'
   expect(toasts).toEqual([`claudzilla.json: ignored ${p}a, ${p}b, ${p}c, ${p}d, ${p}${'😀'.repeat(24)}… +2 more`])
+})
+
+test('a bad key in a palette file names that file', async ($, on) => {
+  const files = { '/home/me/themes/mine.json': { base: 'dark' }, '/home/me/palettes/mine.json': { hud: { modl: '#112233' } } }
+  const toasts = paletteHost(on, JSON.stringify({ palette: { shared: { lable: '#112233' } } }), '', undefined, files)
+  on('config.list', () => ({ value: [{ key: 'theme', value: 'custom:mine' }] }) as any)
+  await paletteStart($)
+  expect(toasts).toEqual(['mine.json: ignored hud.modl', 'claudzilla.json: ignored palette.shared.lable'])
 })
 
 test('no palette key: no toast', async ($, on) => {
