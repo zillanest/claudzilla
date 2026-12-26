@@ -24,7 +24,7 @@ import type { Listing } from './explorer-tree'
 import { fileKey, printable } from './git-data'
 import { mdLayout, mdTopFor } from './markdown'
 import type { MdRow } from './markdown'
-import { CARD, DIMMED, FLASH, HUD, LIT, PAD, PILL_BG, STATUS, TABLE_FIT, TYPES, basicGlyphs, clock, emptyNote, flashCopied, mdView, mixHex, redrawPane, rowHovers, themeHex, toPieces } from './kit'
+import { CARD, DIMMED, FLASH, HUD, LIT, PAD, PILL_BG, STATUS, TABLE_FIT, TYPES, basicGlyphs, clock, emptyNote, flashCopied, mdView, mixHex, paneBase, redrawPane, rowHovers, themeHex, toPieces } from './kit'
 import type { TabCtx, TabDraw } from './kit'
 import { isWanted, ownTab, takeWanted, want } from './own-tabs'
 import type { OwnTab } from './own-tabs'
@@ -510,9 +510,6 @@ const RECENT_DOWN = `${RECENT}:down`
 const RECENT_PLACEHOLDER = 'type a file name'
 const RECENT_LABEL = 'file named '
 const recentKey = (): string => (recentGen ? `${RECENT}:${recentGen}` : RECENT)
-
-// The pane's base open arguments; register adds Escape handling.
-export const paneBase = { id: 'margin', title: 'Margin', columns: 40 } as const
 
 // Whether the open pane was last sent closeOnEscape; register owns the rule, a field open here sends it.
 export const escapeSent = { value: false }

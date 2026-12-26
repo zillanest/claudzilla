@@ -3,14 +3,14 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { CommitView, LogRow, Gh, Intent, Modal, PrView, Spawn, Step, Tab, Take } from '../types'
 import { parseCommitView, parsePrView, parsePrs, printable } from './git-data'
-import { EMPTY_INTENT, EMPTY_OVERVIEW, EMPTY_USED, ICON, PAD, WHEEL_HOLD, applyPalette, basicGlyphs, configDir, readBursar, readEstimateMap, clock, dim, drawnZones, fadeTree, fit, hoverOf, keepZones, modalOpen, readersOf, redrawPane, setZones } from './kit'
+import { EMPTY_INTENT, EMPTY_OVERVIEW, EMPTY_USED, ICON, PAD, WHEEL_HOLD, applyPalette, basicGlyphs, configDir, readBursar, readEstimateMap, clock, dim, drawnZones, fadeTree, fit, hoverOf, keepZones, modalOpen, paneBase, readersOf, redrawPane, setZones } from './kit'
 import type { Prompt, Readers, TabCtx, TabDraw, UseEntry, UseKind, Used, Zone } from './kit'
 import { capped } from './modal'
 import { ESTIMATE_SCHEMA, keepEstimate, keepSpend, mapMinutes, mappedLine, readEstimate, readSpend } from './meters'
-import { readPalette } from './palette'
+import { SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
 import { normal } from './explorer-load'
 import { markEdited } from './explorer-recent'
-import { blankOnce, changedOnDisk, checkOpenFile, draw as drawFile, closeEmptyField, closeOnEscape, resetSeeds, explorerPost, escapeSent, fieldOpen, fieldTakesEscape, fieldText, menuPinned, paneBase, showFolder, showPlace, stepName, stepRecent, unpinMenu } from './tab-file'
+import { blankOnce, changedOnDisk, checkOpenFile, draw as drawFile, closeEmptyField, closeOnEscape, resetSeeds, explorerPost, escapeSent, fieldOpen, fieldTakesEscape, fieldText, menuPinned, showFolder, showPlace, stepName, stepRecent, unpinMenu } from './tab-file'
 import { autoFetch, draw as drawGit, resetGitReads } from './tab-git'
 import { draw as drawHistory } from './tab-history'
 import { draw as drawUsage, readUsage } from './tab-usage'
@@ -1137,6 +1137,14 @@ const paneArgs = async ($: EngineInterface) => {
   escapeSent.value = await wantsEscape($)
   return { ...paneBase, ...(escapeSent.value && { closeOnEscape: true as const }) }
 }
+// Takes the picked theme's colours. Only a reopen changes a pane's background, and without focus it leaves the keys where they are.
+const refreshPalette = async ($: EngineInterface) => {
+  const was = paneBase.backgroundColor
+  const { palette, theme } = await readPalette($)
+  applyPalette(palette, theme)
+  $.ui.invalidate('ui.render')
+  if (paneBase.backgroundColor !== was && (await isPlaced($))) await $.ui.open(await paneArgs($))
+}
 // Reopens an open pane when a field opening or closing changed whether it takes Escape.
 const syncEscape = async ($: EngineInterface) => {
   if ((await wantsEscape($)) === escapeSent.value || !(await $.ui.panes().catch(() => [])).some(pane => pane.id === PANE)) return
@@ -1308,7 +1316,7 @@ export const register: Register = (on, options) => {
       // As setModal: the open pane drops closeOnEscape.
       if ((await built.state.get({ plugin: 'margin', key: 'modal' } as const)).value) {
         await built.state.set({ plugin: 'margin', key: 'modal' } as const, null)
-        if (placed) await built.ui.open({ id: PANE, title: 'Margin', columns: 40 }).catch(() => undefined)
+        if (placed) await built.ui.open(paneBase).catch(() => undefined)
       }
       // A pressed note is this arrival's note, so the link's opening is spent.
       if (own === 'Notes' && !(placed && (await built.state.get({ plugin: 'margin', key: 'tab' } as const)).value === own)) {
@@ -1324,7 +1332,7 @@ export const register: Register = (on, options) => {
       } else await built.state.set({ plugin: 'margin', key: 'paneTick' } as const, ((await built.state.get({ plugin: 'margin', key: 'paneTick' } as const)).value ?? 0) + 1)
       if (!placed) {
         await built.store.set('open', true).catch(() => undefined)
-        const opened = await built.ui.open({ id: PANE, title: 'Margin', columns: 40 })
+        const opened = await built.ui.open(paneBase)
         if (!opened.isPlaced) built.ui.toast('Margin waits: terminal too narrow.')
       }
     }
@@ -1415,6 +1423,12 @@ export const register: Register = (on, options) => {
     else await openPane($)
 
     return {}
+  })
+
+  on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {
+    const result = await next(e)
+    for (const wait of SWITCH_WAITS) $.clock.after(wait, () => refreshPalette($).catch(() => undefined))
+    return result
   })
 
   for (const name of Object.keys(KEYS)) {
