@@ -1,0 +1,35 @@
+{
+  "input": {
+    "sid": "abcdef1234567890",
+    "acct": "11e594f4",
+    "nowSec": 1795845600,
+    "session": {
+      "5h": "30",
+      "5h_reset": "2000000000",
+      "acct": "11e594f4",
+      "branch": "feat/status-line",
+      "ctx": "42",
+      "cwd": "~/work/demo-app",
+      "dirty": "!2 ?1",
+      "effort": "high",
+      "model": "Opus 5.6",
+      "name": "demo-42",
+      "skill": "pr",
+      "tier": "default_claude_max_20x",
+      "ver": "v1.14.0",
+      "wk": "12",
+      "wk_reset": "2000000000"
+    },
+    "account": {
+      "5h": "30",
+      "wk": "12",
+      "5h_reset": "2000000000",
+      "wk_reset": "2000000000",
+      "tier": "default_claude_max_20x"
+    }
+  },
+  "files": {
+    "hud-abcdef1234567890": "5h\t30\n5h_reset\t2000000000\nacct\t11e594f4\nbranch\tfeat/status-line\nctx\t42\ncwd\t~/work/demo-app\ndirty\t!2 ?1\neffort\thigh\nmodel\tOpus 5.6\nname\tdemo-42\nskill\tpr\ntier\tdefault_claude_max_20x\nver\tv1.14.0\nwk\t12\nwk_reset\t2000000000\n",
+    "hud-acct-11e594f4": "5h\t30\n5h_reset\t2000000000\n5h_samples\t1795845600:30\ntier\tdefault_claude_max_20x\nwk\t12\nwk_reset\t2000000000\nwk_samples\t1795845600:12\n"
+  }
+}
