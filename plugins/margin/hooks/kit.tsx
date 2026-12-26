@@ -93,6 +93,8 @@ export const PILL_BG = {} as Palette['margin']['pill']
 export const USAGE = {} as { model: string; note: string; rampLow: string; rampHigh: string; rampHot: string; systemTools: string; skills: string }
 // An agent's name, by its type.
 export const AGENT = {} as Palette['shared']['agents']
+// The pane's base open arguments; register adds Escape handling. Each open sets the background anew.
+export const paneBase = { id: 'margin', title: 'Margin', columns: 40, backgroundColor: DEFAULTS.shared.pane }
 // Counts the palettes applied, for a memo that keeps drawn colours.
 export let paletteEpoch = 0
 // A custom theme's own colours by key, so a theme key fades by its own hue. A built-in theme, or a key it leaves to
@@ -105,6 +107,7 @@ export function applyPalette(p: Palette, theme: Record<string, string> = {}): vo
   // Before dim, which reads it.
   CARD = p.margin.card
   Object.assign(AGENT, p.shared.agents)
+  paneBase.backgroundColor = p.shared.pane
   const { label, faint, idle, action, dirty, churn } = p.shared
   Object.assign(HUD, { label, faint, idle, action, dirty, churn, compacted: p.margin.compacted, latest: p.margin.latest, clock: p.hud.clock, rampLow: p.hud.rampLow, rampHigh: p.hud.rampHigh, rampHot: p.hud.rampHot, track: p.hud.track, note: p.hud.note })
   Object.assign(DIM, { label: dim(HUD.label), action: dim(HUD.action), compacted: dim(HUD.compacted) })

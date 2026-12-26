@@ -1,11 +1,11 @@
 import type { EngineInterface } from 'claude-code'
-import { HUD, PAD, TABLE_LINE, basicGlyphs, emptyNote, nf, redrawPane } from './kit'
+import { HUD, PAD, TABLE_LINE, basicGlyphs, emptyNote, nf, paneBase, redrawPane } from './kit'
 import type { Els, TabCtx } from './kit'
 import type { NoteRow } from './notes-file'
 import { cellsOf } from './explorer-layout'
 import { ageText } from './explorer-recent'
 import { fnv1a } from './git-data'
-import { capWidth, escapeSent, fitField, paneBase, seedOf } from './tab-file'
+import { capWidth, escapeSent, fitField, seedOf } from './tab-file'
 
 export type ListState = { search: string; searchN: number; searching: boolean; sortBy: 'time' | 'name'; sortDesc: boolean; top: number; taking: boolean; grouped?: boolean; open?: string[]; shut?: string[] }
 export type CardRow = NoteRow & { id?: string; hay?: string[]; desc?: string; tag?: string }

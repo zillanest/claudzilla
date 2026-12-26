@@ -57,6 +57,17 @@ test('a title press in a pane without the keys takes them for the name field, wi
   expect(takes[0]).toMatchObject({ closeOnEscape: true })
 })
 
+test('a name field that takes the keys keeps shared.pane', async ($, on) => {
+  const takes: any[] = []
+  on('fs.read', { path: '/home/me/claudzilla.json' }, () => ({ value: JSON.stringify({ palette: { shared: { pane: '#112233' } } }) }))
+  on('ui.open', (_: any, e: any) => (e.focus && takes.push(e), { value: {} }) as any)
+  on('ui.focus', () => ({ value: {} }) as any)
+  const ui = await notesPane($, on, 'one', props)
+  await ui.press({ key: 'notes:title' })
+  await waitFor(() => takes.length > 0)
+  expect(takes[0]).toMatchObject({ backgroundColor: '#112233' })
+})
+
 test('search: ‹ back and a Notes tab pick leave the search a button', async ($, on) => {
   const takes = recordTakes(on)
   const ui = await notesFiles($, on, found)

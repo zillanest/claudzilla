@@ -1,7 +1,7 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { Modal } from '../types'
-import { CARD as MENU_BG, HUD, PAD, TABLE_FIT, basicGlyphs, mdView, nf, redrawPane } from './kit'
+import { CARD as MENU_BG, HUD, PAD, TABLE_FIT, basicGlyphs, mdView, nf, paneBase, redrawPane } from './kit'
 import { contentFrame, modalFrame } from './modal'
 import type { TabCtx, TabDraw } from './kit'
 import { linkCells, mdRows, rowCells } from './markdown'
@@ -12,7 +12,7 @@ import { cellsOf, expandTabs } from './explorer-layout'
 import { cardList, cardWindow, cue, cutLine, leaveSearch } from './card-list'
 import { wrapLines } from './tab-overview'
 import { OPEN_EDITOR_SH, SHOW_IN_FOLDER_SH } from './explorer-load'
-import { capWidth, copyText, escapeSent, fitField, openLink, openWanted, paneBase, seedOf } from './tab-file'
+import { capWidth, copyText, escapeSent, fitField, openLink, openWanted, seedOf } from './tab-file'
 import { markOpened, readLink, relink, resetLinks } from './note-link'
 
 const modal = atom({ plugin: 'margin', key: 'modal' } as const, null as Modal | null)

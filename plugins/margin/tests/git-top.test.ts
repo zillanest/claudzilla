@@ -2654,6 +2654,21 @@ test('a tab key closes an open modal, so the next Escape is not spent on it', as
   expect(opens.at(-1)).toBeUndefined()
 })
 
+test('a modal opening and closing sends shared.pane again', async ($, on) => {
+  quiet(on, 5 * MIN, false, { '/home/me/claudzilla.json': JSON.stringify({ palette: { shared: { pane: '#112233' } } }) })
+  const opens: unknown[] = []
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.open', (_, e) => (opens.push((e as any).backgroundColor), { value: { isPlaced: true } }) as any)
+  on('ui.panes', () => ({ value: [{ id: 'margin', isPlaced: true }] }) as any)
+  on('process.run', (_, e) => ran(git(repoOn('b20'))(e.argv) ?? ''))
+  await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+  const ui = await mount($)
+  opens.length = 0
+  await tap(ui, 'branch')
+  await ui.press({ key: 'm:x' })
+  expect(opens).toEqual(['#112233', '#112233'])
+})
+
 test('opening a file from a modal closes the modal', async ($, on) => {
   quiet(on, 5 * MIN, false, { '/repo/b.ts': 'pr file text' })
   withPr(on, repoOn('a'), [prJson()], viewJson({ files: [{ path: 'b.ts', additions: 1, deletions: 0, changeType: 'MODIFIED' }] }))
