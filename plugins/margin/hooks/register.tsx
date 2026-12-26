@@ -1336,9 +1336,10 @@ export const register: Register = (on, options) => {
     const { palette, ignored } = await readPalette($)
     applyPalette(palette)
     // Paths are the user's own JSON keys: no control bytes into the toast, and a bounded length.
-    const named = ignored.slice(0, 5).map(toastName)
-    const more = ignored.length > 5 ? ` +${ignored.length - 5} more` : ''
-    if (named.length) $.ui.toast(`claudzilla.json: ignored ${named.join(', ')}${more}`)
+    for (const { file, keys } of ignored) {
+      const more = keys.length > 5 ? ` +${keys.length - 5} more` : ''
+      $.ui.toast(`${toastName(file)}: ignored ${keys.slice(0, 5).map(toastName).join(', ')}${more}`)
+    }
     await t.start(traceIo($))
     const bursarNow = await readBursar($)
     await update($, bursar, () => bursarNow)

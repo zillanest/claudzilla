@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { DEFAULTS, mergePalette } from '../hooks/palette'
+import { DEFAULTS, mergePalette, readPalette } from '../hooks/palette'
 import { TABLE_FIT, TABLE_LINE, applyPalette } from '../hooks/kit'
 
 test('no palette gives the defaults', () => {
@@ -53,4 +53,104 @@ test('applyPalette sets TABLE_LINE from shared.tableLine', () => {
 })
 test("margin's tables take folio's layout: gap 3 to 6, no bar", () => {
   expect(TABLE_FIT).toEqual({ gap: 3, gapMax: 6, bar: false })
+})
+
+const DARK = { shared: { label: '#c4a494' } }
+const LIGHT = { shared: { label: '#6a4fb0' } }
+const SHIPPED = { 'palettes/dark.json': DARK, 'palettes/light.json': LIGHT }
+// A config folder of these files (a string is its raw text) with this theme picked.
+const reads: string[] = []
+const host = (theme: unknown, files: Record<string, unknown> = {}) => {
+  reads.length = 0
+  return {
+    env: { get: async (key: string) => (key === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined) },
+    config: { list: async () => [{ key: 'other', value: 1 }, { key: 'theme', value: theme }] },
+    fs: {
+      read: async (path: string) => {
+        reads.push(path)
+        const file = files[path.replace(/^\/cfg\//, '')]
+        if (file === undefined) throw new Error('ENOENT')
+        return typeof file === 'string' ? file : JSON.stringify(file)
+      },
+    },
+  } as unknown as Parameters<typeof readPalette>[0]
+}
+const custom = (base: string, overrides: unknown = {}) => ({ name: 'x', base, overrides })
+
+test('shared.pane takes transparent or a colour', () => {
+  expect(DEFAULTS.shared.pane).toBe('transparent')
+  for (const pane of ['transparent', '#112233']) expect(mergePalette({ shared: { pane } })).toEqual({ palette: { ...DEFAULTS, shared: { ...DEFAULTS.shared, pane } }, ignored: [] })
+  expect(mergePalette({ shared: { pane: 'red' } }).ignored).toEqual(['palette.shared.pane'])
+})
+test('no other key takes transparent', () => {
+  expect(mergePalette({ shared: { label: 'transparent' } }).ignored).toEqual(['palette.shared.label'])
+})
+test('built-in dark takes dark.json, claudzilla.json wins', async () => {
+  expect((await readPalette(host('dark', SHIPPED))).palette.shared.label).toBe('#c4a494')
+  expect((await readPalette(host('dark', { ...SHIPPED, 'claudzilla.json': { palette: { shared: { label: '#112233' } } } }))).palette.shared.label).toBe('#112233')
+})
+test('dark-daltonized counts as dark', async () => {
+  expect((await readPalette(host('dark-daltonized', SHIPPED))).palette.shared.label).toBe('#c4a494')
+})
+test('light-ansi counts as light', async () => {
+  expect((await readPalette(host('light-ansi', SHIPPED))).palette.shared.label).toBe('#6a4fb0')
+})
+test('a custom theme takes light.json when its base is light or light-daltonized', async () => {
+  for (const base of ['light', 'light-daltonized'])
+    expect((await readPalette(host('custom:mine', { ...SHIPPED, 'themes/mine.json': custom(base) }))).palette.shared.label).toBe('#6a4fb0')
+})
+test('claude and promptBorder set hud.model and hud.cwdLow', async () => {
+  const { hud } = (await readPalette(host('custom:mine', { 'themes/mine.json': custom('dark', { claude: '#010203', promptBorder: '#040506' }) }))).palette
+  expect([hud.model, hud.cwdLow]).toEqual(['#010203', '#040506'])
+  expect((await readPalette(host('custom:mine', { 'themes/mine.json': custom('dark', { claude: 'rgb(1,2,3)' }) }))).palette.hud.model).toBe('#7fb6d9')
+})
+test("palettes/<name>.json wins over the theme's own colours", async () => {
+  const files = { 'themes/mine.json': custom('dark', { claude: '#010203' }), 'palettes/mine.json': { hud: { model: '#0a0b0c' } } }
+  expect((await readPalette(host('custom:mine', files))).palette.hud.model).toBe('#0a0b0c')
+})
+test('ignored names each file', async () => {
+  const files = { 'themes/mine.json': custom('dark'), 'palettes/mine.json': { shared: { lit: 'gold' } }, 'claudzilla.json': { palette: { shared: { label: 'gold' } } } }
+  expect((await readPalette(host('custom:mine', files))).ignored).toEqual([{ file: 'mine.json', keys: ['shared.lit'] }, { file: 'claudzilla.json', keys: ['palette.shared.label'] }])
+})
+test('theme returns only hex overrides', async () => {
+  const overrides = { claude: '#010203', text: 'rgb(1,2,3)', bad: 5 }
+  expect((await readPalette(host('custom:mine', { 'themes/mine.json': custom('dark', overrides) }))).theme).toEqual({ claude: '#010203' })
+  expect((await readPalette(host('dark', SHIPPED))).theme).toEqual({})
+})
+test('a custom theme named light skips its own-name layer', async () => {
+  expect((await readPalette(host('custom:light', { ...SHIPPED, 'themes/light.json': custom('dark') }))).palette.shared.label).toBe('#a396d2')
+})
+test('custom:claudzilla keeps the defaults', async () => {
+  const files = { ...SHIPPED, 'themes/claudzilla.json': custom('dark', { claude: '#7fb6d9', promptBorder: '#4a6b8a' }) }
+  expect((await readPalette(host('custom:claudzilla', files))).palette).toEqual(DEFAULTS)
+})
+test('a dark-based custom theme with no palette file keeps the default label', async () => {
+  expect((await readPalette(host('custom:mine', { ...SHIPPED, 'themes/mine.json': custom('dark') }))).palette.shared.label).toBe('#a396d2')
+})
+test('auto, no theme, an unknown name and a plugin theme keep the defaults', async () => {
+  for (const theme of ['auto', undefined, 'nope', 'custom:plug:x']) expect((await readPalette(host(theme, SHIPPED))).palette).toEqual(DEFAULTS)
+})
+test('odd files fall back to the layer below', async () => {
+  const mine = { 'themes/mine.json': custom('light') }
+  for (const file of ['{ nope', '[]', 'null', '""', '5']) {
+    expect((await readPalette(host('custom:mine', { ...SHIPPED, 'themes/mine.json': file }))).palette).toEqual(DEFAULTS)
+    expect((await readPalette(host('custom:mine', { ...SHIPPED, ...mine, 'palettes/mine.json': file }))).palette.shared.label).toBe('#6a4fb0')
+    expect((await readPalette(host('light', { 'palettes/light.json': file }))).palette).toEqual(DEFAULTS)
+    expect((await readPalette(host('light', { ...SHIPPED, 'claudzilla.json': file }))).palette.shared.label).toBe('#6a4fb0')
+  }
+  for (const overrides of [null, [], 'red']) expect((await readPalette(host('custom:mine', { 'themes/mine.json': custom('dark', overrides) }))).palette).toEqual(DEFAULTS)
+  expect((await readPalette(host('custom:mine', { 'themes/mine.json': { base: 5 } }))).palette).toEqual(DEFAULTS)
+})
+test('a config or environment that throws still gives a palette', async () => {
+  const down = async () => { throw new Error('down') }
+  const files = { ...SHIPPED, 'claudzilla.json': { palette: { shared: { label: '#112233' } } } }
+  expect((await readPalette({ ...host('light', files), config: { list: down } } as any)).palette.shared.label).toBe('#112233')
+  expect((await readPalette({ ...host('light', files), env: { get: down } } as any)).palette).toEqual(DEFAULTS)
+})
+test('a theme name never leaves the themes folder', async () => {
+  const outside = { 'x.json': custom('light'), 'themes/../x.json': custom('light'), 'themes/a/b.json': custom('light'), 'themes/a\\b.json': custom('light') }
+  for (const name of ['../x', 'a/b', 'a\\b', '..']) {
+    expect((await readPalette(host(`custom:${name}`, { ...SHIPPED, ...outside }))).palette).toEqual(DEFAULTS)
+    expect(reads).toEqual(['/cfg/claudzilla.json'])
+  }
 })

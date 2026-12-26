@@ -83,7 +83,7 @@ test('wide characters take two cells', async () => {
 
 test('a clean branch keeps the space before its changes', async () => {
   for (const dirty of ['', undefined])
-    expect(draw({ ...STATES.sub, dirty }, 156)).toContain('status-line\x1b[2m \x1b[0m\x1b[2m ')
+    expect(draw({ ...STATES.sub, dirty }, 156)).toContain('status-line\x1b[0m\x1b[2m \x1b[0m\x1b[2m ')
 })
 
 const columns = (s: string) => [...s].length + (s.match(/[\u4e00-\u9fff]/g)?.length ?? 0)
@@ -109,11 +109,12 @@ test('compact never shows the clock without the skill', async () => {
   }
 })
 
-test('palette overrides reach the branch, its prefix and the session name', async () => {
+test('palette overrides reach the branch, the effort and the session name', async () => {
   const palette = structuredClone(DEFAULTS) as any
   palette.shared.action = '#010203'
   palette.hud.session = '#040506'
   palette.margin.types.feat = '#070809'
+  palette.shared.muted = '#0a0b0c'
   const got = drawStatusLine({ ...STATES.sub, name: 'n1', branch: 'feat/x' }, 156, 5, palette, now)
-  for (const s of ['\x1b[38;2;1;2;3m', '\x1b[38;2;4;5;6mn1', '\x1b[38;2;7;8;9mfeat/']) expect(got).toContain(s)
+  for (const s of ['\x1b[38;2;1;2;3m', '\x1b[38;2;4;5;6mn1', '\x1b[38;2;7;8;9mfeat/', '\x1b[38;2;10;11;12mx', '\x1b[38;2;10;11;12m  high']) expect(got).toContain(s)
 })
