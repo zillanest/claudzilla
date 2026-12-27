@@ -1971,7 +1971,9 @@ export const register: Register = on => {
       </Box>
     )
   })
-  on('ui.render', { component: 'Welcome' }, async ($, e) => {
+  on('ui.render', { component: 'Welcome' }, async ($, e, next) => {
+    // Hooks further in read the header too: colophon takes the effort from it.
+    await next(e)
     const id = await $.session.id()
     if (readFor !== id) {
       readFor = id
