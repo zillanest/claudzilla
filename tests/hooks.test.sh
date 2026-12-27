@@ -1256,6 +1256,18 @@ check "session line: a Write keeps text typed below it" has "$(ntool Write "tool
 three ""; printf '\xef\xbb\xbf%s' "$(cat "$FN")" > "$FN"
 check_eq "session line: an Edit of a note with a BOM stays as sent" none "$(nedit '- two' '- 2')"
 check_eq "session line: a Write with CRLF replaces the older one" 1 "$(ntool Write "tool_input.content=${OLD//$'\n'/$'\r\n'}" | field content | grep -c 'Session:')"
+HALF="- fact"$'\n\n---\n\n*Session: claudzilla-old · 01234567*\n'
+check_eq "session line: a Write replaces an older one without its time" "- fact"$'\n\n'"$A" "$(ntool Write "tool_input.content=$HALF" | field content)"
+printf '%s\n%s\n' "$HALF" "${OLD#- fact$'\n\n'}" > "$FN"
+check_eq "session line: a Write replaces two older ones" "- fact"$'\n\n'"$A" "$(ntool Write "tool_input.content=$(cat "$FN")" | field content)"
+check_eq "session line: an Edit replaces two older ones" "- new"$'\n\n'"$A" "$(ntool Edit 'tool_input.old_string=- fact' 'tool_input.new_string=- new' | field new_string)"
+check "session line: a Write keeps the user's own Session line" has "$(ntool Write 'tool_input.content=- fact'$'\n\n---\n\n''*Session: Monday*' | field content)" '*Session: Monday*'
+check "session line: a date the user typed is no id" has "$(ntool Write 'tool_input.content=- fact'$'\n\n---\n\n''*Session: 20261227*' | field content)" '*Session: 20261227*'
+S='*Session: claudzilla-old · 01234567*' U='*Updated: 01:28 27-12-2026*'
+for v in $'\n\n'"$S"$'\\\n'"$U" $'\n\n---\n\n'"$S"$'\n\n'"$U" $'\n\n---\n\n'"$S $U" $'\n\n---\n\n'"$S  " $'\n\n---\n\n'"$S"$'\\\n*Updated: 01:28'; do
+  check_eq "session line: a Write replaces the half copy ${v//$'\n'/|}" "- fact"$'\n\n'"$A" "$(ntool Write "tool_input.content=- fact$v" | field content)"
+done
+check_eq "session line: a Write replaces one at the start of the note" 1 "$(ntool Write "tool_input.content=---"$'\n\n'"$S" | field content | grep -c 'Session:')"
 SAVED=$SID; new_session; printf '{"sessionId":"%s","name":"claudzilla-b"}' "$SID" > "$CLAUDE_CONFIG_DIR/sessions/2.json"; three ""
 hook UserPromptSubmit prompt="login is broken" >/dev/null; out=$(ntool Edit 'tool_input.old_string=- two' 'tool_input.new_string=- 2')
 check "session line: comes with the debug reminder" has "$out" additionalContext

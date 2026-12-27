@@ -1397,7 +1397,9 @@ function excludeSpecs(file, specDir) {
 }
 
 // Matches only at the end of a note, so text the user typed below the line is never cut.
-const SESSION_LINE = /[\r\n]+---[\r\n]+\*Session: [^\n]*\*\\?\r?\n\*Updated: [^\n]*\*\s*$/;
+// Claude may copy only part of the line, so the id alone marks it, and every one at the end goes. An id that reads as a
+// date, such as 20261227, counts only with the time after it: the user may have typed it.
+const SESSION_LINE = /(?:(?:^|[\r\n]+)(?:---[\r\n]+)?\*Session: (?:[^\n]* · )?(?!20\d{6}\*(?!\\?\s*\*Updated: ))[\da-f]{8}\*[ \t]*\\?(?:\s*\*Updated: [^\n]*)?)+\s*$/;
 
 // The Write or Edit input with this session's line at the end of the note; null leaves the call as sent.
 function signNote(d, file) {
