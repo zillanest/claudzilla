@@ -1,0 +1,6 @@
+{
+  "name": "envoy",
+  "description": "Lets you expose a session to Claude sessions on other machines in the local network",
+  "author": { "name": "HT0710", "url": "https://github.com/HT0710" },
+  "types": "./types/index.d.ts"
+}
