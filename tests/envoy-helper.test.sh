@@ -225,10 +225,11 @@ export async function until(fn, ms = 10000) {
   }
 }
 JS
-joined=$(sv "const l = await L.listener(); out(l.failed); l.socket.close()")
+# A join can work where a send does not, as on GitHub's macOS runners
+joined=$(sv "const l = await L.listener(); let failed = l.failed, back = false; l.socket.on('message', () => { back = true }); if (!failed) { l.socket.send('x', Number(L.mport), L.group, (err) => { failed = err && err.message }); await L.until(() => back || failed, 2000) } out(failed || (back ? null : 'nothing came back')); l.socket.close()")
 skipped=0
 if [ "$joined" != null ]; then
-  echo "skip: multicast join failed: $joined"; skipped=1
+  echo "skip: no multicast here: $joined"; skipped=1
 else
   check_eq "discovery: the helper joins the group" null "$(sv "const a = await L.start(); out(a.h.multicast); await a.h.close()")"
   check_eq "discovery: nothing exposed, nothing sent" '[0,[],false]' "$(sv "const l = await L.listener(); const a = await L.start(), b = await L.start(); await a.join('s', 'notes'); await a.t.advance(7000); await new Promise(r => setTimeout(r, 200)); out([l.got.length, (await b.call('/peers'))[1].peers, [...a.t.jobs, ...b.t.jobs].some(j => j.ms === 3000)]); l.socket.close(); await a.h.close(); await b.h.close()")"
@@ -458,7 +459,8 @@ export const plain = (to, from = '127.0.0.1') => new Promise((r) => {
   s.on('error', () => {})
   const o = { socket: s, shut: false }
   o.closed = new Promise((c) => s.once('close', () => { o.shut = true; c(true) }))
-  s.once('connect', () => r(o))
+  // Or closed: macOS has one loopback address, so no other `from` connects
+  s.once('connect', () => r(o)).once('close', () => r(o))
 })
 
 // An exposing side that acks `waiting`; `hold` keeps new connections before their handshake
@@ -513,6 +515,8 @@ export async function slow(opts = {}) {
 // Runs the cases at once; each result lands in its own file
 export async function run(cases) {
   fs.mkdirSync(`${process.env.TMP}/res`, { recursive: true })
+  // A case that never ends fails its check instead of holding CI
+  setTimeout(() => process.exit(1), 120_000)
   await Promise.all(Object.entries(cases).map(async ([name, fn]) => {
     let result
     try { result = await fn() } catch (err) { result = `threw: ${err.message}` }
@@ -1322,7 +1326,7 @@ check_eq "tls: a frame for another exposure closes and changes nothing" '[true,"
 check_eq "tls: an IPv4-mapped address is the same address" '["10.0.0.1","10.0.0.1"]' "$(js "const t = await import(new URL('transport.mjs', 'file://' + process.env.HELPER)); out(['::ffff:10.0.0.1', '10.0.0.1'].map(t.plainAddress))")"
 check "tls: no message text in the log" not grep -qE 'hello there|secret|line' "$LOG"
 
-check_eq "tls: a refusal is logged once per fingerprint per minute" '[1,2]' "$(sv "const N = await import(T + '/net.mjs'); const logs = []; console.error = (x) => logs.push(x); const a = await N.side('s', 'n'); await a.call('/expose', a.who); const at = (await a.health()).tlsPort; const twice = async () => { for (let i = 0; i < 2; i++) await (await N.raw(at, null)).gone() }; await twice(); const x = logs.length; await a.t.advance(60000); await a.call('/checkin', a.who); await twice(); out([x, logs.length]); await a.h.close()")"
+check_eq "tls: a refusal is logged once per fingerprint per minute" '[1,2]' "$(sv "const N = await import(T + '/net.mjs'); const logs = []; console.error = (x) => /refused/.test(x) && logs.push(x); const a = await N.side('s', 'n'); await a.call('/expose', a.who); const at = (await a.health()).tlsPort; const twice = async () => { for (let i = 0; i < 2; i++) await (await N.raw(at, null)).gone() }; await twice(); const x = logs.length; await a.t.advance(60000); await a.call('/checkin', a.who); await twice(); out([x, logs.length]); await a.h.close()")"
 check_eq "tls: a refusal names the whole address" '["envoy: connection limit (127.0.0.1)"]' "$(sv "const N = await import(T + '/net.mjs'); const logs = []; console.error = (x) => logs.push(x); const a = await N.side('s', 'n'); await a.call('/expose', a.who); const at = (await a.health()).tlsPort; const held = []; for (let i = 0; i < 9; i++) held.push(await N.plain(at)); await held[8].closed; out(logs); await a.h.close()")"
 
 check_eq "last-seen: a mark, a header mark, ANSI, a header mark inside ANSI or any unseen character keeps the name's key" '[true,true,true,true,true,true,true,true]' "$(sv "$PEND msg('1', 'desktop'); await a.call('/accept', { ...who, peer: F + '/' + e }); const r = []; for (const [i, name] of ['desk\\u200etop', 'desk\\u203atop', 'desk\\u001b[31mtop', 'desk\\u200btop', 'desk\\u001b\\u203a[31mtop', 'desk\\u034ftop', 'desk\\ufe0ftop', 'desk\\u2800top'].entries()) { msg('2', name, String(i).repeat(64)); const req = (await a.call('/checkin', who))[1].modal; r.push(req.fpChanged); await a.call('/decline', { ...who, peer: req.peer }) } out(r); await a.h.close()")"
