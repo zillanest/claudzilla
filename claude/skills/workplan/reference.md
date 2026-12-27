@@ -5,9 +5,9 @@ Read the section a case needs. The flow in `SKILL.md` still applies.
 ## Plan writer brief
 
 - Use only for Project code plans from a settled `spec.md` when Steward is on.
-- Pass the `spec.md` path, target `plan.md` path, cited files, and the `## Plan layout` table from `SKILL.md` plus `writing.md` rules.
+- Pass the paths of `spec.md`, `plan.md`, the cited files, `writing.md` and this skill's `SKILL.md`. Tell it to read `## Plan layout` and `## Step rules` there and follow only those. Never paraphrase them.
+- Tell it to report any two spec lines, or spec and code, that disagree in its reply with both sources, and never to pick a side.
 - State that a reply with no text has failed. If that happens, ask the same agent once more via `SendMessage` for the answer as text, then fall back to inline drafting if it stays empty.
-- Send review fix rounds to the same writer agent via `SendMessage`.
 
 ## Plans without a spec
 

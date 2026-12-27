@@ -234,7 +234,7 @@ When your prompt contains words such as "bug", "error" or "crash", the guard rem
 
 For bigger steps, Claude suggests a skill and waits. The reply names it on the **Recommend:** line, or ends with `say "go" and I'll run <name>`. Type `go` to run it. For example: `blueprint`, then `workplan`, for a new feature; `subagent-driven-development` to carry out a plan; `finishing-a-development-branch` when a branch is done.
 
-When `brainstorming` or `blueprint` has options for you, it asks its questions as Decisions, so the ballot card lets you answer with a number.
+When `brainstorming`, `blueprint` or `workplan` has options for you, it asks its questions as Decisions, so the ballot card lets you answer with a number.
 
 Some skills hand tasks to *subagents*: helpers that each work in their own context and return a summary. They keep your context small, but their requests count toward the same usage limits. Every subagent gets a short name. Claude picks one, and a hook (`claude/hooks/agent-name.mjs`) fills one in when the name is missing or already used this session. The same hook hands Claude random start letters for the next names, and, while Steward is on, a field to draw an easter egg from, so the same task doesn't get the same name every session. A subagent runs a command that may take over 2 minutes, such as a full test suite, in the background and waits for it, because Claude Code stops waiting for a subagent's shell command after 3 minutes.
 
