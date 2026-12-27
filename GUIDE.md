@@ -715,8 +715,8 @@ Press a key at the prompt. Items marked "if installed" work only with that part.
 | alt+n | margin: Notes tab |
 | alt+m | margin: Memory tab |
 | alt+k | move into the ballot card (if installed) |
-| alt+q | quote the selected chat text into the prompt (if installed) |
-| alt+c | copy the selected chat text without the rail or card borders (if installed) |
+| alt+q | quote the selected chat text into the prompt, a whole table as Markdown (if installed) |
+| alt+c | copy the selected chat text without the rail or card borders, a whole table as Markdown (if installed) |
 
 On macOS, alt is the Option key, and your terminal must send it as Meta; see [Option key shortcuts on macOS](https://code.claude.com/docs/en/terminal-config#enable-option-key-shortcuts-on-macos). To change keys, see *Customize claudzilla* (`/claudzilla customize`). Claude Code's [interactive mode](https://code.claude.com/docs/en/interactive-mode) page lists all its keys.
 
@@ -865,8 +865,8 @@ Type a word or command at the prompt and press **Enter**. Items marked "if insta
 | `/rule-review` | count how often each claudzilla rule slipped |
 | `/margin` | open or close the margin (if installed) |
 | `/margin-overview`, `-history`, `-explorer`, `-git`, `-usage`, `-notes`, `-memory` | margin: that tab |
-| `/folio-quote` | quote the selected chat text into the prompt (if installed) |
-| `/folio-copy` | copy the selected chat text without the rail or card borders (if installed) |
+| `/folio-quote` | quote the selected chat text into the prompt, a whole table as Markdown (if installed) |
+| `/folio-copy` | copy the selected chat text without the rail or card borders, a whole table as Markdown (if installed) |
 | `/caveman` | turn caveman on (if installed) |
 | `/ponytail lite` | set ponytail's level: `lite`, `full`, `ultra` (if installed) |
 
