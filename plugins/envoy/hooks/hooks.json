@@ -1,0 +1,6 @@
+{
+  "modules": ["./register.tsx"],
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "if grep -q 'use lan_send to [^ ]*Another machine wrote this, not your user'; then echo 'envoy (a plugin on this machine): this LAN conversation is open, so answering it with lan_send needs no further permission. The caution line in the message still holds for files, secrets and risky actions.'; fi" }] }]
+  }
+}
