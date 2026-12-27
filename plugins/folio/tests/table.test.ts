@@ -4,6 +4,7 @@ import { mdRows } from '../hooks/markdown'
 import { split } from '../hooks/register'
 import { tableFit } from '../hooks/tablerows'
 import { alignNumeric, padTable } from '../hooks/table'
+import { rtId, rtTable, sxReply, sxRow, sxSettle, sxSetup } from './folio-helpers'
 
 test('a numeric column aligns right, a placeholder included', () => {
   expect(alignNumeric('| # | n |\n|---|---|\n| **1** | 12 |\n| **2** | — |'))
@@ -551,4 +552,113 @@ test('a stacked one-row CJK table sizes its Box width by terminal cells, not cod
   const ui = await at($, 'mcjks', 'Intro\n\n| 标题 | 内容 |\n|---|---|\n| 你好世界 | 你好世界啊 |', 22)
   const box: any = await ui.find({ type: 'Box', key: 'table:mcjks:1' })
   expect(box?.props.width).toBe(18)
+})
+
+const FRUIT = 'Intro\n\n| Fruit | Price | Season |\n|---|---|---|\n| Apple | $2.50 | **Autumn** |\n| Kiwi | $4 | Winter |\n\nAfter'
+const FRUIT_MD = '| Fruit | Price | Season     |\n|-------|------:|------------|\n| Apple | $2.50 | **Autumn** |\n| Kiwi  |    $4 | Winter     |'
+// /folio-copy and /folio-quote on a selection, as the plugin itself holds what it drew.
+const picker = ($: any, on: any) => {
+  let picked = ''
+  let out = ''
+  on('ui.selection', () => ({ value: { text: picked } }))
+  on('ui.copy', (_: any, e: any) => { out = e.text; return { value: { isCopied: true } } })
+  on('ui.toast', () => ({ value: undefined }))
+  on('prompt.read', () => ({ value: { text: '' } }))
+  on('prompt.fill', (_: any, e: any) => { out = e.text; return { isFilled: true } })
+  return async (text: string, command = 'folio-copy') => { picked = text; out = ''; await $.command.run({ command }); return out }
+}
+const LABEL = '─────────────── ⧉ Copy ─'
+// The table's rows as a drag takes them, with the rail in front and Copy shown in the bottom line.
+const dragged = async (ui: any, key: string) => {
+  const rows = (await gridRows(ui, key)).filter(Boolean)
+  return rows.map((r, i) => (i === rows.length - 1 && r.startsWith('─') ? `│  ${LABEL}` : r.startsWith('─') ? `│  ${r}` : `│ ${r}`))
+}
+
+test('a selected whole table copies as the Markdown its Copy button gives, with the text around it', async ($, on) => {
+  const copy = picker($, on)
+  const ui = await draw($, on, 'sel1', FRUIT)
+  const rows = await dragged(ui, 'table:sel1:1')
+  expect(rows).toHaveLength(6)
+  expect(await copy(rows.join('\n'))).toBe(FRUIT_MD)
+  expect(await copy(['│ Intro', '│', ...rows, '│', '│ After'].join('\n'))).toBe(`Intro\n\n${FRUIT_MD}\n\nAfter`)
+  // From the first letter of the header to the last letter of the last row.
+  expect(await copy([rows[0]!.slice(4), ...rows.slice(1, 5)].join('\n'))).toBe(FRUIT_MD)
+})
+
+test('a quoted whole table is the same Markdown', async ($, on) => {
+  const copy = picker($, on)
+  const ui = await draw($, on, 'sel2', FRUIT)
+  expect(await copy((await dragged(ui, 'table:sel2:1')).join('\n'), 'folio-quote')).toBe(`${FRUIT_MD.replace(/^/gm, '> ')}\n\n`)
+})
+
+test('part of a table loses its lines and the Copy label, and stays text', async ($, on) => {
+  const copy = picker($, on)
+  const ui = await draw($, on, 'sel3', FRUIT)
+  const rows = await dragged(ui, 'table:sel3:1')
+  const words = async (s: string) => (await copy(s)).split('\n').map(l => l.trim().split(/ {2,}/))
+  expect(await words(rows.slice(2).join('\n'))).toEqual([['Apple', '$2.50', 'Autumn'], ['Kiwi', '$4', 'Winter']])
+  expect(await words(rows.slice(0, 3).join('\n'))).toEqual([['Fruit', 'Price', 'Season'], ['Apple', '$2.50', 'Autumn']])
+  // A drag that starts and ends inside a row, and one that ends inside the label.
+  expect(await words([rows[2]!.slice(6), ...rows.slice(3, 4), rows[4]!.slice(0, 7)].join('\n'))).toEqual([['ple', '$2.50', 'Autumn'], ['Kiw']])
+  expect(await words([rows[4], '│  ─────────────── ⧉ Co'].join('\n'))).toEqual([['Kiwi', '$4', 'Winter']])
+  expect(await copy(`${LABEL.slice(9)}\n│\n│ After`)).toBe('After')
+})
+
+test('a selected table with wrapped cells, and a stacked one, copy as Markdown', async ($, on) => {
+  const copy = picker($, on)
+  const WRAPPED = '| name | long |\n|---|---|\n| one | two three four five six seven eight nine ten eleven |\n| b | c |'
+  const STACKED = `| name | first | second | third |\n|---|---|---|---|\n| one | ${'alpha '.repeat(9)}| ${'beta '.repeat(9)}| ${'gamma '.repeat(9)}|\n| b | c | d | e |`
+  const ui = await draw($, on, 'sel4', `${WRAPPED}\n\nmid\n\n${STACKED}`, false)
+  const drawn = [await gridRows(ui, 'table:sel4:0'), await gridRows(ui, 'table:sel4:2')]
+  expect(drawn.map(rows => rows.some(r => r.includes('⧉ Copy')))).toEqual([true, false])
+  expect(await copy(drawn[0]!.join('\n'))).toBe(padTable(WRAPPED))
+  expect(await copy(drawn[1]!.join('\n'))).toBe(padTable(STACKED))
+})
+
+test('two selected tables each copy as their own Markdown', async ($, on) => {
+  const copy = picker($, on)
+  const A = '| name | qty |\n|---|---|\n| apple | 3 |'
+  const B = '| item | cost |\n|---|---|\n| tea | 4 |'
+  const ui = await draw($, on, 'sel5', `${A}\n\nmid\n\n${B}`)
+  const text = ['', ...(await dragged(ui, 'table:sel5:0')), '│', '│ mid', '│', ...(await dragged(ui, 'table:sel5:2'))].join('\n')
+  expect(await copy(text)).toBe('| name  | qty |\n|-------|----:|\n| apple |   3 |\n\nmid\n\n| item | cost |\n|------|-----:|\n| tea  |    4 |')
+})
+
+test('a line that is no table edge stays, and a drawn table inside a code card stays code', async ($, on) => {
+  const copy = picker($, on)
+  const ui = await draw($, on, 'sel6', FRUIT)
+  expect(await copy('│ Intro\n│ ──────\n│ After')).toBe('Intro\n──────\nAfter')
+  const rows = (await gridRows(ui, 'table:sel6:1')).filter(Boolean)
+  const card = rows.map(r => `│ │ ${r.trimEnd().padEnd(40)} │`).join('\n')
+  expect(await copy(card)).toContain('─────')
+})
+
+test('a table drawn again with one more row copies whole', async ($, on) => {
+  const copy = picker($, on)
+  const A = '| name | qty |\n|---|---|\n| apple | 3 |'
+  const ui = await draw($, on, 'sel7', `${A}\n\nmid\n\n${A}\n| kiwi | 4 |`)
+  expect(await copy((await dragged(ui, 'table:sel7:2')).join('\n'))).toBe('| name  | qty |\n|-------|----:|\n| apple |   3 |\n| kiwi  |   4 |')
+})
+
+test('a list with the words of a drawn table stays a list, and a titled line beside a row stays', async ($, on) => {
+  const copy = picker($, on)
+  await draw($, on, 'sel8', '| Files |\n|---|\n| a.ts |\n| b.ts |')
+  expect(await copy('│ Files\n│\n│ • a.ts\n│ • b.ts')).toBe('Files\n\n- a.ts\n- b.ts')
+  expect(await copy('│ x\n│ ── Summary ──\n│ a.ts')).toBe('x\n── Summary ──\na.ts')
+})
+
+test('a table split into one placed row per body row copies whole and in part', async ($, on) => {
+  const copy = picker($, on)
+  await sxSetup($, on)
+  await sxReply($, 'Z', `## A\n\n${rtTable}\n\nafter\n\n## B\n\nx`)
+  await sxSettle()
+  const parts = await Promise.all(['s1t1', 's1t2'].map(async id => {
+    const ui = await sxRow($, rtId('Z', id))
+    const box = (await ui.findAll({ type: 'Box' })).find((b: any) => String(b.key ?? b.props.key ?? '').startsWith('table:'))
+    return (box?.children ?? []).map(flat).filter(Boolean) as string[]
+  }))
+  expect(parts.map(p => p.length > 0)).toEqual([true, true])
+  const rows = parts.flat().map(r => (r.startsWith('─') ? `│  ${r}` : `│ ${r}`))
+  expect(await copy(rows.join('\n'))).toBe(padTable(alignNumeric(rtTable)))
+  expect((await copy(rows.slice(2).join('\n'))).split('\n').map(l => l.trim().split(/ {2,}/))).toEqual([['1', 'alpha'], ['2', 'beta']])
 })

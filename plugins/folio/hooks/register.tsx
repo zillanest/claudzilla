@@ -1610,6 +1610,8 @@ async function drawText(
       const hi = slice ? rowsAt[slice.to + 1] ?? grid.length : grid.length
       const gridWidth = Math.max(0, ...grid.map(r => ('spans' in r ? r.spans.reduce((n, s) => n + widthOf(s.text), 0) : 0)))
       const copyKey = `copy:table:${e.requestId}:${i}`
+      const markdown = padTable(alignNumeric(p.table))
+      opts.into.push({ text: grid.map(r => ('spans' in r ? r.spans.map(s => s.text).join('') : '')).join('\n').replace(/\u2420/g, ' ').replaceAll(PEEK_CELLS, ''), table: markdown })
       const chunk = found[i]
       const lead = <Text>{'  '}</Text>
       const edge = (text: string, color: string) => <Text color={color}>{text}</Text>
@@ -1624,7 +1626,7 @@ async function drawText(
           </Box>
           <Box {...(copied.has(copyKey) ? { display: 'flex' } : { display: 'none', hover: { display: 'flex' } })}>
             <Text>{' '}</Text>
-            {copyButton(copyKey, padTable(alignNumeric(p.table)))}
+            {copyButton(copyKey, markdown)}
             <Text>{' '}</Text>
           </Box>
           {edge('─', DIVIDER)}

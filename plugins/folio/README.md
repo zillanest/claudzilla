@@ -82,6 +82,8 @@ Press it again on another selection to put several quotes in one prompt. The com
 
 Press alt+c, or run `/folio-copy`, to copy the selection without the rail, quote bars and card borders, with wrapped lines joined back together.
 
+In both, a table you select whole comes out as the Markdown its own Copy button gives. Part of a table comes out as plain text, without the lines between its rows and the Copy label.
+
 ## Install
 
 claudzilla's `install.sh` installs it.
