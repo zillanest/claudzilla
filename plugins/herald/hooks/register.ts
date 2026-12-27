@@ -471,6 +471,19 @@ async function announce($: EngineInterface, c: WaitCtx, kind: Wait['kind'], deta
 // shortcut: a session closed before its next prompt leaves its key, about 60 bytes; prune by age if the store grows.
 const waitKey = (id: string) => `title:${id}`
 
+// The name herald gave a session, so a /clear after /reload-plugins still replaces it.
+// shortcut: every named session leaves its key, about 90 bytes; prune by age if the store nears its 4 MiB limit.
+const givenKey = (id: string) => `given:${id}`
+function give($: EngineInterface, given: Map<string, string>, name: string, id: string): void {
+  given.set(name, id)
+  void $.store.set(givenKey(id), name).catch(err => t.error('name.store.failed', err))
+}
+async function restoreGiven($: EngineInterface, given: Map<string, string>): Promise<void> {
+  const id = await $.session.id()
+  const kept = await $.store.get(givenKey(id))
+  if (typeof kept === 'string') given.set(kept, id)
+}
+
 // The engine's own title, herald's to replace: older Claude Code marks it 'derived', newer 'auto'.
 // Claude Code 2.1.341 titles a branch "<first prompt> (Branch)" or "(Branch N)" and marks it 'user', as if the person typed it.
 const engineNamed = (f: any) => f?.nameSource === 'derived' || f?.nameSource === 'auto' || (f?.nameSource === 'user' && / \(Branch(?: \d+)?\)$/.test(f?.name ?? ''))
@@ -484,7 +497,7 @@ async function waitingTitle($: EngineInterface, given: Map<string, string>, st: 
   const own = (await sessionFiles($, dir)).find(f => f.sessionId === id)
   if (!engineNamed(own)) return undefined
   Object.assign(st, { title: kept, at: turns, rule: ruleId(kept) })
-  given.set(kept, id)
+  give($, given, kept, id)
   return st.title
 }
 
@@ -587,7 +600,7 @@ async function numberHandoff($: EngineInterface, c: NameCtx, note: string): Prom
   Object.assign(st, { title: full, at: c.turns(), rule: ruleId(full), later: true })
   c.hidden.delete(ruleId(full))
   // A name the person set stays theirs with its number, so a later /clear keeps it.
-  if (c.given.has(own.name)) c.given.set(full, id)
+  if (c.given.has(own.name)) give($, c.given, full, id)
   t.event('name.pick', { source: 'chain', handed: await handTitle($, id, full) })
 }
 
@@ -640,7 +653,7 @@ async function nameSession($: EngineInterface, c: NameCtx): Promise<void> {
     const apply = async (full: string, data: Record<string, unknown>) => {
       t.event('name.pick', data)
       if (st.byHand) return
-      given.set(full, id)
+      give($, given, full, id)
       // A prompt went by and the classic hook never ran: a guard skips it, so a waiting title would only apply a turn late.
       // A refused /rename, such as right after the person stopped a turn, falls through: the rule shows the name and the next turn renames.
       if (c.turns() > 0 && !c.hookRan()) {
@@ -728,7 +741,7 @@ export const register: Register = on => {
   let cfg: Promise<Config> = Promise.resolve({ dir: '', base: 0, cold: 0, toasts: toastTimes([]), names: 'task' })
   // Session id to the name in its sessions file; found names only, so a file written later is still found.
   const names = new Map<string, string>()
-  // Name herald picked to the session id it picked it for. Module memory lasts across /clear but not /reload-plugins, after which herald keeps the name.
+  // Name herald picked to the session id it picked it for. Module memory lasts across /clear; after /reload-plugins, session.start restores this session's from the store.
   const given = new Map<string, string>()
   const naming = new Map<string, Naming>()
   // shortcut: module memory, so /reload-plugins draws a hidden rule again; keep it in $.store if that shows up.
@@ -766,6 +779,7 @@ export const register: Register = on => {
     // session.start is awaited before the first prompt: the watch runs on detached, for the module's life.
     void watch($, startedS, text => (note = text), async () => (await cfg).toasts.update).catch(err => t.error('update.watch.failed', err))
     void watchWaiting($).catch(err => t.error('waiting.watch.failed', err))
+    await restoreGiven($, given).catch(err => t.error('name.failed', err))
     return started
   })
 
@@ -803,6 +817,7 @@ export const register: Register = on => {
     st.held = st.later = false
     st.title = undefined
     void $.store.delete(waitKey(id)).catch(() => undefined)
+    void $.store.delete(givenKey(id)).catch(() => undefined)
     // $.fs has no delete: an empty file is none, so rules-guard can't overwrite the person's name.
     await handTitle($, id, '')
     // The person may /rename to herald's own name to keep it.

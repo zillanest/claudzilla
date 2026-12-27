@@ -2311,6 +2311,35 @@ test('a handoff numbers a name herald does not remember, such as after a plugin 
   expect(w.prompts).toEqual([])
 })
 
+test("after /reload-plugins, a typed /clear still replaces herald's handoff name", async ($, on) => {
+  // A fresh module with the old one's store, as a reload leaves them.
+  const w = naming(on, { replies: ['Murphy'], store: { 'given:s1': 'claudzilla-juliet-4' }, files: HANDED('claudzilla-juliet-4', 'hook') })
+  await $.session.start(start)
+  await done($)
+  for (let i = 0; i < 5; i++) await tick()
+  expect(w.prompts).toEqual([])
+  await $.command.run(clear({ kind: 'composer' }))
+  await done($)
+  await named($, w)
+  expect(w.renames).toEqual(['', 'claudzilla-murphy'])
+  await $.command.run(clear({ kind: 'plugin', name: 'primer' }))
+  await send($, w, NOTE)
+  expect(w.renames.at(-1)).toBe('claudzilla-murphy-2')
+})
+
+test("the store keeps each name herald gave, and drops it on a person's /rename", async ($, on) => {
+  const w = naming(on, { replies: ['Juliet'] })
+  await $.session.start(start)
+  await done($)
+  await named($, w)
+  expect(w.store.get('given:s1')).toBe('claudzilla-juliet')
+  await $.command.run(clear({ kind: 'plugin', name: 'primer' }))
+  await send($, w, NOTE)
+  expect(w.store.get('given:s2')).toBe('claudzilla-juliet-2')
+  await $.command.run({ ...typed, args: 'claudzilla-juliet-2' })
+  expect(w.store.has('given:s2')).toBe(false)
+})
+
 test("where the guard skips the classic hook, the note's prompt hands the numbered name to rules-guard", async ($, on) => {
   const w = naming(on, { files: HANDED('keepme') })
   await $.session.start(start)
