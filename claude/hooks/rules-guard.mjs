@@ -2,7 +2,7 @@
 // Enforces claudzilla rules (claude/rules/*.md) at the moment they apply.
 // Fails open: a guardrail, not security.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -737,8 +737,12 @@ function onPrompt(d) {
 }
 
 function onPostTool(d) {
-  if (vig) vig.vigilPostTool(d, stateDir());
-  if (d.tool_name !== "Skill") return;
+  const failed = d.hook_event_name === "PostToolUseFailure";
+  // First, so vigil takes the new line as this session's own change.
+  let signed = [];
+  if (namesNotes(d)) try { signed = signShellEdits(d); } catch { /* no copy from before the command */ }
+  if (vig) vig.vigilPostTool(d, stateDir(), failed, signed);
+  if (failed || d.tool_name !== "Skill") return;
   const s = load(stateId(d));
   const name = String(d.tool_input?.skill ?? "");
   s.skills.push(name);
@@ -1400,16 +1404,57 @@ function excludeSpecs(file, specDir) {
 // Claude may copy only part of the line, so the id alone marks it, and every one at the end goes. An id that reads as a
 // date, such as 20261227, counts only with the time after it: the user may have typed it.
 const SESSION_LINE = /(?:(?:^|[\r\n]+)(?:---[\r\n]+)?\*Session: (?:[^\n]* · )?(?!20\d{6}\*(?!\\?\s*\*Updated: ))[\da-f]{8}\*[ \t]*\\?(?:\s*\*Updated: [^\n]*)?)+\s*$/;
+const lineOf = (text) => SESSION_LINE.exec(text)?.[0].trim() ?? "";
+
+// The note's text with this session's line at its end.
+function withSessionLine(text, sid) {
+  const name = sessionName(CONFIG_DIR, sid).replace(/[\x00-\x1f*\\]/g, ""), t = new Date(), two = (n) => String(n).padStart(2, "0");
+  const when = `${two(t.getHours())}:${two(t.getMinutes())} ${two(t.getDate())}-${two(t.getMonth() + 1)}-${t.getFullYear()}`;
+  return `${text.replace(SESSION_LINE, "").trimEnd()}\n\n---\n\n*Session: ${[name, sid.slice(0, 8)].filter(Boolean).join(" · ")}*\\\n*Updated: ${when}*\n`;
+}
+
+const namesNotes = (d) => d.tool_name === "Bash" && String(d.tool_input?.command ?? "").includes(NOTE_DIR);
+
+const notesBefore = (d) => join(stateDir(), `notes-${String(d.tool_use_id ?? "").replace(/[^\w-]/g, "")}`);
+
+function readNotes(dir) {
+  const notes = {};
+  for (const f of existsSync(dir) ? readdirSync(dir) : []) {
+    const file = join(dir, f);
+    if (f.endsWith(".md") && inNotesFolder(file)) try { notes[f] = readFileSync(file, "utf8"); } catch { /* a folder, or no access */ }
+  }
+  return notes;
+}
+
+// Keeps the notes as they are before a shell command, for signShellEdits after it.
+function keepNotes(d) {
+  const dir = noteFolder(d.transcript_path, d.cwd ?? process.cwd());
+  if (dir) writeFileSync(notesBefore(d), JSON.stringify({ dir, notes: readNotes(dir) }));
+}
+
+// Renews the line of each signed note that a shell command changed; returns their names.
+// shortcut: a background command's edits stay unsigned, since this runs at its start; sign when it ends if that matters.
+function signShellEdits(d) {
+  const { dir, notes } = JSON.parse(readFileSync(notesBefore(d), "utf8")), signed = [];
+  unlinkSync(notesBefore(d));
+  for (const [f, cur] of Object.entries(readNotes(dir))) {
+    const was = lineOf(notes[f] ?? ""), now = lineOf(cur);
+    // U+FFFD: bytes that are not UTF-8, which a rewrite would lose.
+    if (cur === notes[f] || !cur.trim() || !(was || now) || /\r|^\uFEFF|\uFFFD/.test(cur)) continue;
+    // Another session signed it while the command ran.
+    if (was && now !== was && now.includes("*Updated: ")) continue;
+    // An append leaves the old line above the new text.
+    const [head, ...tail] = now ? [cur] : cur.split(was), text = tail.length ? `${head.trimEnd()}\n${tail.join(was).replace(/^\n/, "")}` : cur;
+    try { writeFileSync(join(dir, f), withSessionLine(text, d.session_id)); signed.push(f); } catch { /* a read-only note keeps its line */ }
+  }
+  return signed;
+}
 
 // The Write or Edit input with this session's line at the end of the note; null leaves the call as sent.
 function signNote(d, file) {
   if (!file.endsWith(".md") || !inNotesFolder(file)) return null;
   const { content, old_string: from, new_string: to, replace_all } = d.tool_input;
-  const sign = (text) => {
-    const name = sessionName(CONFIG_DIR, d.session_id).replace(/[\x00-\x1f*\\]/g, ""), t = new Date(), two = (n) => String(n).padStart(2, "0");
-    const when = `${two(t.getHours())}:${two(t.getMinutes())} ${two(t.getDate())}-${two(t.getMonth() + 1)}-${t.getFullYear()}`;
-    return `${text.replace(SESSION_LINE, "").trimEnd()}\n\n---\n\n*Session: ${[name, d.session_id.slice(0, 8)].filter(Boolean).join(" · ")}*\\\n*Updated: ${when}*\n`;
-  };
+  const sign = (text) => withSessionLine(text, d.session_id);
   if (d.tool_name === "Write") return typeof content === "string" && content.trim() ? { ...d.tool_input, content: sign(content) } : null;
   if (!from || typeof to !== "string" || !existsSync(file)) return null;
   // An Edit can't reach the end of the note, so it becomes one of the whole text. A call that would fail, or that
@@ -1434,7 +1479,10 @@ function onPreTool(d) {
     const cmd = String(d.tool_input?.command ?? "");
     const was = s.checked, edited = s.edited;
     if (checkBash(cmd, d.cwd ?? process.cwd(), s)) vig?.vigilDenied(d, stateDir());
-    else s.edited = unchecked(s.edited, cmd);
+    else {
+      s.edited = unchecked(s.edited, cmd);
+      if (namesNotes(d)) try { keepNotes(d); } catch { /* its edits stay unsigned */ }
+    }
     if (s.checked !== was || s.edited !== edited) save(stateId(d), s);
     return;
   }
@@ -1750,11 +1798,12 @@ let isOn = () => false;
 let vig = null;
 let notes = null;
 let sessionName = () => "";
+let noteFolder = () => "";
 let turnUsd = () => { throw new Error("cost-trace unavailable"); };
 let estimateLogPath = () => "";
 let estimateMapPath, buildEstimateMap;
 let priceOf = () => undefined;
-const HANDLERS = { UserPromptSubmit: onPrompt, PreToolUse: onPreTool, PostToolUse: onPostTool, PostToolUseFailure: (d) => vig?.vigilPostTool(d, stateDir(), true), Stop: onStop };
+const HANDLERS = { UserPromptSubmit: onPrompt, PreToolUse: onPreTool, PostToolUse: onPostTool, PostToolUseFailure: onPostTool, Stop: onStop };
 
 // Runs as a hook only when executed; rule-review imports the checks.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -1769,8 +1818,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   try { ({ isOn } = await import("./experimental.mjs")); } catch { /* experiments stay off */ }
   try { d = JSON.parse(raw) ?? {}; } catch (e) { bad = e; }
   const vigilOn = isOn("vigil");
-  // Without vigil, a Bash, ListAgents or SendMessage call has nothing here: skip the trace import too.
-  if (!vigilOn && (d.hook_event_name === "PostToolUseFailure" || (d.hook_event_name === "PostToolUse" && d.tool_name !== "Skill") || (d.hook_event_name === "PreToolUse" && d.tool_name === "SendMessage"))) process.exit(0);
+  // Without vigil, a Bash call that names no notes, a ListAgents or a SendMessage call has nothing here: skip the trace import too.
+  const shellNotes = /^P(re|ost)ToolUse/.test(d.hook_event_name) && namesNotes(d);
+  if (!vigilOn && !shellNotes && (d.hook_event_name === "PostToolUseFailure" || (d.hook_event_name === "PostToolUse" && d.tool_name !== "Skill") || (d.hook_event_name === "PreToolUse" && d.tool_name === "SendMessage"))) process.exit(0);
   if (d.hook_event_name === "PreToolUse" && d.tool_name === "Agent" && !isOn("bursar")) process.exit(0);
   try { ({ write: traceWrite } = await import("./trace.mjs")); } catch { /* run untraced */ }
   let session;
@@ -1781,7 +1831,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       try { vig = await import("./vigil.mjs"); vig.init({ expand, ghWord, gitParse, writes, home, MACHINE_PROMPT, CONFIG_DIR, noteDir: (d) => (notes ? notes.folderFor(d.transcript_path, d.cwd ?? process.cwd()) : "") }); } catch { vig = null; /* vigil stays off */ }
     if (!d.agent_id && (d.hook_event_name === "UserPromptSubmit" || d.hook_event_name === "PreToolUse") && isOn("bursar"))
       try { ({ turnUsd, estimateLogPath, estimateMapPath, buildEstimateMap, priceOf } = await import("./cost-trace.mjs")); } catch { /* spend untracked */ }
-    if (d.hook_event_name === "PreToolUse" && /^(Edit|Write)$/.test(d.tool_name))
+    if (shellNotes) try { ({ folderFor: noteFolder } = await import("./notes.mjs")); } catch { /* shell edits stay unsigned */ }
+    if (shellNotes || (d.hook_event_name === "PreToolUse" && /^(Edit|Write)$/.test(d.tool_name)))
       try { ({ sessionName } = await import("./actions.mjs")); } catch { /* the note's line shows the id alone */ }
     session = d.session_id;
     const h = d.session_id && HANDLERS[d.hook_event_name];
