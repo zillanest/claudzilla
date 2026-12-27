@@ -1268,6 +1268,33 @@ for v in $'\n\n'"$S"$'\\\n'"$U" $'\n\n---\n\n'"$S"$'\n\n'"$U" $'\n\n---\n\n'"$S 
   check_eq "session line: a Write replaces the half copy ${v//$'\n'/|}" "- fact"$'\n\n'"$A" "$(ntool Write "tool_input.content=- fact$v" | field content)"
 done
 check_eq "session line: a Write replaces one at the start of the note" 1 "$(ntool Write "tool_input.content=---"$'\n\n'"$S" | field content | grep -c 'Session:')"
+# shell <event> [command]: run a shell command between its two hooks; prints the note it leaves, with the time as T
+shell() {
+  local c=${2-perl -pi -e s/two/2/ .claude/notes/plan.md}
+  (cd "$FT" && hook PreToolUse tool_name=Bash tool_use_id=t1 tool_input.command="$c"; bash -c "$c"; hook "$1" tool_name=Bash tool_use_id=t1 tool_input.command="$c") >/dev/null
+  sed -E 's/[0-9]{2}:[0-9]{2} [0-9]{2}-[0-9]{2}-[0-9]{4}/T/' "$FN"
+}
+BODY3=$'- one\n- two\n- three\n\n'; NEW3=${BODY3/two/2}; LEFT=$'---\n\n*Session: claudzilla-old · 01234567*\\\n*Updated: T*'
+three ""; check_eq "session line: a shell edit updates it" "$NEW3$A" "$(shell PostToolUse)"
+three ""; check_eq "session line: a failed command that edits updates it" "$NEW3$A" "$(shell PostToolUseFailure)"
+three ""; check_eq "session line: a command that only reads leaves it" "$BODY3$LEFT" "$(shell PostToolUse 'cat .claude/notes/plan.md')"
+three ""; check_eq "session line: a command that names no notes folder leaves it" "$NEW3$LEFT" "$(shell PostToolUse 'cd .claude; perl -pi -e s/two/2/ notes/plan.md')"
+three ""; check_eq "session line: a shell append moves it to the end" "${BODY3%$'\n'}- four"$'\n\n'"$A" "$(shell PostToolUse 'echo "- four" >> .claude/notes/plan.md')"
+three ""; check_eq "session line: a shell rewrite without it adds it" "new"$'\n\n'"$A" "$(shell PostToolUse 'echo new > .claude/notes/plan.md')"
+three ""; check_eq "session line: another session's line from the same time stays" "$BODY3${LEFT/old · 01234567/b · 89abcdef}" "$(shell PostToolUse "perl -pi -e 's/old · 01234567/b · 89abcdef/' .claude/notes/plan.md")"
+printf 'mine\n' > "$FN"; check_eq "session line: a shell edit of a note without one adds none" ours "$(shell PostToolUse 'echo ours > .claude/notes/plan.md')"
+three ""; mkdir "$FN.d.md"; ln -s "$FN" "${FN%/*}/a.md"; check_eq "session line: a folder and a link beside the note stop nothing" "$NEW3$A" "$(shell PostToolUse)"
+rm -r "$FN.d.md" "${FN%/*}/a.md"
+three ""; perl -pi -e 's/one/\xff/' "$FN"; shell PostToolUse >/dev/null
+check_eq "session line: a shell edit leaves a note that is not UTF-8" 1 "$(LC_ALL=C grep -ac 'claudzilla-old' "$FN")"
+three ""; mv "$FN" "$FT/out.md"; ln -s "$FT/out.md" "$FN"
+check_eq "session line: a shell edit never writes through a link" "$NEW3$LEFT" "$(shell PostToolUse 'perl -pi -e s/two/2/ out.md # .claude/notes')"
+rm "$FN"; three ""; cp "$CLAUDE_CONFIG_DIR/claudzilla.json" "$TMP/kept.json" 2>/dev/null
+printf '{"experimental":{"vigil":true,"stylus":true}}' > "$CLAUDE_CONFIG_DIR/claudzilla.json"
+(cd "$FT" && hook UserPromptSubmit prompt=hi) >/dev/null
+check_eq "session line: vigil on, an edit through a variable updates it" "$NEW3$A" "$(shell PostToolUse 'p=plan.md; perl -pi -e s/two/2/ .claude/notes/$p')"
+check_eq "session line: vigil takes the signed note as this session's change" 0 "$(cd "$FT" && hook PreToolUse tool_name=Bash tool_use_id=t2 tool_input.command=true | grep -c 'Changed since')"
+rm "$CLAUDE_CONFIG_DIR/claudzilla.json"; [ ! -f "$TMP/kept.json" ] || mv "$TMP/kept.json" "$CLAUDE_CONFIG_DIR/claudzilla.json"
 SAVED=$SID; new_session; printf '{"sessionId":"%s","name":"claudzilla-b"}' "$SID" > "$CLAUDE_CONFIG_DIR/sessions/2.json"; three ""
 hook UserPromptSubmit prompt="login is broken" >/dev/null; out=$(ntool Edit 'tool_input.old_string=- two' 'tool_input.new_string=- 2')
 check "session line: comes with the debug reminder" has "$out" additionalContext

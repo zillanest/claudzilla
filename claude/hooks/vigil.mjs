@@ -940,7 +940,8 @@ export function vigilDenied(d, dir) {
 }
 
 // failed: a PostToolUseFailure event; it refreshes what the command touched but records no reads.
-export function vigilPostTool(d, dir, failed = false) {
+// signed: the notes rules-guard signed after the command, this session's own change even when the command hides their names.
+export function vigilPostTool(d, dir, failed = false, signed = []) {
   const ctx = ctxOf(d), now = Date.now();
   // A background call has not finished, so it has read and written nothing yet.
   const running = String(d.tool_input?.run_in_background) === "true" || !!d.tool_response?.backgroundTaskId;
@@ -990,7 +991,7 @@ export function vigilPostTool(d, dir, failed = false) {
     const at = (o, k) => o?.[k] ?? ABSENT;
     for (const e of plan) if (e.unsure) e.keys = Object.keys({ ...before, ...fp }).filter((k) => /^(head|ref|remote|fetch|worktrees):/.test(k) && at(fp, k) !== at(before, k) && (s.snap[k]?.v ?? ABSENT) === at(before, k));
     const links = plan.flatMap((e) => (e.repo && e.keys.includes(`head:${e.repo.top}`) ? linksInto(fp, e.repo) : []));
-    refresh(s, fp, [...plan.flatMap((e) => (e.write || e.sub === "fetch" ? inWorktrees(s, e.keys, e.repo, fp, e.write ? before ?? {} : null) : e.keys)).filter(keep).map((k) => k.replace(/^\?/, "")), ...links], now);
+    refresh(s, fp, [...plan.flatMap((e) => (e.write || e.sub === "fetch" ? inWorktrees(s, e.keys, e.repo, fp, e.write ? before ?? {} : null) : e.keys)).filter(keep).map((k) => k.replace(/^\?/, "")), ...links, ...signed.map((f) => `note:${f}`)], now);
     acceptPending(s, fp, now);
     if (logKeys.size) writeLog(d, dir, "git", [...logKeys]);
     return s;
