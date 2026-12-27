@@ -830,7 +830,7 @@ test('useOf: Grep and Glob are other, a search is marked, MCP tools name their s
   expect(useOf({ tool: 'mcp__context7__query-docs', libraryName: 'react' })).toEqual({ kind: 'other', name: 'react', source: 'context7' })
   expect(useOf({ tool: 'mcp__codegraph__codegraph_explore', query: 'hang' })).toEqual({ kind: 'other', name: 'hang', source: 'codegraph' })
   expect(useOf({ tool: 'mcp__claude_ai_slack__slack_send_message' })).toEqual({ kind: 'other', name: 'slack_send_message', source: 'slack' })
-  for (const own of ['ballot', 'byline', 'folio', 'herald', 'ledger', 'margin', 'primer']) expect(useOf({ tool: `mcp__${own}__x` })).toBeUndefined()
+  for (const own of ['ballot', 'byline', 'envoy', 'folio', 'herald', 'ledger', 'margin', 'primer']) expect(useOf({ tool: `mcp__${own}__x` })).toBeUndefined()
 })
 
 test('recordUse keeps every unique name per kind, newest first, with sources and agent ids', () => {

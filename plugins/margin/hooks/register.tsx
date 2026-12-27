@@ -89,7 +89,7 @@ const MAX_PROMPTS = 100
 const READ_ONLY = new Set(['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch'])
 const EDITS = new Set(['Edit', 'Write', 'NotebookEdit'])
 
-const OWN_PLUGINS = ['ballot', 'byline', 'folio', 'herald', 'ledger', 'margin', 'primer']
+const OWN_PLUGINS = ['ballot', 'byline', 'envoy', 'folio', 'herald', 'ledger', 'margin', 'primer']
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 
 // The kind, full name and source a tool call counts under; none for any other call.
