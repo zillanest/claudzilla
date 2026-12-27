@@ -241,7 +241,7 @@ Claude: ask the user with AskUserQuestion: "Full (recommended)" or "Custom".
   Custom: one AskUserQuestion call with three multiSelect questions, ticked = install:
     Screen: hud margin ballot chamberlain
     Replies: caveman ponytail folio
-    Background: rtk herald byline ledger
+    Background: rtk herald byline ledger envoy
   Then run $REPO/install.sh --full --remove <unticked parts, comma-separated> (all ticked: --full).
 core (rules, hooks, settings) is always installed.
 Parts:
@@ -256,6 +256,7 @@ Parts:
   herald - update and usage notices
   byline - commit credit
   ledger - pause edits another session made
+  envoy - message sessions on other machines
 EOF
   exit 2
 }
@@ -271,14 +272,14 @@ menu() {
     read -r ans <&3 || true; [ "${ans:-1}" = 2 ] && mode=2
   fi
   if [ "$mode" = 2 ]; then
-    for g in "Screen:hud margin ballot chamberlain" "Replies:caveman ponytail folio" "Background:rtk herald byline ledger"; do
+    for g in "Screen:hud margin ballot chamberlain" "Replies:caveman ponytail folio" "Background:rtk herald byline ledger envoy"; do
       echo "${g%%:*}"
       for p in ${g#*:}; do n=$((n+1)); case "$on" in *" $p "*) echo "  $n) [x] $p" ;; *) echo "  $n) [ ] $p" ;; esac; done
     done
     printf 'numbers to toggle, space separated (Enter keeps these): '
     read -r ans <&3 || true
     n=0
-    for p in hud margin ballot chamberlain caveman ponytail folio rtk herald byline ledger; do
+    for p in hud margin ballot chamberlain caveman ponytail folio rtk herald byline ledger envoy; do
       n=$((n+1)); case " $ans " in *" $n "*) case "$on" in *" $p "*) on="${on/ $p / }" ;; *) on="$on $p " ;; esac ;; esac
     done
   else on=" $ALL_PARTS "; fi
