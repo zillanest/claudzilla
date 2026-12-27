@@ -58,6 +58,7 @@ curl -fsSL https://raw.githubusercontent.com/zillanest/claudzilla/main/install.s
 | `herald` | update and usage notices |
 | `byline` | commit credit |
 | `ledger` | pause an edit to a file another session edited |
+| `envoy` | messages with Claude sessions on other machines on your network |
 
 `core` is not in the menu; `--add` and `--remove` accept it. The updater and `primer` always ship; `primer` carries the Primer pane, `/claudzilla report` and `/claudzilla compact`. Your choice is saved, see [How install works](CONFIGURATION.md#how-install-works).
 

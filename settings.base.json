@@ -183,6 +183,7 @@
     "herald@claudzilla": true,
     "primer@claudzilla": true,
     "ledger@claudzilla": true,
+    "envoy@claudzilla": true,
     "chamberlain@claudzilla": true,
     "colophon@claudzilla": true
   },
