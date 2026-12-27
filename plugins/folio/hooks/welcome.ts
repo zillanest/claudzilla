@@ -2,24 +2,33 @@ import type { EngineInterface } from 'claude-code'
 
 import { cells, tidy } from './prompt'
 
-// claudzilla's logo in pixels, as in .github/assets/logo.svg: b body, d shade, h horns, k eyes and mouth, w teeth.
+// claudzilla's logo in pixels, as in .github/assets/logo.svg: b body, d shade, h horns, k eyes and mouth, w teeth,
+// l and m the body's light and dark side (l also shades the belly), y belly, H the horns' dark side.
 export const LOGO = [
   '.......hh............',
-  '....hh.hh.hh.........',
-  '...bbbbbbbbbb........',
-  '..bbbbbbbbbbbb.......',
-  '..bbkbbbbbbkbb......b',
-  '..bbkbbbbbbkbb.....hb',
-  'bbbbbbbbbbbbbbbb...bb',
-  'bbbbbbbbbbbbbbbb..hbb',
-  '..bbbkwkkwkbbb....bb.',
-  '..bbbbbbbbbbbb..hbbb.',
-  '..bbbbbbbbbbbbbbbbb..',
-  '..ddddddddddddbbbb...',
-  '..ddddddddddddddd....',
+  '....hH.hH.hH.........',
+  '...lllllllbbb........',
+  '..llbbbbbbbbbm......l',
+  '..lbkbbbbbbkbm.....hb',
+  '..lbkbbbbbbkbm.....lb',
+  'llbbbbbbbbbbbbbm..hbm',
+  'bbbbbbbbbbbbbbmm..bm.',
+  '..bbbkwkkwkbbm..hlbm.',
+  '..bbbbbbbbbbbmbbbbm..',
+  '..ddbyyyyyybddbbmm...',
+  '..dddlllllldddmmm....',
   '...d.d....d.d........',
   '...d.d....d.d........',
 ]
+
+// `#rrggbb` moved toward white (to 255) or black (to 0) by `t`.
+const mix = (hex: string, to: number, t: number) =>
+  `#${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - t) + to * t).toString(16).padStart(2, '0')).join('')}`
+
+/** The logo's shades, from the horn colour and the theme's body colour; a flat body when that has no hex. */
+export const shades = (body: string | undefined, horn: string) => ({
+  l: body ? mix(body, 255, 0.3) : 'claude', m: body ? mix(body, 0, 0.2) : 'claude', y: body ? mix(body, 255, 0.55) : 'claude', H: mix(horn, 0, 0.2),
+})
 
 type Run = { text: string; ink: string; back: string }
 

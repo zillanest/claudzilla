@@ -65,8 +65,20 @@ test('the start card names both versions, the model, the plan and the last ask h
   expect((await ui.find({ type: 'Text', text: /^Claude Code$/ }))?.props.bold).toBe(true)
   expect(await ui.find({ type: 'Text', text: 'Opus 5.5 xhigh · Claude Pro' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'last here, 10m ago: "fix the expiry check"' })).toBeDefined()
-  expect((await ui.find({ type: 'Text', text: /^▀{12}$/ }))?.props).toMatchObject({ color: 'claude', backgroundColor: 'promptBorder' })
+  // The body is flat: this machine names no theme.
+  expect((await ui.find({ type: 'Text', text: /^▀{6}$/ }))?.props).toMatchObject({ color: 'claude', backgroundColor: 'claude' })
 })
+
+for (const [theme, claude, edge] of [['custom:mine', '#336699', '#7094b8'], ['custom:mine', 'rgb(51,102,153)', 'claude'], ['light', '', '#c98270'], ['dark', '', '#e3a089'], ['auto', '', 'claude'], ['dark-ansi', '', 'claude']]) {
+  test(`before session.start, theme ${theme} ${claude} lights the logo's top edge ${edge}`, async ($, on) => {
+    const w = machine(on, '')
+    w.files['/cfg/themes/mine.json'] = JSON.stringify({ base: 'dark', overrides: { claude } })
+    on('config.list', () => ({ value: [{ key: 'theme', value: theme }] }) as any)
+    const ui = await $.ui.mount({ plugin: 'folio', surface: 'terminal', component: 'Welcome', requestId: 'site:welcome', props, viewport: { columns: 100, rows: 20 } })
+    await new Promise(r => setTimeout(r, 50))
+    expect((await ui.find({ type: 'Text', text: /^▀{6}$/ }))?.props.color).toBe(edge)
+  })
+}
 
 test('with no ask or version to show, the card keeps the folder and the name', async ($, on) => {
   machine(on, '', '')
