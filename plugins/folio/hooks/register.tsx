@@ -19,7 +19,7 @@ import { cutTables, isRule, rowKey, sectionIdOf, tableGrid, type Cut } from './t
 import { alignNumeric, isWide, padTable } from './table'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
-import { ago, LOGO, logoRuns, readStart, type Start } from './welcome'
+import { ago, LOGO, logoRuns, readStart, shades, type Start } from './welcome'
 
 let LIT = DEFAULTS.shared.lit
 let FAINT = DEFAULTS.shared.faint
@@ -34,6 +34,7 @@ let NOTE = DEFAULTS.shared.note
 const PAD = 1
 let SKILL = DEFAULTS.hud.skill
 let HORN = DEFAULTS.hud.rampHot
+let BODY: string | undefined
 let AGENT = DEFAULTS.shared.agents
 
 type State = 'running' | 'working' | 'remote' | 'done' | 'failed' | 'stopped' | 'interrupted'
@@ -1813,7 +1814,7 @@ async function drawText(
   return <Box flexDirection="column">{rows}</Box>
 }
 
-function applyColours({ shared, hud }: Palette): void {
+function applyColours({ shared, hud }: Palette, body?: string): void {
   LIT = shared.lit
   FAINT = shared.faint
   MUTED = shared.muted
@@ -1825,12 +1826,19 @@ function applyColours({ shared, hud }: Palette): void {
   NOTE = shared.note
   SKILL = hud.skill
   HORN = hud.rampHot
+  BODY = body
   DIVIDER = shared.tableLine
   AGENT = shared.agents
 }
+// The palette, and the theme's `claude` as #rrggbb where it is known: a theme file's own, or dark's and light's. Auto can be either.
+async function readColours($: EngineInterface): Promise<[Palette, string?]> {
+  const { palette, theme } = await readPalette($)
+  const picked = await $.config.list().then(rows => rows.find(row => row.key === 'theme')?.value).catch(() => undefined)
+  return [palette, theme.claude ?? { dark: '#d77757', light: '#b24c33' }[String(picked)]]
+}
 // Takes the picked theme's colours; the kept section trees hold the old ones.
 async function refreshPalette($: EngineInterface): Promise<void> {
-  applyColours((await readPalette($)).palette)
+  applyColours(...(await readColours($)))
   sectionTrees.clear()
   $.ui.invalidate('ui.render')
 }
@@ -1838,7 +1846,7 @@ async function refreshPalette($: EngineInterface): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await t.start(traceIo($))
-    applyColours((await readPalette($)).palette)
+    applyColours(...(await readColours($)))
     isConfigRead = true
     const read = await readFolioConfig($, e.cwd)
     if (applyConfig(read)) $.ui.invalidate('ui.render')
@@ -1968,6 +1976,7 @@ export const register: Register = on => {
     if (readFor !== id) {
       readFor = id
       // Read here, not at session.start: the card can draw before that hook ends, and after /reload-plugins none runs.
+      void refreshPalette($).catch(() => undefined)
       void $.session.root().then(root => readFolioConfig($, root)).then(c => readStart($, c.hideAsk)).then(read => {
         if (readFor !== id) return
         started = read
@@ -1982,7 +1991,7 @@ export const register: Register = on => {
     // One line back on each side: 2 below covers the logo with a startup notice. Outside the fullscreen layout, moving up cuts the horns.
     const live = isLive && e.viewport?.isFullscreen
     // The face keeps its own colours in every theme, since it sits on the body, not on the terminal's background.
-    const inks: Record<string, string> = { b: 'claude', d: 'promptBorder', h: HORN, k: '#0f1c28', w: '#ffffff' }
+    const inks: Record<string, string> = { b: 'claude', d: 'promptBorder', h: HORN, k: '#0f1c28', w: '#ffffff', ...shades(BODY, HORN) }
     return (
       <Box alignItems="center" marginTop={live ? -1 : 0} marginBottom={live ? -1 : 0}>
         <Box flexDirection="column" flexShrink={0} width={23}>
