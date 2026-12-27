@@ -80,6 +80,15 @@ for (const [theme, claude, edge] of [['custom:mine', '#336699', '#7094b8'], ['cu
   })
 }
 
+test('hooks further in still get the header, whose model text names the effort', async ($, on) => {
+  machine(on, '')
+  const models: string[] = []
+  on('ui.render', { component: 'Welcome' }, (_: unknown, e: any) => (models.push(e.props.model), { type: 'Text' as const, children: ['engine logo'] }))
+  const ui = await card($)
+  expect(models).toContain('Opus 5.5 with xhigh effort')
+  expect(await ui.find({ type: 'Text', text: 'engine logo' })).toBeUndefined()
+})
+
 test('with no ask or version to show, the card keeps the folder and the name', async ($, on) => {
   machine(on, '', '')
   const ui = await card($, { agent: 'reviewer' })
