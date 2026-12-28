@@ -153,10 +153,12 @@ const clearNotices = ($: EngineInterface) => {
   })
 }
 
-// 32 columns inside the box, so a long file name stays on one row.
+// The theme list's box, borders included.
+const LIST_W = 28
+// A blank column each side inside the box, so a long file name stays on one row.
 const rowLabel = (name: string, marked: boolean) => {
   const label = `${marked ? '✓' : ' '} ${name}`
-  return label.length > 32 ? `${label.slice(0, 31)}…` : label
+  return label.length > LIST_W - 4 ? `${label.slice(0, LIST_W - 5)}…` : label
 }
 
 async function writeLook($: EngineInterface, list: List, text: string) {
@@ -207,8 +209,8 @@ function closeList($: EngineInterface, restore = true): Promise<unknown> {
   })
 }
 
-async function keep($: EngineInterface, at?: number) {
-  const entry = popup?.entries[at ?? popup.selected]
+async function keep($: EngineInterface, at: number) {
+  const entry = popup?.entries[at]
   if (!entry?.pick) return
   const pick = entry.pick
   const list = takeList($) as List
@@ -492,29 +494,28 @@ export const register: Register = on => {
     const list = popup
     const body = <Client key="body" {...(list ? {} : { autoFocus: true as const })} module="./body.tsx" props={props as never} width={e.props.bodyColumns} height={e.props.scroll.bodyRows} />
     if (!list) return body
-    // Under 7 rows the title and the last row would leave fewer than 3 list rows.
-    const bare = e.props.scroll.bodyRows < 7
-    // Beside the list: 2 border rows, then the title and the last row.
-    const extra = bare ? 2 : 4
-    const room = Math.max(1, e.props.scroll.bodyRows - extra)
+    const room = Math.max(1, e.props.scroll.bodyRows - 2)
     const total = list.entries.length
     const { from, to } = popupWindow(total, list.selected, room, list.wheel)
     // Held in range, so a wheel past either end turns back at once.
     list.wheel = from - popupWindow(total, list.selected, room).from
+    const top = popupTop(e.props.scroll.bodyRows, to - from + 2)
+    const left = Math.max(0, Math.floor((e.props.bodyColumns - LIST_W) / 2))
     return (
       <Box flexDirection="column">
         {body}
-        <Box key="popup" position="absolute" top={popupTop(e.props.scroll.bodyRows, to - from + extra)} left={6} width={36} flexDirection="column" borderStyle="round" borderColor="promptBorder" backgroundColor={props.palette.card} paddingX={1}>
-          {!bare && <Text bold color={props.palette.label}>Select</Text>}
+        <Box key="popup" position="absolute" top={top} left={left} width={LIST_W} flexDirection="column" borderStyle="round" borderColor="promptBorder" backgroundColor={props.palette.card}>
           {list.entries.slice(from, to).map((x, i) => (
-            <Button key={`pick:${x.label}`} plain label={rowLabel(x.label, from + i === list.mark)} {...(x.invalid && { dimColor: true })} {...(from + i === Math.max(0, list.mark) && { autoFocus: true as const })} onPress={() => keep($, from + i)} />
-          ))}
-          {!bare && (
-            <Box justifyContent="space-between">
-              <Button key="keep" plain dimColor label="enter keep" onPress={() => keep($)} />
-              <Button key="undo" plain dimColor label="esc undo" onPress={() => closeList($)} />
+            <Box key={`row:${x.label}`} height={1} overflow="hidden">
+              <Button key={`pick:${x.label}`} plain label={rowLabel(x.label, from + i === list.mark)} {...(x.invalid && { dimColor: true })} {...(from + i === Math.max(0, list.mark) && { autoFocus: true as const })} onPress={() => keep($, from + i)}>
+                {/* Only text inverts under the pointer: padded, the whole row does, as folio's agent rows. */}
+                <Text {...(x.invalid && { dimColor: true })} hover={{ color: 'claude', bold: true }}>{` ${rowLabel(x.label, from + i === list.mark)}`.padEnd(LIST_W - 2)}</Text>
+              </Button>
             </Box>
-          )}
+          ))}
+        </Box>
+        <Box key="popup-title" position="absolute" top={top} left={left + 2}>
+          <Text bold color={props.palette.label}>{' Select '}</Text>
         </Box>
       </Box>
     )

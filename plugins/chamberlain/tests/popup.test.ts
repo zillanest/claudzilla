@@ -83,15 +83,14 @@ async function setup($: $, on: On, more: Record<string, string> = {}, bodyRows =
   const settle = async () => { for (let i = 0; i < 20; i++) await clock.advance(0) }
   const open = async () => { await ui.post({ popup: true }); await settle(); await ui.redraw() }
   const isOpen = async () => (await ui.find({ key: 'popup' })) !== undefined
-  const rows = async () => (await ui.findAll({ type: 'Button' })).map(b => b.props as any).filter(p => !['enter keep', 'esc undo'].includes(p.label))
+  const rows = async () => (await ui.findAll({ type: 'Button' })).map(b => b.props as any)
   const labels = async () => (await rows()).map(p => p.label.slice(2))
   const move = async (label: string) => {
     await $.ui.focus({ component: 'Pane', requestId: 'chamberlain', plugin: 'chamberlain', element: `pick:${label}`, origin: { kind: 'person' } } as any)
     await settle()
   }
   const press = async (key: string) => { await ui.press({ key }); await settle() }
-  // The `esc undo` button.
-  const undo = () => ui.press({ key: 'undo' })
+  const undo = () => ui.post({ outside: true })
   const release = async () => { h.gate!(); await settle() }
   const picked = () => h.writes.map(t => JSON.parse(t).name ?? t)
   return Object.assign(h, { ui, clock, closed, open, isOpen, rows, labels, move, press, undo, settle, release, picked })
@@ -111,7 +110,6 @@ test('popup: ruling 9, an invalid row previews nothing and cannot be kept', { pl
   await h.open()
   await h.move('bad.json')
   await h.press('pick:bad.json')
-  await h.press('keep')
   expect(h.writes).toEqual([])
   expect(await h.isOpen()).toBe(true)
 })
@@ -347,7 +345,7 @@ test('popup: a long file name is cut to one row, and its key keeps the whole nam
   const h = await setup($, on, { [`/cfg/themes/${name}`]: '{}' })
   await h.open()
   const row = (await h.ui.findAll({ type: 'Button' })).find(b => b.key === `pick:${name}`)!
-  expect((row.props as any).label).toBe(`  ${'x'.repeat(29)}…`)
+  expect((row.props as any).label).toBe(`  ${'x'.repeat(21)}…`)
 })
 test('popup: Enter keeps the look and sends no restore', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
@@ -359,19 +357,19 @@ test('popup: Enter keeps the look and sends no restore', { plugins: [primer] }, 
   await $.session.end({ reason: 'other' } as any)
   expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Dark'])
 })
-test('popup: enter keep waits for the running write, drops the queued preview and writes its row', { plugins: [primer] }, async ($, on) => {
+test('popup: Enter waits for the running write, drops the queued preview and writes its row', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
   await h.open()
   h.hold = true
   await h.move('Dark')
   await h.move('Light')
-  const kept = h.ui.press({ key: 'keep' })
+  const kept = h.ui.press({ key: 'pick:Light' })
   await h.settle()
   await h.release()
   await kept
   expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light'])
 })
-test('popup: esc undo restores the exact old file and paints it', { plugins: [primer] }, async ($, on) => {
+test('popup: a click outside restores the exact old file and paints it', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
   await h.open()
   await h.move('Dark')
@@ -402,7 +400,7 @@ test('popup: /theme to another theme closes the list and restores nothing', { pl
   expect(await h.isOpen()).toBe(false)
   expect(h.writes).toHaveLength(1)
 })
-test('popup: a click outside restores the look', { plugins: [primer] }, async ($, on) => {
+test('popup: a click on the body restores the look and changes no setting', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
   await h.open()
   await h.move('Dark')
@@ -512,14 +510,37 @@ test('openList: the claudzilla command and the row only toast with a linked file
   expect(h.toasts).toHaveLength(2)
   expect(h.commands).toEqual([])
 })
-test('popup: a short pane drops the title and the last row, and shows the selected row', { plugins: [primer] }, async ($, on) => {
+test('popup: the title sits on the top border, and the box holds only themes', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  const box = (await h.ui.find({ key: 'popup' })) as any
+  const title = (await h.ui.find({ key: 'popup-title' })) as any
+  // Centred in the 100 columns and 40 rows of the pane.
+  expect(box.props).toMatchObject({ width: 28, left: 36, top: 17 })
+  expect(title.props.top).toBe(box.props.top)
+  expect(title.props.left).toBeGreaterThan(box.props.left)
+  expect(await h.ui.find({ type: 'Text', text: ' Select ' })).toBeDefined()
+  expect(box.children).toHaveLength(3)
+  expect(await h.ui.find({ type: 'Text', text: /enter keep|esc undo/ })).toBeUndefined()
+  expect(await h.labels()).toEqual(['claudzilla', 'Dark', 'Light'])
+})
+test('popup: a hovered row lights whole, from border to border, in the accent colour', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, USER)
+  await h.open()
+  const lit = ((await h.ui.find({ key: 'popup' })) as any).children.map((row: any) => row.children[0].children[0])
+  expect(lit).toHaveLength(6)
+  for (const t of lit) {
+    expect(t.children[0]).toHaveLength(26)
+    expect(t.hover).toEqual({ color: 'claude', bold: true })
+  }
+})
+test('popup: a short pane shows the title and the selected row', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, USER, 5)
   await h.open()
   await h.move('Light')
   await h.ui.redraw()
   expect(await h.labels()).toEqual(['Dark', 'Light', 'bad.json'])
-  expect(await h.ui.find({ type: 'Text', text: 'Select' })).toBeUndefined()
-  expect(await h.ui.find({ key: 'keep' })).toBeUndefined()
+  expect(await h.ui.find({ key: 'popup-title' })).toBeDefined()
 })
 test('popup: a pane under 5 rows toasts once and shows no list', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, USER, 4)
