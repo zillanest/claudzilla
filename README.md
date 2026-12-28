@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/zillanest/claudzilla/main/install.s
 | part | covers |
 |---|---|
 | `core` | rules, hooks, settings, `pr`, `rule-review`, `blueprint` and `workplan` skills, `atlas`, `notary` and `taster` agents |
-| `hud` | statusline, themes, MesloLGS NF font |
+| `hud` | statusline, theme setting, MesloLGS NF font |
 | `rtk` | token-saving command filter |
 | `caveman` | terse replies |
 | `ponytail` | smallest-change coding |
@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/zillanest/claudzilla/main/install.s
 | `ledger` | pause an edit to a file another session edited |
 | `envoy` | messages with Claude sessions on other machines on your network |
 
-`core` is not in the menu; `--add` and `--remove` accept it. The updater and `primer` always ship; `primer` carries the Primer pane, `/claudzilla report` and `/claudzilla compact`. Your choice is saved, see [How install works](CONFIGURATION.md#how-install-works).
+`core` is not in the menu; `--add` and `--remove` accept it. The updater and `primer` always ship; `primer` carries the theme file, the Primer pane, `/claudzilla report` and `/claudzilla compact`. Your choice is saved, see [How install works](CONFIGURATION.md#how-install-works).
 
 Safe to re-run. Anything replaced is backed up to `~/.claude/.claudzilla-backup/`.
 
