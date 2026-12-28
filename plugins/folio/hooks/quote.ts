@@ -2,7 +2,7 @@ import { unmark } from './lists'
 import type { RowEnd } from './markdown'
 
 // A card's top, output or bottom edge, also when the drag cut off one end. A box drawn inside a card still has the card's side in front, and a grid table's rule has a ┼.
-const EDGE = /^[^│┼]*─[╮╯┤]$|^[╰├]─[^┼]*─[╯┤]$|^╰─+$|^├─.*─┴╌*$/
+const EDGE = /^[^│┼]*─[╮╯┤]$|^[╰├]─[^┼]*─[╯┤]$|^╰─+$|^[├╰]─.*─┴╌*$/
 // The rail, the reply bullet in its place, a heading's fold arrow, a quote's bar and a card's left side; a prompt card stands off the rail, after spaces. A blank row has no space after them once its right side goes. The rail matches once and the bar repeats after it; spaces before the bar stay.
 const LEFT = /^(?: +│(?: |$)|●(?: |$)|[▾▸](?: |$)|(?:│(?: |$)){1,2})?( *)(?:▎(?: |$))*/
 const ARROW = '│ → │'
