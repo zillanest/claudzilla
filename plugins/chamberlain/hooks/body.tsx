@@ -93,7 +93,7 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
     const choiceOf = (row: Row) =>
       choiceAt(rowLayout(row, { value: shownValue(row.path, props, st), start: viewOf(row, views).start, selected: looksSelected(row, st), pending: false }, width, column), e.x - left)
     if (e.type === 'down' && props.popup) surface.post({ outside: true })
-    else if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row' && entry.row.path === 'theme') {
+    else if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row' && entry.row.path === 'theme' && (choiceOf(entry.row) ?? 1) === 1) {
       surface.setState({ ...st, sel: 'theme', hover: { row: 'theme' } })
       openPopup()
     } else if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row') {

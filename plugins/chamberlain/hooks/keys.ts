@@ -62,6 +62,8 @@ export function step(props: BodyProps, state: State, input: Input): State {
       next.sel = target.path
       if (choice !== undefined) {
         if (target.kind === 'number') { if (target.path === state.sel) set(target, stepped(target, shown(target.path, props, state), 1)) }
+        // ‹, the name, ›: the name opens the list instead.
+        else if (target.kind === 'pick') { if (choice !== 1) add(target, choice - 1) }
         else if (target.kind !== 'list') set(target, choicesOf(target)[choice])
       }
     }

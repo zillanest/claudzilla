@@ -111,11 +111,11 @@ export function rowLayout(row: Row, state: { value: unknown; start: unknown; sel
   }
   let spans: Span[] = []
   if (row.kind === 'pick') {
-    // A long name slides left, then is cut, so both arrows stay.
+    // A long name slides left, then is cut, so both arrows stay. A blank each side makes an arrow 3 cells to press.
     const min = NAME_COL + full.length + 2
     const text = cut(label(value), width - 2 - min - 6)
-    const val = `‹  ${text}  ›`
-    spans = centred([{ text: val, style: now, bold: true }], [], Math.max(min, Math.min(valueCol, width - 2 - val.length)))
+    const parts = [' ‹ ', text, ' › '].map((t, i) => ({ text: t, style: now, bold: true, choice: i }))
+    spans = centred(parts, [1, 1], Math.max(min, Math.min(valueCol, width - 2 - text.length - 6)) - 1)
   } else if (row.kind === 'list') {
     spans = centred([{ text: 'edit file', style: 'faint' }], [])
   } else if (row.kind === 'number') {

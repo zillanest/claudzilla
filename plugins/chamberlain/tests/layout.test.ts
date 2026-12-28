@@ -265,9 +265,13 @@ test('theme row always draws the value between ‹ ›, with no default or write
   const at = (value: string, width: number, selected = true) => rowLayout(row('theme'), st(value, { selected }), width, COL)
   expect(at('claudzilla', 65).text).toContain('‹  claudzilla  ›')
   expect(at('claudzilla', 65).spans.at(-1)?.style).toBe('claude')
+  // Each arrow takes 3 cells of the pointer; between them is the name.
+  const wide = at('claudzilla', 65)
+  const left = wide.text.indexOf('‹')
+  expect([-2, -1, 0, 1, 2, 3, 12, 13, 14, 15, 16, 17].map(d => choiceAt(wide, left + d))).toEqual([undefined, 0, 0, 0, undefined, 1, 1, undefined, 2, 2, 2, undefined])
   expect(at('claudzilla', 65, false).text).toBe(at('claudzilla', 65).text)
   // A long name moves left, then is cut, so both arrows stay.
   expect(at('claudzilla · mine.json', 40).text).toContain('‹  claudzilla · mine.json  ›')
-  expect(at('claudzilla · mine.json', 24).text).toMatch(/^  theme  ‹  claud.*…  ›$/)
+  expect(at('claudzilla · mine.json', 24).text).toMatch(/^  theme  ‹  claud.*…  › ?$/)
   expect(detailRows(row('theme'), view({ value: 'dark', writes: '' }), 65)).toEqual([{ label: 'applies', text: 'now, in every open session of this profile that shows this theme' }])
 })

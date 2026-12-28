@@ -75,7 +75,11 @@ test('pending lists a changed next-session row and drops it when changed back', 
 })
 test('keys: enter and a click on the theme row leave no edit', () => {
   const p = props()
-  expect(go(p, at('theme'), { key: 'enter' }, { click: { row: 'theme' } }, { click: { row: 'theme', choice: 0 } }).edits).toEqual([])
+  expect(go(p, at('theme'), { key: 'enter' }, { click: { row: 'theme' } }, { click: { row: 'theme', choice: 1 } }).edits).toEqual([])
+})
+test('keys: a click on an arrow of the theme row queues a step that way', () => {
+  const s = go(props(), at(bool), { click: { row: 'theme', choice: 2 } }, { click: { row: 'theme', choice: 0 } })
+  expect(s).toMatchObject({ sel: 'theme', edits: [{ path: 'theme', value: 1 }, { path: 'theme', value: -1 }] })
 })
 test('arrows on the theme row queue one step per press, and the row keeps the saved theme until then', () => {
   const p = props()
