@@ -106,7 +106,7 @@ test('command: running it again keeps the first before-look', { plugins: [primer
   await h.settle()
   expect(h.files[FILE]).not.toBe(BEFORE)
   await h.run('claudzilla-theme')
-  await (await h.mount()).press({ key: 'undo' })
+  await (await h.mount()).post({ outside: true })
   await h.settle()
   expect(h.files[FILE]).toBe(BEFORE)
 })

@@ -10,7 +10,7 @@ export type ThemeEntry = { label: string; pick?: ThemePick; invalid?: true }
 export const themeText = (label: string, pick: ThemePick) =>
   `${JSON.stringify({ name: label === 'claudzilla' ? label : `claudzilla · ${label}`, ...pick }, null, 2)}\n`
 
-export const popupTop = (bodyRows: number, boxRows: number) => Math.max(0, Math.min(4, bodyRows - boxRows))
+export const popupTop = (bodyRows: number, boxRows: number) => Math.max(0, Math.floor((bodyRows - boxRows) / 2))
 
 export function popupWindow(total: number, selected: number, rows: number, wheel = 0): { from: number; to: number } {
   const base = Math.max(0, Math.min(total, selected + 2) - rows)
