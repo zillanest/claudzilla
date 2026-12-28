@@ -510,13 +510,20 @@ test('openList: the claudzilla command and the row only toast with a linked file
   expect(h.toasts).toHaveLength(2)
   expect(h.commands).toEqual([])
 })
+// The theme row as the pane draws it, 1 column in from its left edge.
+const themeRow = async (h: Awaited<ReturnType<typeof setup>>) => {
+  const flat = (n: any): string => (typeof n === 'string' ? n : (n?.children ?? []).map(flat).join(''))
+  return ` ${flat(await h.ui.find({ in: 'body', key: 'r:theme' }))}`
+}
 test('popup: the title sits on the top border, and the box holds only themes', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
   await h.open()
   const box = (await h.ui.find({ key: 'popup' })) as any
   const title = (await h.ui.find({ key: 'popup-title' })) as any
-  // Centred in the 100 columns of the pane, right under the theme row.
-  expect(box.props).toMatchObject({ width: 28, left: 36, top: 4 })
+  // Right under the theme row, centred on its value.
+  expect(box.props).toMatchObject({ width: 28, top: 4 })
+  const row = await themeRow(h)
+  expect(Math.abs(box.props.left + 14 - (row.indexOf('‹') + row.indexOf('›') + 1) / 2)).toBeLessThanOrEqual(0.5)
   expect(box.props.backgroundColor).toBeUndefined()
   expect(title.props.top).toBe(box.props.top)
   expect(title.props.left).toBeGreaterThan(box.props.left)
@@ -576,6 +583,22 @@ test('arrows: right and left on the theme row switch, save and paint at once, an
   expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light', 'claudzilla · Dark'])
   expect(await h.isOpen()).toBe(false)
   expect(h.files['/cfg/claudzilla.json']).toBeUndefined()
+})
+test('arrows: the pointer lights the arrow or name it is on, and a click on an arrow switches without the list', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  const row = await themeRow(h)
+  const lit = async (x: number) => {
+    await h.ui.pointer({ type: 'move', x, y: 3, in: 'body' })
+    return ((await h.ui.find({ in: 'body', key: 'r:theme' })) as any).children.filter((t: any) => t.props?.color === 'claude').map((t: any) => t.children[0].trim())
+  }
+  expect(await lit(row.indexOf('‹'))).toEqual(['‹'])
+  expect(await lit(row.indexOf('claudzilla'))).toEqual(['claudzilla'])
+  expect(await lit(row.indexOf('›'))).toEqual(['›'])
+  await h.ui.pointer({ type: 'down', x: row.indexOf('›'), y: 3, button: 'left', in: 'body' })
+  await h.settle()
+  await h.ui.redraw()
+  expect(h.picked()).toEqual(['claudzilla · Dark'])
+  expect(await h.isOpen()).toBe(false)
 })
 test('arrows: on another row they switch no theme', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)

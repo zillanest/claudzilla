@@ -1,6 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import { clampSplit, entries } from './layout'
+import { block, clampSplit, entries, valueColOf } from './layout'
 import type { BodyProps, View } from './layout'
 import { href } from './href'
 import { resolve, rowsFrom, valid } from './model'
@@ -500,7 +500,10 @@ export const register: Register = on => {
     // Held in range, so a wheel past either end turns back at once.
     list.wheel = from - popupWindow(total, list.selected, room).from
     const top = popupTop(e.props.scroll.bodyRows, to - from + 2)
-    const left = Math.max(0, Math.floor((e.props.bodyColumns - LIST_W) / 2))
+    // Centred under the row's value area, not the name itself, so a longer name does not move the list.
+    const area = block(e.props.bodyColumns)
+    const middle = area.left + (valueColOf(rows, area.width) + area.width - 3) / 2
+    const left = Math.max(0, Math.min(e.props.bodyColumns - LIST_W, Math.floor(middle - LIST_W / 2)))
     return (
       <Box flexDirection="column">
         {body}
