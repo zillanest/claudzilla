@@ -73,3 +73,7 @@ test('pending lists a changed next-session row and drops it when changed back', 
   expect(pending(p, step(p, s, { dir: 'left' }))).toEqual([])
   expect(pending(p, step(p, at(max), { dir: 'right' }))).toEqual([])
 })
+test('keys: enter and a click on the theme row leave no edit', () => {
+  const p = props()
+  expect(go(p, at('theme'), { key: 'enter' }, { click: { row: 'theme' } }, { click: { row: 'theme', choice: 0 } }, { dir: 'right' }).edits).toEqual([])
+})

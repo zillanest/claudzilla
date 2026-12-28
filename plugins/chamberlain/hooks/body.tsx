@@ -77,9 +77,10 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
   surface.onKey(ev => {
     // While the list holds the keys, the Chat binding for alt+s does not fire: the pane closes itself.
     if (ev.meta && ev.key === 's') { surface.post({ close: true, edits: current().edits as unknown as JsonValue }); return }
-    if (ev.ctrl || ev.meta) return
+    if (ev.ctrl || ev.meta || props.popup) return
     const dir = ev.key === 'up' || ev.key === 'down' || ev.key === 'left' || ev.key === 'right' ? ev.key : undefined
     if (dir) apply(current(), { dir })
+    else if (ev.key === 'return' && (current().hover?.row ?? current().sel) === 'theme') surface.post({ popup: true })
     else if (ev.key === 'return') apply(current(), { key: 'enter' })
     else if (ev.key === ' ') apply(current(), { key: 'space' })
   })
@@ -89,7 +90,11 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
     // Laid out as drawn, so a number's ‹ › stay under the pointer once shown.
     const choiceOf = (row: Row) =>
       choiceAt(rowLayout(row, { value: shownValue(row.path, props, st), start: viewOf(row, views).start, selected: looksSelected(row, st), pending: false }, width, column), e.x - left)
-    if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row') {
+    if (e.type === 'down' && props.popup) surface.post({ outside: true })
+    else if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row' && entry.row.path === 'theme') {
+      surface.setState({ ...st, sel: 'theme', hover: { row: 'theme' } })
+      surface.post({ popup: true })
+    } else if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row') {
       // The click is where the pointer is, even when no move came first (the wheel moved the rows under it).
       const choice = choiceOf(entry.row)
       apply({ ...st, hover: { row: entry.row.path, choice } }, { click: { row: entry.row.path, choice } })

@@ -6,6 +6,8 @@ import { href } from './href'
 import { resolve, rowsFrom, valid } from './model'
 import type { Experimental, Layer, Row } from './model'
 import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
+import { entriesOf, lookOf, pickedOf, popupTop, popupWindow, themeText } from './theme'
+import type { ThemeEntry } from './theme'
 import { configDir, display, lineOf, save, saveSuggestion, targetFor } from './write'
 
 const PANE = 'chamberlain'
@@ -15,6 +17,7 @@ const DETAIL_ROWS = 15
 // Inline, a third of a short window cuts the detail; 24 rows show it whole beside a 9-row list.
 const OPEN = { id: PANE, title: 'Chamberlain', focus: true, closeOnEscape: true, rows: 24 } as const
 const NOTICE_MS = 3000
+const THEME_TEXT = 'Pick the theme and background in Settings'
 
 type Files = { layers: Record<Layer, unknown>; texts: Record<Layer, string>; paths: Record<Layer, string> }
 
@@ -45,6 +48,13 @@ let wheelSent = 0
 // A focus request waits here until a plain open clears it, so a pane placed later still applies it.
 let pendingFocus: BodyProps['focus']
 let focusSeq = 0
+// The open theme list. `before` is the file as it was found, `last` this list's own last write, `next` the newest queued preview.
+type List = { entries: ThemeEntry[]; before: string; last?: string; next?: ThemeEntry; mark: number; selected: number; wheel: number }
+let popup: List | undefined
+// One write of the theme file at a time: preview, keep and restore.
+let looks: Promise<unknown> = Promise.resolve()
+// Moved by every close: an `openList` still reading then opens nothing.
+let closes = 0
 
 async function readFiles($: EngineInterface): Promise<Files> {
   const cwd = await $.session.cwd().catch(() => '')
@@ -63,16 +73,26 @@ async function readFiles($: EngineInterface): Promise<Files> {
 // Only `false` is off: Claude Code leaves the key out at its default, true.
 const claudeSuggests = ($: EngineInterface) => $.settings.read({ key: 'promptSuggestionEnabled' }).then(v => v !== false, () => false)
 
+async function themeView($: EngineInterface): Promise<View> {
+  const { value } = await lookOf($)
+  return { value, from: 'default', start: value, writes: '', link: '' }
+}
+
 async function refresh($: EngineInterface) {
   files = await readFiles($)
-  views = {}
+  // Assigned once: a draw during an await must not see missing rows.
+  const read: Record<string, View> = {}
   for (const row of rows) {
+    if (row.kind === 'pick') continue
     const { value, from } = resolve(row, files.layers)
     const target = targetFor(row, from)
     // `ballot` with Claude Code's own suggestion on acts as `both`; showing `both` also lets a pick of `ballot` save.
     const now = row.path === 'ballot.suggestion' && value === 'ballot' && !suggestionLater && (await claudeSuggests($)) ? 'both' : value
-    views[row.path] = { value: now, from, start: start[row.path] ?? now, writes: await display($, target), link: files.paths[target] ? href(files.paths[target], lineOf(files.texts[target], row.path)) : '', ...(row.path === 'ballot.suggestion' && suggestionLater && { later: true }) }
+    read[row.path] = { value: now, from, start: start[row.path] ?? now, writes: await display($, target), link: files.paths[target] ? href(files.paths[target], lineOf(files.texts[target], row.path)) : '', ...(row.path === 'ballot.suggestion' && suggestionLater && { later: true }) }
   }
+  // Last, so a slow loop does not put an old theme back.
+  read.theme = await themeView($)
+  views = read
 }
 
 // The clone root is three levels above the linked rules-guard.mjs: hooks, claude, root.
@@ -117,6 +137,7 @@ async function bodyProps($: EngineInterface): Promise<BodyProps> {
     refused,
     ack,
     wheel,
+    popup: popup !== undefined,
     ...(pendingFocus && { focus: pendingFocus }),
   }
 }
@@ -130,7 +151,119 @@ const clearNotices = ($: EngineInterface) => {
   })
 }
 
-type Posted = { edits?: unknown; close?: unknown }
+// 32 columns inside the box, so a long file name stays on one row.
+const rowLabel = (name: string, marked: boolean) => {
+  const label = `${marked ? '✓' : ' '} ${name}`
+  return label.length > 32 ? `${label.slice(0, 31)}…` : label
+}
+
+async function writeLook($: EngineInterface, list: List, text: string) {
+  // A missing or older primer has no setTheme.
+  const result = await Promise.resolve().then(() => $.primer.setTheme(text)).catch(() => ({ refused: 'Could not set the theme: update primer.' }))
+  if ('refused' in result) {
+    saved = null
+    refused = result.refused
+    clearNotices($)
+    $.ui.invalidate('ui.render')
+    return
+  }
+  list.last = text
+  await $.primer.paint((await readPalette($)).palette.shared.background)
+}
+
+const queueLook = ($: EngineInterface, job: () => unknown) => (looks = looks.then(job).catch(() => undefined))
+
+function preview($: EngineInterface, list: List, entry: ThemeEntry) {
+  if (!entry.pick) return
+  list.next = entry
+  void queueLook($, () => {
+    const next = list.next
+    list.next = undefined
+    return next?.pick && writeLook($, list, themeText(next.label, next.pick))
+  })
+}
+
+// The list's state goes off before the first await, so a second close or keep does nothing.
+function takeList($: EngineInterface): List | undefined {
+  const list = popup
+  if (!list) return undefined
+  closes++
+  popup = undefined
+  list.next = undefined
+  $.ui.invalidate('ui.render')
+  return list
+}
+
+function closeList($: EngineInterface, restore = true): Promise<unknown> {
+  const list = takeList($)
+  if (!list || !restore) return looks
+  return queueLook($, async () => {
+    if (list.last === undefined) return
+    const now = await $.fs.read(`${await configDir($)}/themes/claudzilla.json`).catch(() => undefined)
+    // Another session's pick stays.
+    if (now === list.last) await writeLook($, list, list.before)
+  })
+}
+
+async function keep($: EngineInterface, at?: number) {
+  const entry = popup?.entries[at ?? popup.selected]
+  if (!entry?.pick) return
+  const pick = entry.pick
+  const list = takeList($) as List
+  await queueLook($, () => writeLook($, list, themeText(entry.label, pick)))
+}
+
+async function closeSettings($: EngineInterface) {
+  closes++
+  await closeList($)
+  // Skips this plugin's own `ui.close` hook, hence the close above.
+  await $.ui.close({ id: PANE })
+}
+
+// `typed`: a typed /theme falls back to Claude Code's own list, so it is never dead.
+async function openList($: EngineInterface, typed = false) {
+  const turn = closes
+  const { state } = await lookOf($)
+  const restore = async () => `Run ./install.sh to restore the theme file in ${await configDir($)}.`
+  if (state !== 'ours') {
+    $.ui.toast(state === 'other' ? 'Pick claudzilla once, then run /claudzilla-theme' : await restore())
+    if (state === 'other' || typed) $.clock.after(300, () => $.command.run({ command: 'theme' }).catch(() => undefined))
+    return
+  }
+  // The next draw reads the files: a full read here, outside `queue`, could put an old value back.
+  stale = true
+  if (!popup) {
+    // A restore may still be running: `before` is what it leaves.
+    await looks
+    const before = await $.fs.read(`${await configDir($)}/themes/claudzilla.json`).catch(() => undefined)
+    if (before === undefined) return void $.ui.toast(await restore())
+    const entries = await entriesOf($)
+    let name = ''
+    try { name = String((JSON.parse(before) as { name?: unknown }).name) } catch {}
+    const mark = entries.findIndex(x => x.label === name.replace(/^claudzilla · /, ''))
+    if (turn !== closes) return
+    popup ??= { entries, before, mark, selected: Math.max(0, mark), wheel: 0 }
+  }
+  if (turn !== closes) return
+  const list = popup!
+  list.wheel = 0
+  pendingFocus = { path: 'theme', seq: ++focusSeq }
+  const opened = await $.ui.open(openArgs())
+  const shown = (await $.ui.panes()).find(p => p.id === PANE)?.isShown
+  if (!opened.isPlaced) $.ui.toast('Settings waits: terminal too narrow.')
+  else if (!shown) $.ui.toast('Settings is open: click its tab above.')
+  $.ui.invalidate('ui.render')
+  if (!opened.isPlaced) return
+  // An open pane already holds the keys, where `autoFocus` alone does not move the ring.
+  await $.ui.focus({ requestId: PANE, key: `pick:${list.entries[list.selected]?.label}` }).catch(() => undefined)
+}
+
+async function followTheme($: EngineInterface) {
+  if (popup && (await pickedOf($)) !== 'custom:claudzilla') await closeList($, false)
+  await refreshPalette($)
+}
+
+type Posted = { edits?: unknown; close?: unknown; popup?: unknown; outside?: unknown }
 
 async function handleEdits($: EngineInterface, edits: { seq: number; path: string; value: unknown }[]) {
   saved = refused = null
@@ -158,6 +291,10 @@ async function handleEdits($: EngineInterface, edits: { seq: number; path: strin
 
 // Colours are read on each draw. Only a reopen changes a pane's background, and without focus it leaves the keys where they are.
 const refreshPalette = async ($: EngineInterface) => {
+  // Only the theme row: a full read here could finish after a save and put its old value back.
+  const theme = await themeView($).catch(() => undefined)
+  // Spread after the await, so a save that landed meanwhile stays.
+  if (theme) views = { ...views, theme }
   paneFill = (await readPalette($)).palette.shared.pane
   $.ui.invalidate('ui.render')
   if (paneFill !== openedFill && (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)) await $.ui.open({ ...openArgs(), focus: undefined })
@@ -179,15 +316,23 @@ export const register: Register = on => {
     return { ...built, chamberlain: { open } }
   })
 
+  // Primer may write `shown` after the switch hook's last read; it raises `look` then.
+  on('state.set', { plugin: 'primer', key: 'look' }, async ($, e, next) => {
+    const r = await next(e)
+    void followTheme($).catch(() => undefined)
+    return r
+  })
+
   on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {
     const result = await next(e)
-    for (const wait of SWITCH_WAITS) $.clock.after(wait, () => refreshPalette($).catch(() => undefined))
+    for (const wait of SWITCH_WAITS) $.clock.after(wait, () => followTheme($).catch(() => undefined))
     return result
   })
 
   on('session.start', async ($, e, next) => {
     paneFill = (await readPalette($)).palette.shared.pane
     await $.command.register({ name: 'claudzilla-settings', description: 'Open or close the Settings pane', immediate: true })
+    await $.command.register({ name: 'claudzilla-theme', description: THEME_TEXT, immediate: true })
     void load($).catch(() => undefined)
     return next(e)
   })
@@ -195,6 +340,8 @@ export const register: Register = on => {
   // /clear fires no session.start but does run the SessionStart settings hooks, which reload the experiments (settings.base.json);
   // herald and folio read their settings at session.start only, so their rows keep the notice.
   on('session.end', async ($, e, next) => {
+    closes++
+    await closeList($)
     if (e.reason === 'clear' && files) {
       const now = await readFiles($)
       for (const r of rows) if (r.section === 'EXPERIMENTAL') start[r.path] = resolve(r, now.layers).value
@@ -215,7 +362,7 @@ export const register: Register = on => {
 
   on('command.run', { command: ['claudzilla-settings'] }, async $ => {
     if ((await $.ui.panes()).some(p => p.id === PANE)) {
-      await $.ui.close({ id: PANE })
+      await closeSettings($)
       return {}
     }
     await load($).catch(() => undefined)
@@ -226,10 +373,48 @@ export const register: Register = on => {
     return {}
   })
 
+  // Nests inside the SWITCH_COMMANDS hook above, so a typed /theme still gets its refresh timers.
+  on('command.run', { command: ['claudzilla-theme', 'claudzilla', 'theme'] }, async ($, e, next) => {
+    if (e.command === 'claudzilla' && !/^\s*theme\s*$/i.test(e.args)) return next(e)
+    await openList($, e.command === 'theme').catch(() => $.ui.toast('Could not open the theme list.'))
+    return {}
+  })
+
+  on('command.describe', { command: 'theme' }, (_$, e, next) => next({ ...e, description: THEME_TEXT }))
+
+  on('ui.focus', { requestId: PANE }, async ($, e, next) => {
+    const list = popup
+    const at = list && e.origin.kind === 'person' ? list.entries.findIndex(x => `pick:${x.label}` === e.element) : -1
+    if (list && at >= 0) {
+      list.selected = at
+      list.wheel = 0
+      preview($, list, list.entries[at]!)
+      $.ui.invalidate('ui.render')
+    }
+    return next(e)
+  })
+
+  // The person's first Esc closes only the list.
+  on('ui.close', { id: PANE }, async ($, e, next) => {
+    closes++
+    const open = popup !== undefined
+    if (open && e.origin.kind === 'person') {
+      await closeList($)
+      return { deny: 'closed the pop-up' } as never
+    }
+    if (e.origin.kind === 'plugin') await closeList($)
+    return next(e)
+  })
+
   on('ui.message', { requestId: PANE }, async ($, e, next) => {
     const data = (e.data ?? {}) as Posted
     const hasEdits = Array.isArray(data.edits)
-    if (!hasEdits && !data.close) return next(e)
+    if (!hasEdits && !data.close && !data.popup && !data.outside) return next(e)
+    if (data.popup) await openList($)
+    if (data.outside) {
+      closes++
+      await closeList($)
+    }
     if (hasEdits) {
       const edits = data.edits as { seq: number; path: string; value: unknown }[]
       const job = queue.then(() => handleEdits($, edits))
@@ -237,13 +422,18 @@ export const register: Register = on => {
       await job
     }
     if (data.close) {
-      await $.ui.close({ id: PANE })
+      await closeSettings($)
       return {}
     }
     return { props: (await bodyProps($)) as unknown as Record<string, unknown> }
   })
 
   on('ui.scroll', { requestId: PANE }, async ($, e) => {
+    if (popup) {
+      popup.wheel += e.by
+      $.ui.invalidate('ui.render')
+      return {}
+    }
     const at = e.pointer && { column: e.pointer.column, row: e.pointer.row }
     wheel = wheel.seq === wheelSent ? { seq: wheel.seq + 1, by: e.by, at } : { seq: wheel.seq, by: wheel.by + e.by, at }
     $.ui.invalidate('ui.render')
@@ -251,7 +441,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     const elements = $.ui.resolve(e)
     const Client = 'Client' in elements ? elements.Client : undefined
     if (!Client) return <Box><Text>no Client on this surface</Text></Box>
@@ -259,7 +449,40 @@ export const register: Register = on => {
     if (stale) await refresh($)
     stale = false
     bodyRowsSeen = e.props.scroll.bodyRows
+    // Under 3 list rows the arrows cannot reach every theme.
+    if (popup && bodyRowsSeen < 5) {
+      void closeList($)
+      $.ui.toast('The theme list needs a taller terminal.')
+    }
     const props = await bodyProps($)
-    return <Client key="body" {...{ autoFocus: true as const }} module="./body.tsx" props={props as never} width={e.props.bodyColumns} height={e.props.scroll.bodyRows} />
+    const list = popup
+    const body = <Client key="body" {...(list ? {} : { autoFocus: true as const })} module="./body.tsx" props={props as never} width={e.props.bodyColumns} height={e.props.scroll.bodyRows} />
+    if (!list) return body
+    // Under 7 rows the title and the last row would leave fewer than 3 list rows.
+    const bare = e.props.scroll.bodyRows < 7
+    // Beside the list: 2 border rows, then the title and the last row.
+    const extra = bare ? 2 : 4
+    const room = Math.max(1, e.props.scroll.bodyRows - extra)
+    const total = list.entries.length
+    const { from, to } = popupWindow(total, list.selected, room, list.wheel)
+    // Held in range, so a wheel past either end turns back at once.
+    list.wheel = from - popupWindow(total, list.selected, room).from
+    return (
+      <Box flexDirection="column">
+        {body}
+        <Box key="popup" position="absolute" top={popupTop(e.props.scroll.bodyRows, to - from + extra)} left={6} width={36} flexDirection="column" borderStyle="round" borderColor="promptBorder" backgroundColor={props.palette.card} paddingX={1}>
+          {!bare && <Text bold color={props.palette.label}>Select</Text>}
+          {list.entries.slice(from, to).map((x, i) => (
+            <Button key={`pick:${x.label}`} plain label={rowLabel(x.label, from + i === list.mark)} {...(x.invalid && { dimColor: true })} {...(from + i === Math.max(0, list.mark) && { autoFocus: true as const })} onPress={() => keep($, from + i)} />
+          ))}
+          {!bare && (
+            <Box justifyContent="space-between">
+              <Button key="keep" plain dimColor label="enter keep" onPress={() => keep($)} />
+              <Button key="undo" plain dimColor label="esc undo" onPress={() => closeList($)} />
+            </Box>
+          )}
+        </Box>
+      </Box>
+    )
   })
 }

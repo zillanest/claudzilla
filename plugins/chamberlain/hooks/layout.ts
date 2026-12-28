@@ -15,6 +15,8 @@ export type BodyProps = {
   wheel: { seq: number; by: number; at?: { column: number; row: number } }
   // A request to select a row, under a new `seq` per request; the Client applies each once.
   focus?: { path: string; seq: number }
+  // The theme list is over the body: keys and clicks here change no setting.
+  popup: boolean
 }
 export type Entry = { kind: 'title'; section: string } | { kind: 'gap' } | { kind: 'rule' } | { kind: 'row'; row: Row }
 // `plain`: the terminal's own colour, as margin draws its list text.
@@ -31,6 +33,7 @@ const VALUE_W = 11
 export const HINTS = ['↑↓ move', '←→ change', '⏎ toggle', 'esc close']
 export const FOOTER = HINTS.join('  ')
 export const CARD: Record<Section, string> = {
+  THEME: 'The text colours and the terminal background, which change together.',
   'STATUS LINE': 'The rows under the prompt box: model, context, usage limits, git and the session.',
   EXPERIMENTAL: 'Features still being tried out. Each row turns one on or off.',
   HERALD: 'Session names, and how long its toasts show: updates, usage limits, context, a cooling cache and waiting sessions.',
@@ -108,7 +111,12 @@ export function rowLayout(row: Row, state: { value: unknown; start: unknown; sel
     })
   }
   let spans: Span[] = []
-  if (row.kind === 'list') {
+  if (row.kind === 'pick') {
+    // A long name slides left, then is cut, so the ▸ stays.
+    const min = NAME_COL + full.length + 2
+    const text = cut(label(value), width - 2 - min - 3)
+    spans = centred([{ text, style: now, bold: true }, { text: '▸', style: 'faint' }], [2], Math.max(min, Math.min(valueCol, width - 2 - text.length - 3)))
+  } else if (row.kind === 'list') {
     spans = centred([{ text: 'edit file', style: 'faint' }], [])
   } else if (row.kind === 'number') {
     // Unselected, blanks hold the ‹ › cells, so selecting never shifts the row.
@@ -165,6 +173,7 @@ function fit(items: string[], room: number): string {
 
 export function detailRows(row: Row, view: View, width: number): Array<{ label: string; text: string; link?: string }> {
   const out: Array<{ label: string; text: string; link?: string }> = []
+  if (row.kind === 'pick') return [{ label: 'applies', text: 'now, in every open session of this profile that shows this theme' }]
   const list = row.kind === 'list'
   if (row.range) out.push({ label: 'range', text: `${row.range.min} to ${row.range.max}, step ${row.range.step}` })
   if (list) {

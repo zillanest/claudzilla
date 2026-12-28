@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { DESCRIBE, EXPERIMENTAL } from './fixtures'
-import { focusPathFor, resolve, rowsFrom, SMALL_TABLE, valid } from '../hooks/model'
+import { focusPathFor, resolve, rowsFrom, SECTIONS, SMALL_TABLE, THEME_ROW, valid } from '../hooks/model'
 import type { Layer, Row } from '../hooks/model'
 
 const row = (path: string) => {
@@ -55,7 +55,7 @@ test('rowsFrom: counts and section order', () => {
   expect(e).toHaveLength(exp.length)
   expect(e.every(r => r.machineOnly)).toBe(true)
   expect(SMALL_TABLE.every(s => rows.some(r => r.path === s.path && r.section === s.section))).toBe(true)
-  expect([...new Set(rows.map(r => r.section))]).toEqual(['STATUS LINE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD'])
+  expect([...new Set(rows.map(r => r.section))]).toEqual(['THEME', 'STATUS LINE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD'])
   const b = rows.find(r => r.path === 'ballot.suggestion')
   expect(b).toMatchObject({ section: 'BALLOT', kind: 'choice', choices: ['ballot', 'both', 'claude'], default: 'ballot', machineOnly: true })
 })
@@ -87,4 +87,12 @@ test('folio.foldAfterTurns is a number row under FOLIO, default 2', () => {
 test('valid: foldAfterTurns takes whole numbers of 0 or more', () => {
   const row = SMALL_TABLE.find(s => s.path === 'folio.foldAfterTurns')!
   expect([0, 3, 1.5, -1, '2'].map(v => valid(row, v))).toEqual([true, true, false, false, false])
+})
+
+test('THEME is the first section, and the theme row comes first', () => {
+  expect(SECTIONS[0]).toBe('THEME')
+  expect(rowsFrom([], [], '')[0]).toMatchObject({ path: 'theme', section: 'THEME', kind: 'pick' })
+})
+test('the theme row refuses every edit', () => {
+  expect(valid(THEME_ROW, 'Dark')).toBe(false)
 })

@@ -6,7 +6,7 @@ import { DESCRIBE, EXPERIMENTAL } from './fixtures'
 
 const ok = (stdout = '', exitCode = 0) => ({ value: { exitCode, stdout, stderr: '' } }) as any
 
-let liveSet: { calls: unknown[]; reply: unknown; failWrite?: string; reject?: boolean; mvs?: number; rms?: string[] } = { calls: [], reply: undefined }
+let liveSet: { calls: unknown[]; reply: unknown; failWrite?: string; reject?: boolean; mvs?: number; rms?: string[]; clone?: string } = { calls: [], reply: undefined }
 
 let clock: ReturnType<typeof mock.clock>
 function host(on: Parameters<TestBody>[1], env: Record<string, string> = { CLAUDE_CONFIG_DIR: '/cfg' }, links: Record<string, unknown> = {}) {
@@ -23,6 +23,7 @@ function host(on: Parameters<TestBody>[1], env: Record<string, string> = { CLAUD
     if (a0 === 'rm') delete files[e.argv[e.argv.length - 1]]
     if (a0 === 'mv' && liveSet.mvs !== undefined && liveSet.mvs-- <= 0) return ok('', 1)
     if (a0 === 'mv') { files[e.argv[3]] = files[e.argv[2]] as string; delete files[e.argv[2]] }
+    if (a0 === 'realpath' && liveSet.clone) return ok(`${liveSet.clone}/claude/hooks/rules-guard.mjs\n`)
     return ok('', a0 === 'git' || a0 === 'realpath' || a0 === 'readlink' ? 1 : 0)
   })
   on('fs.read', (_, e: any) => { if (e.path in files) return { value: files[e.path] } as any; throw new Error('ENOENT') })
@@ -94,7 +95,7 @@ test('a theme whose value lands late redraws the labels, with no redraw asked by
   await switchTo($, h, 'light')
   expect(await label()).toBe('#6a4fb0')
   for (const path of Object.keys(h.files)) delete h.files[path]
-  expect(await switchTo($, h, 'auto')).toMatchObject({ text: 'ran' })
+  expect(await switchTo($, h, 'auto')).toEqual({})
   await clock.advance(1500)
 })
 test('Settings opens with shared.pane: transparent, or the set colour', async ($, on) => {
@@ -156,6 +157,7 @@ test('a key in the Client reaches the file', async ($, on) => {
   const files = host(on)
   await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
   const ui = await mount($)
+  await ui.key({ key: 'down' })
   await ui.key({ key: 'right' })
   expect(JSON.parse(files['/cfg/claudzilla.json'] as string)).toEqual({ hud: { layout: 'compact' } })
 })
@@ -177,6 +179,7 @@ test('alt+s in the pane closes it after saving the unacked edits', async ($, on)
   on('ui.close', (_, e: any) => (closed.push(e.id), { value: undefined }) as any)
   await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
   const ui = await mount($)
+  await ui.key({ key: 'down' })
   await ui.key({ key: 'right' })
   await ui.key({ key: 's', meta: true })
   expect(closed).toEqual(['chamberlain'])
@@ -224,7 +227,7 @@ test('only one row is lit: the pointer row on a move, the selected row after a k
   await ui.resize({ columns: 100, rows: 40 })
   const before = await listRows(ui)
   const far = before.rows.at(-1)!
-  expect(before.lit).toEqual(['r:hud.layout'])
+  expect(before.lit).toEqual(['r:theme'])
   await ui.pointer({ type: 'move', x: before.left + 1, y: far.y, in: 'body' })
   expect((await listRows(ui)).lit).toEqual([far.key])
   await ui.key({ key: 'down' })
@@ -357,6 +360,7 @@ test('the detail starts flush with the section titles, with a blank row after th
   await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
   const ui = await mount($)
   await ui.resize({ columns: 100, rows: 40 })
+  await ui.key({ key: 'down' })
   const { rows } = await detailOf(ui)
   expect(rows[0]!.startsWith('layout')).toBe(true)
   expect(rows[1]).toBe('')
@@ -475,6 +479,7 @@ test('the writes line and the saved note name the real config folder, home as ~'
   await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
   const ui = await mount($)
   await ui.resize({ columns: 100, rows: 40 })
+  await ui.key({ key: 'down' })
   expect(await writes(ui)).toBe('~/.claude-openrouter/claudzilla.json')
   expect(await ui.find({ in: 'body', type: 'Text', text: 'Read only from ~/.claude-openrouter/claudzilla.json.' })).toBeDefined()
   await ui.key({ key: 'right' })
@@ -485,6 +490,7 @@ test('a folder outside home shows as an absolute path, and no folder var means ~
   await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
   const ui = await mount($)
   await ui.resize({ columns: 100, rows: 40 })
+  await ui.key({ key: 'down' })
   expect(await writes(ui)).toBe('/etc/cz/claudzilla.json')
 })
 test('with no CLAUDE_CONFIG_DIR the writes line says ~/.claude', async ($, on) => {
@@ -492,6 +498,7 @@ test('with no CLAUDE_CONFIG_DIR the writes line says ~/.claude', async ($, on) =
   await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
   const ui = await mount($)
   await ui.resize({ columns: 100, rows: 40 })
+  await ui.key({ key: 'down' })
   expect(await writes(ui)).toBe('~/.claude/claudzilla.json')
 })
 
@@ -566,7 +573,7 @@ test('a plain reopen after a focus request starts on the first row', { plugins: 
   await (await mountRail($)).press({ key: 'wide:Settings' })
   const fresh = await mount($)
   await fresh.resize({ columns: 100, rows: 40 })
-  expect((await listRows(fresh)).lit).toEqual(['r:hud.layout'])
+  expect((await listRows(fresh)).lit).toEqual(['r:theme'])
 })
 
 const OVR = '/cfg/settings.overrides.json'
@@ -701,4 +708,99 @@ test('row save fails and the restore fails', async ($, on) => {
   const ui = await mount($)
   await setSuggestion(ui, 'both')
   expect((await bodyProps(ui)).refused).toMatch(/settings\.overrides\.json could not be put back/)
+})
+
+// Stands in for primer, the only plugin that may write `look`.
+const primer = { name: 'primer', register: (on => {
+  on('command.run', { command: 'look' }, async $ => {
+    await $.state.set({ plugin: 'primer', key: 'look' } as const, 1)
+    return { text: 'looked' }
+  })
+  on('command.run', { command: 'shows' }, async $ => {
+    await $.state.set({ plugin: 'primer', key: 'shown' } as const, 'dark-ansi')
+    return { text: 'shown' }
+  })
+}) as Register }
+const look = ($: any) => $.command.run({ command: 'look', args: '', origin: { kind: 'composer' } })
+test('follow: a look change refreshes', { plugins: [primer] }, async ($, on) => {
+  const h = await themed($, on, { shared: { label: '#6a4fb0' } })
+  const ui = await mount($)
+  const label = async () => ((await ui.find({ key: 'body' }))?.props as any).props.palette.label
+  expect(await label()).toBe('#a396d2')
+  h.theme = 'light'
+  await look($)
+  await clock.settle()
+  expect(await label()).toBe('#6a4fb0')
+})
+
+const THEME_FILE = '/cfg/themes/claudzilla.json'
+test("register: the theme row shows the file's name when ours, else the /theme value", async ($, on) => {
+  const links: Record<string, unknown> = {}
+  const files = host(on, { CLAUDE_CONFIG_DIR: '/cfg' }, links)
+  liveSet.clone = '/clone'
+  let theme = 'custom:claudzilla'
+  on('config.list', () => ({ value: [{ key: 'theme', value: theme }] }) as any)
+  on('command.run', () => ({ text: 'ran' }) as any)
+  on('ui.panes', () => ({ value: [] }) as any)
+  const file = (stat: object | undefined, text: string | undefined) => {
+    if (stat) links[THEME_FILE] = stat; else delete links[THEME_FILE]
+    if (text === undefined) delete files[THEME_FILE]; else files[THEME_FILE] = text
+  }
+  const plain = { isLink: false, realPath: THEME_FILE }
+  const good = JSON.stringify({ name: 'claudzilla · Dark' })
+  file(plain, good)
+  await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+  const ui = await mount($)
+  const row = async () => (await bodyProps(ui)).views.theme
+  const after = async (next: string) => {
+    theme = next
+    await $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+    await clock.advance(1500)
+    return (await row()).value
+  }
+  expect(await row()).toEqual({ value: 'claudzilla · Dark', from: 'default', start: 'claudzilla · Dark', writes: '', link: '' })
+  expect(await after('dark')).toBe('dark')
+  for (const [stat, text] of [[undefined, undefined], [{ ...plain, isLink: true }, good], [{ isLink: false, realPath: '/clone/claude/themes/claudzilla.json' }, good], [plain, '{ nope']] as const) {
+    file(stat, text)
+    expect(await after('custom:claudzilla')).toBe('custom:claudzilla')
+  }
+  file(plain, good)
+  expect(await after('custom:claudzilla')).toBe('claudzilla · Dark')
+})
+test('register: the shown theme wins over the config', { plugins: [primer] }, async ($, on) => {
+  const h = await themed($, on, {})
+  const ui = await mount($)
+  h.theme = 'light'
+  await $.command.run({ command: 'shows', args: '', origin: { kind: 'composer' } } as any)
+  await look($)
+  await clock.settle()
+  expect((await bodyProps(ui)).views.theme.value).toBe('dark-ansi')
+})
+test('register: a save that lands during a palette refresh keeps its new value', async ($, on) => {
+  host(on)
+  let hold = false
+  let release!: () => void
+  let held!: () => void
+  const gate = new Promise<void>(r => (release = r))
+  const reading = new Promise<void>(r => (held = r))
+  // The ballot row reads this after hud.layout, so a full read held here already has the old layout.
+  on('settings.read', async () => {
+    if (hold) { hold = false; held(); await gate }
+    return { value: {} } as any
+  })
+  on('command.run', () => ({ text: 'ran' }) as any)
+  on('ui.panes', () => ({ value: [] }) as any)
+  await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+  const ui = await mount($)
+  await $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+  hold = true
+  const timer = clock.advance(300)
+  // A refresh that reads only the theme row never reaches the held read.
+  await Promise.race([reading, timer])
+  hold = false
+  await ui.post({ edits: [{ seq: 1, path: 'hud.layout', value: 'compact' }] })
+  release()
+  await timer
+  await clock.settle()
+  expect((await bodyProps(ui)).views['hud.layout'].value).toBe('compact')
 })
