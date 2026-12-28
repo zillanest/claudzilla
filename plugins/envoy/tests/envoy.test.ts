@@ -11,8 +11,8 @@ const STATE_AFTER: Record<string, string> = { '/accept': 'accepted', '/decline':
 const EMPTY = { exposer: [] as object[], sender: [] as object[] }
 
 // Session `s1` beside a fake helper: `running` turns true on `start`, `posts` holds every route called
-const world = (on: On, { running = false, store = {} as Record<string, unknown>, inbound = undefined as string | undefined, peers = [] as object[], convs = EMPTY, place = true, node = true, slow = false, hold = undefined as Promise<void> | undefined } = {}) => {
-  const w = { dropId: false, idFails: 0, state: undefined as string | null | undefined, held: {} as Record<string, Promise<void>>, modal: null as object | null, asked: [] as Asked[], events: [] as any[], posted: [] as { argv: readonly string[]; env?: any; stdin?: string }[], postExit: 0, gate: undefined as Promise<void> | undefined, running, down: 0, unauthorized: false, refuse: '', noName: false, noId: false, session: 's1', forget: false, exposure: null as string | null, convs, store: new Map(Object.entries(store)), posts: [] as { route: string; body: any; headers: any }[], runs: [] as string[][], dropRoute: '', dropped: 0, status: 403, fault: '', wrote: undefined as Promise<void> | undefined, sent: 'waiting', nextExposure: 'e1', sentPeer: PEER, toasts: [] as string[], long: [] as string[], placed: [] as string[], tools: [] as any[] }
+const world = (on: On, { running = false, store = {} as Record<string, unknown>, inbound = undefined as string | undefined, peers = [] as object[], convs = EMPTY, place = true, node = true, slow = false, hold = undefined as Promise<void> | undefined, config = '{"experimental":{"envoy":true}}' } = {}) => {
+  const w = { config, dropId: false, idFails: 0, state: undefined as string | null | undefined, held: {} as Record<string, Promise<void>>, modal: null as object | null, asked: [] as Asked[], events: [] as any[], posted: [] as { argv: readonly string[]; env?: any; stdin?: string }[], postExit: 0, gate: undefined as Promise<void> | undefined, running, down: 0, unauthorized: false, refuse: '', noName: false, noId: false, session: 's1', forget: false, exposure: null as string | null, convs, store: new Map(Object.entries(store)), posts: [] as { route: string; body: any; headers: any }[], runs: [] as string[][], dropRoute: '', dropped: 0, status: 403, fault: '', wrote: undefined as Promise<void> | undefined, sent: 'waiting', nextExposure: 'e1', sentPeer: PEER, toasts: [] as string[], long: [] as string[], placed: [] as string[], tools: [] as any[], commands: [] as string[] }
   const clock = mock.clock(on, { now: 1000 })
   on('store.get', (_, e) => ({ value: w.store.get(e.key) }))
   on('store.set', (_, e) => Promise.resolve(e.value === true ? hold : undefined).then(() => {
@@ -37,6 +37,7 @@ const world = (on: On, { running = false, store = {} as Record<string, unknown>,
   })
   on('fs.read', (_, e) => {
     if (e.path === CONTROL && w.running) return { value: JSON.stringify({ port: 7, token: 'TOKEN', pid: 1 }) }
+    if (e.path === '/h/.claude/claudzilla.json' && w.config) return { value: w.config }
     if (e.path === '/h/.claude/sessions/42.json' && !w.noName) return { value: JSON.stringify({ name: 'notes' }) }
     return { deny: 'ENOENT' }
   })
@@ -74,7 +75,7 @@ const world = (on: On, { running = false, store = {} as Record<string, unknown>,
     })
   }))
   on('state.set', (_, e: any, next) => (e.key === 'wrote' && e.value === true && w.wrote ? w.wrote.then(() => next(e)) : next(e)))
-  on('command.register', () => ({ value: undefined }) as any)
+  on('command.register', (_, e) => { w.commands.push(e.name); return { value: undefined } as any })
   on('tool.register', (_, e) => { w.tools.push(e); return { value: undefined } as any })
   on('ui.toast', (_, e) => { w.toasts.push(e.text); if (e.timeoutMs === 10_000) w.long.push(e.text); return { value: undefined } })
   on('ui.place', (_, e) => { w.placed.push(e.id); return { value: place ? { isPlaced: true, requestId: 'r1' } : { isPlaced: false, reason: 'no' } } as any })
@@ -90,6 +91,184 @@ test('sanitizeName: newlines, controls and the header mark go', () => {
   expect(sanitizeName('a\u202Eb\u2066c\u200Fd')).toBe('abcd')
   expect(sanitizeName('é'.repeat(31) + 'a€z')).toBe('é'.repeat(31) + 'a')
 })
+
+for (const config of ['', '{', '{}', '{"experimental":{"envoy":false}}', '{"experimental":{"envoy":"true"}}']) {
+  test(`experiment off (${config || 'no file'}): no command, no tools, and a stored switch starts nothing`, async ($, on) => {
+    const { w, clock } = world(on, { config, store: { switch: true } })
+    await start($)
+    await clock.advance(30_000)
+    expect([w.commands, w.tools, w.runs]).toEqual([[], [], []])
+  })
+}
+
+test('experiment on registers /envoy', async ($, on) => {
+  const { w } = world(on)
+  await start($)
+  expect(w.commands).toEqual(['envoy'])
+})
+
+test('the experiment turned off while exposed stops envoy within a second, once', async ($, on) => {
+  const { w, clock, routes } = world(on)
+  await start($)
+  await envoy($, 'on')
+  await envoy($, 'expose')
+  w.config = '{"experimental":{"envoy":false}}'
+  await clock.advance(1_000)
+  expect(routes().at(-1)).toBe('/shutdown')
+  expect(w.store.get('switch')).toBe(false)
+  expect(w.toasts).toEqual([expect.stringContaining('experiment was turned off')])
+  const calls = w.posts.length
+  w.events = [reply(5, 'late')]
+  await clock.advance(60_000)
+  expect(w.posts).toHaveLength(calls)
+  expect(w.toasts).toHaveLength(1)
+})
+
+test('a settings file caught half-written does not stop a running envoy', async ($, on) => {
+  const { w, clock, routes } = world(on)
+  await start($)
+  await envoy($, 'on')
+  w.config = '{"experimental":'
+  await clock.advance(31_000)
+  expect(routes()).not.toContain('/shutdown')
+  expect(w.toasts).toEqual([])
+})
+
+test('a second session leaves a helper that another profile started since', async ($, on) => {
+  const { w, clock, routes } = world(on)
+  await start($)
+  await envoy($, 'on')
+  w.config = '{}'
+  // The first session to notice has stored the switch off
+  w.store.set('switch', false)
+  await clock.advance(1_000)
+  expect(routes()).not.toContain('/shutdown')
+  expect(w.toasts).toEqual([expect.stringContaining('experiment was turned off')])
+})
+
+test('a reload with the experiment turned off stops envoy', async ($, on) => {
+  const { w, clock, routes } = world(on)
+  await start($)
+  await envoy($, 'on')
+  await envoy($, 'expose')
+  w.config = '{}'
+  await start($)
+  await clock.advance(1)
+  expect(routes()).toContain('/shutdown')
+  expect(w.store.get('switch')).toBe(false)
+})
+
+test('a reload with a half-written settings file keeps envoy running', async ($, on) => {
+  const { w, clock, routes } = world(on)
+  await start($)
+  await envoy($, 'on')
+  w.config = '{"experimental":'
+  await start($)
+  await clock.advance(1_000)
+  expect(routes()).not.toContain('/shutdown')
+  expect(w.commands).toEqual(['envoy', 'envoy'])
+})
+
+test('the experiment turned off after another session stored the switch off still hides this session', async ($, on) => {
+  const { w, clock, routes } = world(on)
+  await start($)
+  await envoy($, 'on')
+  await envoy($, 'expose')
+  w.store.set('switch', false)
+  w.config = '{}'
+  await clock.advance(1_000)
+  expect(routes()).not.toContain('/shutdown')
+  expect(w.exposure).toBe(null)
+  expect(w.toasts).toEqual([expect.stringContaining('envoy has stopped')])
+})
+
+test('a hide with no answer after the experiment went off does not claim that envoy stopped', async ($, on) => {
+  const { w, clock } = world(on)
+  await start($)
+  await envoy($, 'on')
+  await envoy($, 'expose')
+  w.store.set('switch', false)
+  w.config = '{}'
+  w.dropRoute = '/hide'
+  await clock.advance(5_000)
+  expect(w.toasts).toEqual([expect.stringContaining('may stay visible')])
+})
+
+test('a lan_send waiting on its check-in does not go out once the experiment is off', async ($, on) => {
+  const { w, clock, routes } = world(on)
+  await start($)
+  await envoy($, 'on')
+  let release = () => {}
+  w.held['/checkin'] = new Promise<void>(r => { release = r })
+  const sending = lanSend($)
+  await clock.advance(1)
+  w.store.set('switch', false)
+  w.config = '{}'
+  await clock.advance(1_000)
+  release()
+  expect(await sending).toContain('Envoy is off')
+  expect(routes()).not.toContain('/send')
+})
+
+test('with the experiment off, the tools of a session that never used envoy answer that it is off', async ($, on) => {
+  const { w, routes } = world(on, { running: true })
+  await start($)
+  // Another session switched envoy on, and its helper still runs
+  w.store.set('switch', true)
+  w.config = '{}'
+  expect(await lanSend($)).toContain('Envoy is off')
+  expect(String((await $.tool.call({ tool: 'mcp__envoy__lan_peers' } as any)).result)).toContain('Envoy is off')
+  expect(routes()).toEqual([])
+})
+
+test('a message post that hangs does not delay the stop', async ($, on) => {
+  const { w, clock, routes } = world(on)
+  await start($)
+  await envoy($, 'on')
+  await envoy($, 'expose')
+  w.gate = new Promise<void>(() => {})
+  w.events = [{ seq: 1, type: 'deliver', peer: `${'c'.repeat(64)}/e1`, machine: 'box', fp: 'c'.repeat(64), from: { id: 'x', name: 'build' }, text: 'hi' }]
+  await clock.advance(1_000)
+  expect(w.posted).toHaveLength(1)
+  w.config = '{}'
+  await clock.advance(1_000)
+  expect(routes()).toContain('/shutdown')
+})
+
+test('an expose that the experiment going off overtakes does not say Exposed', async ($, on) => {
+  const { w, clock } = world(on)
+  await start($)
+  await envoy($, 'on')
+  let release = () => {}
+  w.held['/expose'] = new Promise<void>(r => { release = r })
+  const pending = envoy($, 'expose')
+  await clock.advance(1)
+  w.config = '{}'
+  await clock.advance(1_000)
+  release()
+  expect(await pending).toContain('Envoy is off')
+})
+
+for (const [args, text] of [['off', 'helper has stopped'], ['hide', 'is hidden']] as const) {
+  test(`${args} still works with the experiment off`, async ($, on) => {
+    const { w } = world(on)
+    await start($)
+    await envoy($, 'on')
+    await envoy($, 'expose')
+    w.config = '{}'
+    expect(await envoy($, args)).toContain(text)
+  })
+}
+
+for (const args of ['on', 'expose', 'list']) {
+  test(`${args} after the experiment was turned off names the experiment`, async ($, on) => {
+    const { w } = world(on)
+    await start($)
+    w.config = '{}'
+    expect(await envoy($, args)).toContain('/claudzilla experimental envoy on')
+    expect(w.runs).toEqual([])
+  })
+}
 
 test('on starts the helper, stores the switch and checks in every 30 s', async ($, on) => {
   const { w, clock, routes } = world(on)

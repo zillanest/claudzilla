@@ -25,6 +25,7 @@ const SENT: Record<string, string> = {
 }
 const NO_NODE = 'Envoy needs Node.js. Install it, then run /envoy on again.'
 const OFF = 'Envoy is off. Run /envoy on first.'
+const NO_EXPERIMENT = 'Envoy is an experiment, and it is off. Run /claudzilla experimental envoy on, then /envoy on.'
 const NO_ANSWER = 'Envoy did not answer. Run /envoy list again.'
 const STOPPED = 'Envoy is off and its helper has stopped. A session in another Claude profile that has envoy on can start it again.'
 const STATES: Record<string, string> = { none: '', pending: 'waiting for Accept' }
@@ -127,12 +128,22 @@ async function me($: EngineInterface) {
   return { session: await $.session.id(), secret: await update($, secret, held => held || fresh) }
 }
 
+const configDir = async ($: EngineInterface) => (await $.env.get('CLAUDE_CONFIG_DIR')) || `${await $.env.get('HOME')}/.claude`
+
+// experimental.envoy in the user's claudzilla.json. undefined: the file can't be read, such as halfway through a save
+async function isExperimentOn($: EngineInterface): Promise<boolean | undefined> {
+  try {
+    return JSON.parse(String(await $.fs.read(`${await configDir($)}/claudzilla.json`))).experimental?.envoy === true
+  } catch {
+    return undefined
+  }
+}
+
 // undefined leaves the key out, so the helper keeps the last name
 async function sessionName($: EngineInterface): Promise<string | undefined> {
   try {
     const { CLAUDE_PID } = await $.process.hookEnv()
-    const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${await $.env.get('HOME')}/.claude`
-    return String(JSON.parse(String(await $.fs.read(`${dir}/sessions/${CLAUDE_PID}.json`))).name ?? '') || undefined
+    return String(JSON.parse(String(await $.fs.read(`${await configDir($)}/sessions/${CLAUDE_PID}.json`))).name ?? '') || undefined
   } catch {
     return undefined
   }
@@ -361,7 +372,10 @@ async function handle($: EngineInterface, event: HelperEvent, at: Fetch) {
 const wantsEvents = async ($: EngineInterface) => !!(await read($, exposure)) || (await read($, wrote))
 
 async function poll($: EngineInterface) {
-  if (polling) return
+  const armed = poller
+  // Before the guard, as posting a message can hang
+  if ((await isExperimentOn($)) === false) return poller === armed ? experimentOff($) : undefined
+  if (polling || poller !== armed) return
   polling = true
   try {
     if (!(await wantsEvents($))) return
@@ -432,6 +446,22 @@ async function turnOff($: EngineInterface): Promise<string> {
     : 'This session is off, but envoy did not answer, so the helper may still be running and visible. Run /envoy off again.'
 }
 
+// With the switch already off, a helper that still runs can belong to another profile, so only this session goes
+async function leaveHelper($: EngineInterface): Promise<string> {
+  offs++
+  await forget($)
+  const res = await settledCall($, '/hide', { ...(await me($)), leave: true })
+  return res || (await isGone($)) ? STOPPED : 'Envoy did not answer, so this session may stay visible for up to 3 minutes.'
+}
+
+// The experiment was turned off while envoy ran here
+async function experimentOff($: EngineInterface) {
+  // Now, so the next poll doesn't come here too
+  disarm()
+  const text = (await $.store.get('switch')) === true ? await turnOff($) : await leaveHelper($)
+  told($, text === STOPPED ? 'The envoy experiment was turned off, so envoy has stopped.' : `The envoy experiment was turned off. ${text}`)
+}
+
 async function expose($: EngineInterface): Promise<string> {
   if (!interactive) return 'Not exposed: this session is not interactive. Run /envoy expose in a terminal session.'
   const inbound = await $.settings.read({ key: 'crossSessionInbound' })
@@ -446,6 +476,7 @@ async function expose($: EngineInterface): Promise<string> {
   }
   arm($)
   const res = state === 'ok' ? await settledCall($, '/expose', await me($)) : undefined
+  if (offs !== before) return OFF
   if (state === 'ok' && !res && !(await isGone($))) return 'Envoy did not answer, so this session may be visible. Run /envoy expose again, or /envoy off to stop the helper.'
   if (!res?.ok) return 'Not exposed: the envoy helper did not accept the request. Try /envoy expose again.'
   await update($, exposure, () => String(res.data.exposure))
@@ -483,7 +514,7 @@ async function leave($: EngineInterface, session: string, reason: string) {
 
 async function send($: EngineInterface, to: unknown, text: unknown): Promise<string> {
   if (typeof to !== 'string' || typeof text !== 'string' || !to.trim() || !text.trim()) return 'not sent: to and text must be non-empty text'
-  if ((await $.store.get('switch')) !== true) return TOOL_OFF
+  if ((await $.store.get('switch')) !== true || (await isExperimentOn($)) === false) return TOOL_OFF
   // `to` can be a bare exposure id
   const ended = [...mustAsk].find(peer => peer === to || peer.endsWith(`/${to}`))
   if (ended) {
@@ -588,6 +619,12 @@ async function press($: EngineInterface, route: '/end' | '/block', peer: string)
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     interactive = e.isInteractive
+    // A held secret means a reload, so envoy may run here, and an unreadable file must not stop it
+    const held = !!(await read($, secret))
+    if (!((await isExperimentOn($)) ?? held)) {
+      if (held && (await $.store.get('switch')) === true) $.clock.after(0, () => void experimentOff($).catch(() => {}))
+      return next(e)
+    }
     await $.command.register({ name: 'envoy', description: 'Expose this session to Claude sessions on the local network', argumentHint: 'on|expose|hide|list|off' })
     await $.tool.register({
       name: 'lan_peers',
@@ -609,7 +646,10 @@ export const register: Register = on => {
     const say = (text: string) => ({ text, isTextDisplayOnly: true as const })
     // Only the user's own typing changes who can reach this session
     if (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge') return say('Only you can run /envoy, by typing it at the prompt.')
-    switch (e.args.trim()) {
+    const arg = e.args.trim()
+    // The command outlives a reload, so it can run with the experiment off; what stops envoy still works
+    if (arg !== 'off' && arg !== 'hide' && !(await isExperimentOn($))) return say(NO_EXPERIMENT)
+    switch (arg) {
       case 'on': return say(await turnOn($))
       case 'off': return say(await turnOff($))
       case 'expose': return say(await expose($))
@@ -620,7 +660,7 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: TOOL }, async $ => {
-    const peers = await peerList($)
+    const peers = (await isExperimentOn($)) === false ? undefined : await peerList($)
     return { result: peers ? JSON.stringify({ peers }) : TOOL_OFF }
   })
 

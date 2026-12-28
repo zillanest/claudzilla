@@ -529,7 +529,7 @@ test('a focus request selects its row once, and a later key still moves it', { p
   await ui.key({ key: 'down' })
   await ui.redraw()
   await ui.redraw()
-  expect((await listRows(ui)).lit).toEqual(['r:experimental.steward'])
+  expect((await listRows(ui)).lit).toEqual(['r:experimental.envoy'])
 })
 test('an open on a placed pane calls ui.open again and re-reads the files', { plugins: [caller] }, async ($, on) => {
   const files = host(on)
