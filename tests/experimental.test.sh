@@ -75,7 +75,7 @@ fresh; cp "$REPO/claude/experimental/steward.md" "$REPO/claude/experimental/bato
 check_eq "list: default marks steward and baton only" 'alpha:false steward:true baton:true' "$(node "$SCRIPT" --list | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));const d=Object.fromEntries(l.map(f=>[f.id,f.default]));process.stdout.write(["alpha","steward","baton"].map(i=>i+":"+d[i]).join(" "))')"
 
 fresh; rm -f "$FEAT"/*.md; cp "$REPO"/claude/experimental/*.md "$FEAT/"
-check_eq "list: releases per feature" 'baton:1.10:1.13 bursar:1.11:null steward:1.8:1.9 stylus:1.13:null vigil:1.12:null' "$(node "$SCRIPT" --list | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(l.map(f=>f.id+":"+f.since+":"+f.defaultSince).join(" "))')"
+check_eq "list: releases per feature" 'baton:1.10:1.13 bursar:1.11:null envoy:1.14:null steward:1.8:1.9 stylus:1.13:null vigil:1.12:null' "$(node "$SCRIPT" --list | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(l.map(f=>f.id+":"+f.since+":"+f.defaultSince).join(" "))')"
 check_eq "list: every feature has since, defaultSince set exactly when default" 'true' "$(node "$SCRIPT" --list | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(String(l.length>0&&l.every(f=>/^\d+\.\d+$/.test(f.since)&&(f.defaultSince===null)===!f.default&&(f.default?/^\d+\.\d+$/.test(f.defaultSince):true))))')"
 
 fresh; conf '{"experimental":{"stylus":true}}'; cp "$REPO/claude/experimental/stylus.md" "$FEAT/"

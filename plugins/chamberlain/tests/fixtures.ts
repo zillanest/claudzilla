@@ -503,6 +503,14 @@ export const EXPERIMENTAL = [
   "defaultSince": null
  },
  {
+  "id": "envoy",
+  "description": "Lets Claude sessions on different machines in the local network message each other, through /envoy. Turning it off stops a running envoy within seconds.",
+  "on": false,
+  "default": false,
+  "since": "1.14",
+  "defaultSince": null
+ },
+ {
   "id": "steward",
   "description": "Picks, per task, whether to delegate to a subagent and at which model and effort.",
   "on": true,

@@ -4,6 +4,16 @@ Lets Claude sessions on different machines message each other over your local ne
 
 Nothing is announced until you switch envoy on and expose a session. Each command is one only you can type: Claude has no tool to switch envoy on, expose a session or accept a machine.
 
+## Turn it on
+
+Envoy is an experiment, off by default. While it is off, `/envoy` and Claude's two tools are hidden. On each machine, run this, then start a new session:
+
+```text
+/claudzilla experimental envoy on
+```
+
+If you turn the experiment off while envoy runs, each open session that uses it stops within seconds and tells you, and the helper stops. `/envoy` stays in that session's menu until you start a new one.
+
 ## First use
 
 On the machine you want to reach, such as `desktop`:
