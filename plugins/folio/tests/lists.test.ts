@@ -76,12 +76,11 @@ test('an empty item draws its marker alone', () => {
   expect(parseList('-')).toEqual([{ depth: 1, marker: '•', text: '', blank: false, col: 1, textCol: 3 }])
 })
 
-test('alt+q unmarks a bullet at a row start, with or without the dot before it', () => {
+test('alt+q unmarks a bullet at a row start', () => {
   expect(unmark('  ◦ nested')).toBe('  - nested')
   expect(unmark('a • b')).toBe('a • b')
   expect(unmark('1. one')).toBe('1. one')
-  expect(unmark('● • first')).toBe('- first')
-  expect(unmark('● text')).toBe('● text')
+  expect(unmark('● • first')).toBe('● • first')
 })
 
 test('CRLF lines and tab indents read as list lines', () => {

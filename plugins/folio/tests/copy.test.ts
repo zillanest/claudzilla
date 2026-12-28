@@ -129,7 +129,7 @@ test('a CJK paragraph wrapped by cells joins back with no space', () => {
 test('the reply bullet before a paragraph line does not block its join', () => {
   forgetLines()
   setLines('r1', [{ text: 'alpha beta', end: 'wrap' }, { text: 'gamma' }])
-  expect(cleanSelection('● alpha beta\ngamma')).toBe('● alpha beta gamma')
+  expect(cleanSelection('● alpha beta\ngamma')).toBe('alpha beta gamma')
 })
 
 test('a blank selected row never joins', () => {

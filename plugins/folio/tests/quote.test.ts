@@ -184,7 +184,21 @@ test('a bullet inside a row, or a letter marker, is left as it is', () => {
 test('a list-led first row loses its dot with the bullet', () => {
   expect(cleanSelection('● • first\n• second')).toBe('- first\n- second')
   expect(cleanSelection('●  • first\n│  • second')).toBe('- first\n- second')
-  expect(cleanSelection('● text')).toBe('● text')
+})
+
+test('the reply bullet is not copied or quoted', () => {
+  forgetLines()
+  expect(cleanSelection('● text\n│\n│ more')).toBe('text\n\nmore')
+  expect(quoteFill('', '● text')).toBe('> text\n\n')
+  expect(cleanSelection('│ end\n\n● ')).toBe('end')
+  expect(cleanSelection('│ end\n\n● next')).toBe('end\n\nnext')
+})
+
+test("a bullet in the reply's own text is copied", () => {
+  forgetLines()
+  expect(cleanSelection('│ ● text')).toBe('● text')
+  expect(cleanSelection('│ ● • text')).toBe('● • text')
+  expect(cleanSelection('│ │ ● code │')).toBe('● code')
 })
 
 test('an empty bullet row cleans to a dash', () => {
@@ -227,7 +241,7 @@ test('a bar after the rail and extra spaces is not copied', () => {
 })
 test('a bar after the reply bullet is not copied', () => {
   forgetLines()
-  expect(cleanSelection('● ▎ alpha')).toBe('● alpha')
+  expect(cleanSelection('● ▎ alpha')).toBe('alpha')
 })
 test('an indented bare quote row copies as a blank line', () => {
   forgetLines()

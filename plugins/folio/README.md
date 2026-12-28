@@ -76,11 +76,11 @@ In the fullscreen layout, each `##` or `###` heading of a reply shows `▾` in t
 
 *Two edits in one turn fold into one row; a click opens the tree. Click a file to open it in the Explorer at the edit.*
 
-Select text in the chat and press alt+q, or run `/folio-quote`, to add it to the end of the prompt as a Markdown quote. The quote leaves out folio's rail, the bar of a quoted reply and the borders of its code cards, and turns list bullets back into `-`.
+Select text in the chat and press alt+q, or run `/folio-quote`, to add it to the end of the prompt as a Markdown quote. The quote leaves out folio's rail, the `●` that starts a reply, the bar of a quoted reply and the borders of its code cards, and turns list bullets back into `-`.
 
 Press it again on another selection to put several quotes in one prompt. The command never sends the prompt. It needs the fullscreen layout, because Claude Code reports no selection outside it.
 
-Press alt+c, or run `/folio-copy`, to copy the selection without the rail, quote bars and card borders, with wrapped lines joined back together.
+Press alt+c, or run `/folio-copy`, to copy the selection without the rail, the reply's `●`, quote bars and card borders, with wrapped lines joined back together.
 
 In both, a table you select whole comes out as the Markdown its own Copy button gives. Part of a table comes out as plain text, without the lines between its rows and the Copy label.
 
