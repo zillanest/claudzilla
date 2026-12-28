@@ -769,7 +769,6 @@ test('a row after the prompt is railed', async ($, on) => {
 for (const [name, text, extra, surface, columns] of [
   ['ctrl+o', 'hi', { isExpanded: true }, 'terminal', 80],
   ['a plugin prompt not sent as the user', 'hi', { origin: { kind: 'plugin', name: 'primer' } }, 'terminal', 80],
-  ['a peer message', 'hi', { origin: { kind: 'peer' } }, 'terminal', 80],
   ['non-terminal', 'hi', {}, 'desktop', 80],
   ['too narrow', 'hi', {}, 'terminal', 6],
   ['a CJK glyph wider than the room', '日', {}, 'terminal', 7],
@@ -786,7 +785,7 @@ for (const [name, text, extra, surface, columns] of [
   })
 }
 
-test('a peer message keeps its native row and opens a section: the row after it is railed', async ($, on) => {
+test('a peer message draws a card and opens a section: the row after it is railed', async ($, on) => {
   native(on)
   nativePrompt(on)
   await setRows($, on, 'detailed')

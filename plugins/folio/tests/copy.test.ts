@@ -186,3 +186,7 @@ test("a ref's peek marker is not copied, and its wrapped row still joins", () =>
   expect(cleanSelection('│ see Fixes 1,\n│ ▸ 2 and more')).toBe('see Fixes 1, 2 and more')
   forgetLines()
 })
+
+test("a peer card's frame is not copied", () => {
+  expect(cleanSelection('╭─ from bob ─╮\n│ hi         │\n├────────────┴╌╌╌╌')).toBe('hi')
+})

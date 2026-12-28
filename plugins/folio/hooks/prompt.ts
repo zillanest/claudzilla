@@ -49,8 +49,8 @@ export function splitAsk(text: string): { note: string; ask: string } {
   return at < 0 ? { note: text, ask: '' } : { note: text.slice(0, at), ask: text.slice(at + ASK_HEADING.length) }
 }
 
-export function foldLines(lines: string[], keep: number): { shown: string[]; hidden: number } {
-  return lines.length >= 13 ? { shown: lines.slice(0, keep), hidden: Math.max(0, lines.length - keep) } : { shown: lines, hidden: 0 }
+export function foldLines(lines: string[], keep: number, from = 13): { shown: string[]; hidden: number } {
+  return lines.length >= from ? { shown: lines.slice(0, keep), hidden: Math.max(0, lines.length - keep) } : { shown: lines, hidden: 0 }
 }
 
 export type FramePiece = { text: string; color?: string; bold?: boolean }
