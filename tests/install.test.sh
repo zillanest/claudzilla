@@ -11,6 +11,7 @@ clean_env() { env -u CLAUDE_CONFIG_DIR -u WSL_DISTRO_NAME "$@"; }   # never reac
 run_install() { clean_env HOME="$1" CLAUDZILLA_OFFLINE=1 bash "$REPO/install.sh" >"$1/install.log" 2>&1; }
 new_home() { mktemp -d "$TMP/home.XXXX"; }
 notty() { perl -MPOSIX -e 'if (fork) { wait; exit $? >> 8 } POSIX::setsid(); exec @ARGV' "$@"; }   # run with no controlling terminal
+copied() { [ -f "$1" ] && [ ! -L "$1" ]; }
 seedbase() { mkdir -p "$1/.claude"; cp "$REPO/settings.base.json" "$1/.claude/.claudzilla-base.json"; }   # marks the home as an existing install
 export CLAUDZILLA_FONT_URL="file://$TMP/nofont"   # never hit the network; font cases override
 export CLAUDZILLA_TTY=/dev/null   # menu reads EOF = Full, so fresh cases need no terminal
@@ -86,14 +87,14 @@ check "content: tour skill has six Next lines and its stop headings" tour_texts
 # --- parts ---
 check_eq "parts: envoy is an installable part" '["envoy@claudzilla"]' "$(q "$REPO/parts.json" .envoy?.plugins)"
 check "parts: every base key/hook/plugin claimed exactly once" node "$REPO/tests/parts-check.mjs" "$REPO"
-check_eq "parts: links == old LINKS set" "CLAUDE.md RTK.md agents/atlas.md agents/notary.md agents/taster.md hooks/actions.mjs hooks/agent-name.mjs hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/doctor.mjs hooks/experimental.mjs hooks/notes.mjs hooks/rules-guard.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs palettes/dark.json palettes/light.json rules skills/blueprint skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-report skills/claudzilla-tour skills/pr skills/rule-review skills/workplan themes/claudzilla.json" "$(node -p 'Object.values(require(process.argv[1])).flatMap(p=>p.links||[]).sort().join(" ")' "$REPO/parts.json")"
+check_eq "parts: links == old LINKS set" "CLAUDE.md RTK.md agents/atlas.md agents/notary.md agents/taster.md claudzilla-themes hooks/actions.mjs hooks/agent-name.mjs hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/doctor.mjs hooks/experimental.mjs hooks/notes.mjs hooks/rules-guard.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs palettes/dark.json palettes/light.json rules skills/blueprint skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-report skills/claudzilla-tour skills/pr skills/rule-review skills/workplan" "$(node -p 'Object.values(require(process.argv[1])).flatMap(p=>p.links||[]).sort().join(" ")' "$REPO/parts.json")"
 H=$(new_home); run_install "$H"; cp -a "$H/.claude" "$H/before"; run_install "$H"
 check "existing: re-run byte-identical" diff -r --exclude=.claudzilla-backup "$H/before" "$H/.claude"
 
 # --- fresh machine ---
 H=$(new_home); run_install "$H"; rc=$?
 check "fresh: exit 0" [ "$rc" -eq 0 ]
-for f in CLAUDE.md RTK.md rules themes/claudzilla.json palettes/dark.json palettes/light.json agents/atlas.md agents/notary.md agents/taster.md hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/rules-guard.mjs hooks/experimental.mjs hooks/agent-name.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs skills/pr skills/blueprint skills/workplan skills/rule-review skills/claudzilla-report skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-tour hooks/doctor.mjs; do
+for f in CLAUDE.md RTK.md rules palettes/dark.json palettes/light.json agents/atlas.md agents/notary.md agents/taster.md hooks/claudzilla-update.sh hooks/cost-trace.mjs hooks/rules-guard.mjs hooks/experimental.mjs hooks/agent-name.mjs hooks/trace.mjs hooks/trace.pl hooks/vigil.mjs skills/pr skills/blueprint skills/workplan skills/rule-review skills/claudzilla-report skills/claudzilla-compact skills/claudzilla-doctor skills/claudzilla-tour hooks/doctor.mjs; do
   check "fresh: $f linked" [ "$(readlink "$H/.claude/$f")" = "$REPO/claude/$f" ]
 done
 H2=$(new_home); mkdir -p "$H2/.claude/skills/mine"; echo x > "$H2/.claude/skills/mine/SKILL.md"; run_install "$H2"
@@ -111,19 +112,44 @@ check "agents: taster linked beside own" [ "$(readlink "$HA/.claude/agents/taste
 check "agents: taster frontmatter and rules" bash -c "T='$REPO/claude/agents/taster.md'; for l in 'model: haiku' 'effort: high' 'omitClaudeMd: true' 'skills: [run]' 'tools: Bash, Read, Write'; do grep -qxF -e \"\$l\" \"\$T\" || { echo missing \$l; exit 1; }; done; for l in 'Send only the prompts the brief names' 'CLAUDZILLA_PROBE=1' '--model haiku' '--permission-mode bypassPermissions' 'config folder' 'taster-' 'free port' 'restore' 'NEEDS_TOOL playwright' 'NEEDS_TOOL browser' 'install approved' 'PLAYWRIGHT_BROWSERS_PATH' 'usage limit' 'mkdir -p -m 700' 'BLOCKED scratch root' 'tmux -L <id>' 'kill-server' '--permission-mode default' 'mktemp -d' 'Before you report FAIL'; do grep -qF -e \"\$l\" \"\$T\" || { echo missing \$l; exit 1; }; done"
 HT=$(new_home); seedbase "$HT"; ln -s "$REPO/claude/themes" "$HT/.claude/themes"; printf '{"theme":"custom:mine"}' > "$HT/.claude/settings.json"; run_install "$HT"
 check "themes: old folder link becomes a real folder" bash -c "[ -d '$HT/.claude/themes' ] && [ ! -L '$HT/.claude/themes' ]"
-check "themes: claudzilla theme linked" [ "$(readlink "$HT/.claude/themes/claudzilla.json")" = "$REPO/claude/themes/claudzilla.json" ]
+check "themes: claudzilla theme copied" copied "$HT/.claude/themes/claudzilla.json"
 check "themes: repo theme left in the repo" [ -f "$REPO/claude/themes/claudzilla.json" ]
 check_eq "themes: old theme setting replaced" '"custom:claudzilla"' "$(q "$HT/.claude/settings.json" .theme)"
 HT2=$(new_home); mkdir -p "$HT2/.claude/themes"; echo x > "$HT2/.claude/themes/own.json"; run_install "$HT2"
 check_eq "themes: own theme kept" x "$(cat "$HT2/.claude/themes/own.json")"
-check "themes: claudzilla linked beside own" [ "$(readlink "$HT2/.claude/themes/claudzilla.json")" = "$REPO/claude/themes/claudzilla.json" ]
+check "themes: claudzilla copied beside own" copied "$HT2/.claude/themes/claudzilla.json"
 ln -s "$REPO" "$TMP/repo-alias"; HT3=$(new_home); mkdir -p "$HT3/.claude"; ln -s "$TMP/repo-alias/claude/themes" "$HT3/.claude/themes"; run_install "$HT3"
 check "themes: old link by another path, repo theme left a file" bash -c "[ -f '$REPO/claude/themes/claudzilla.json' ] && [ ! -L '$REPO/claude/themes/claudzilla.json' ]"
-check "themes: old link by another path, claudzilla linked" [ "$(readlink "$HT3/.claude/themes/claudzilla.json")" = "$REPO/claude/themes/claudzilla.json" ]
+check "themes: old link by another path, claudzilla copied" copied "$HT3/.claude/themes/claudzilla.json"
 HT4=$(new_home); mkdir -p "$HT4/.claude"; ln -s "$TMP/gone/claude/themes" "$HT4/.claude/themes"; run_install "$HT4"; rc=$?
 check "themes: dead old link, exit 0" [ "$rc" -eq 0 ]
-check "themes: dead old link, claudzilla linked" [ "$(readlink "$HT4/.claude/themes/claudzilla.json")" = "$REPO/claude/themes/claudzilla.json" ]
+check "themes: dead old link, claudzilla copied" copied "$HT4/.claude/themes/claudzilla.json"
 check "themes: dead old link kept in backup" bash -c "ls -d '$HT4'/.claude/.claudzilla-backup/*/themes >/dev/null"
+HT5=$(new_home); seedbase "$HT5"; run_install "$HT5"
+check "theme: a regular copy of the shipped file" bash -c "[ -f '$HT5/.claude/themes/claudzilla.json' ] && [ ! -L '$HT5/.claude/themes/claudzilla.json' ] && cmp -s '$REPO/claude/themes/claudzilla.json' '$HT5/.claude/themes/claudzilla.json'"
+check "theme: shipped folder linked as claudzilla-themes" [ "$(readlink "$HT5/.claude/claudzilla-themes")" = "$REPO/claude/themes" ]
+ln "$HT5/.claude/themes/claudzilla.json" "$HT5/held"; run_install "$HT5"
+check "theme: a refresh swaps the file in one step" bash -c "! [ '$HT5/.claude/themes/claudzilla.json' -ef '$HT5/held' ] && [ \"\$(ls -A '$HT5/.claude/themes')\" = claudzilla.json ]"
+HL=$(new_home); seedbase "$HL"; mkdir -p "$HL/.claude/themes"; ln -s "$REPO/claude/themes/claudzilla.json" "$HL/.claude/themes/claudzilla.json"; run_install "$HL"
+check "theme: old link becomes a copy" bash -c "[ -f '$HL/.claude/themes/claudzilla.json' ] && [ ! -L '$HL/.claude/themes/claudzilla.json' ]"
+HK=$(new_home); seedbase "$HK"; mkdir -p "$HK/.claude/themes"; printf '{"name":"claudzilla · Dark","base":"dark","overrides":{}}' > "$HK/.claude/themes/claudzilla.json"; run_install "$HK"
+check_eq "theme: a kept pick survives an install" '"claudzilla · Dark"' "$(q "$HK/.claude/themes/claudzilla.json" .name)"
+HM=$(new_home); seedbase "$HM"; mkdir -p "$HM/.claude/themes"; rm -f "$HM/.claude/themes/claudzilla.json"; echo '{"name":"mine"}' > "$HM/.claude/themes/claudzilla.json"; run_install "$HM"
+check_eq "theme: a file with another name is backed up" '{"name":"mine"}' "$(cat "$HM"/.claude/.claudzilla-backup/*/themes/claudzilla.json 2>/dev/null)"
+HJ=$(new_home); seedbase "$HJ"; mkdir -p "$HJ/.claude/themes"; echo '{bad' > "$HJ/.claude/themes/claudzilla.json"; run_install "$HJ"
+check_eq "theme: unreadable JSON is backed up" '{bad' "$(cat "$HJ"/.claude/.claudzilla-backup/*/themes/claudzilla.json 2>/dev/null)"
+HS=$(new_home); inst "$HS" --full; inst "$HS" --remove hud
+check "theme: copy stays when hud is removed" bash -c "[ -f '$HS/.claude/themes/claudzilla.json' ] && [ ! -L '$HS/.claude/themes/claudzilla.json' ]"
+HU=$(new_home); inst "$HU" --full; rm -f "$HU/.claude/themes/claudzilla.json"; printf '{"name":"claudzilla · Dark","base":"dark","overrides":{}}' > "$HU/.claude/themes/claudzilla.json"; check "theme: the test file is a regular file" bash -c "[ -f '$HU/.claude/themes/claudzilla.json' ] && [ ! -L '$HU/.claude/themes/claudzilla.json' ]"; inst "$HU" --uninstall --yes
+check "uninstall: a copy named claudzilla · Dark is removed" [ ! -e "$HU/.claude/themes/claudzilla.json" ]
+HN=$(new_home); inst "$HN" --full; rm -f "$HN/.claude/themes/claudzilla.json"; echo '{"name":"mine"}' > "$HN/.claude/themes/claudzilla.json"; inst "$HN" --uninstall --yes
+check "uninstall: a file named mine stays" [ -f "$HN/.claude/themes/claudzilla.json" ]
+HO=$(new_home); inst "$HO" --full; rm -f "$HO/.claude/themes/claudzilla.json"; ln -s "$REPO/claude/themes/claudzilla.json" "$HO/.claude/themes/claudzilla.json"; inst "$HO" --uninstall --yes
+check "uninstall: an old theme link is removed" [ ! -L "$HO/.claude/themes/claudzilla.json" ]
+HC=$(new_home); mkdir -p "$HC/.claude"; ln -s "$REPO/claude" "$HC/.claude/themes"; run_install "$HC"
+check "theme: a themes link into the clone becomes a real folder with a copy" bash -c "[ ! -L '$HC/.claude/themes' ] && [ -f '$HC/.claude/themes/claudzilla.json' ] && [ ! -L '$HC/.claude/themes/claudzilla.json' ]"
+check "theme: nothing written into the clone" [ ! -e "$REPO/claude/claudzilla.json" ]
+rm -f "$REPO/claude/claudzilla.json"
 HP=$(new_home); mkdir -p "$HP/.claude/palettes"; echo mine > "$HP/.claude/palettes/mine.json"; echo dark > "$HP/.claude/palettes/dark.json"; run_install "$HP"
 check_eq "palettes: own palette kept" mine "$(cat "$HP/.claude/palettes/mine.json")"
 check_eq "palettes: own dark.json kept in backup" dark "$(cat "$HP"/.claude/.claudzilla-backup/*/palettes/dark.json)"

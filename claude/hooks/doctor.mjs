@@ -144,6 +144,14 @@ export function checks(ctx, showPath = String) {
   const badLinks = links.filter((l) => { try { lstatSync(join(ctx.config, l)); } catch { return true; } const r = real(join(ctx.config, l)); return !r || !(r === join(root, l) || r.startsWith(root + "/")); });
   results.push(badLinks.length ? { check: "links", label: "links", ok: false, text: `missing or outside the clone: ${badLinks.join(", ")}`, fix: install } : { check: "links", label: "links", ok: true, text: `${links.length}/${links.length}` });
 
+  const copies = [...on].flatMap((p) => parts[p]?.copies ?? []);
+  const clone = real(ctx.clone);
+  const badCopies = copies.filter((c) => {
+    const f = join(ctx.config, c);
+    try { if (lstatSync(f).isSymbolicLink() || real(f).startsWith(clone + "/")) return true; JSON.parse(readFileSync(f, "utf8")); return false; } catch { return true; }
+  });
+  results.push(badCopies.length ? { check: "copies", label: "copies", ok: false, text: `missing, a link, in the clone or not JSON: ${badCopies.join(", ")}`, fix: install } : { check: "copies", label: "copies", ok: true, text: `${copies.length}/${copies.length}` });
+
   const want = [...on].flatMap((p) => parts[p]?.plugins ?? []);
   const has = (id) => Array.isArray(installed[id]) && installed[id].some((e) => e?.scope === "user") && settings.enabledPlugins?.[id] === true;
   // A local copy of a third-party plugin counts: a proxy can block its own marketplace.

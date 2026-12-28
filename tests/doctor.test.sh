@@ -31,8 +31,10 @@ fs.writeFileSync(cfg+"/plugins/installed_plugins.json",JSON.stringify({version:2
 fs.writeFileSync(cfg+"/plugins/known_marketplaces.json",JSON.stringify({claudzilla:{source:{source:"directory",path:cl}}}));
 fs.writeFileSync(cfg+"/settings.json",JSON.stringify(b));
 fs.writeFileSync(cfg+"/claudzilla.json",JSON.stringify({install:{skip:["rtk"]}}));
-for(const p of Object.values(JSON.parse(fs.readFileSync(cl+"/parts.json","utf8"))))for(const l of p.links||[]){
-  const d=cfg+"/"+l;fs.mkdirSync(require("path").dirname(d),{recursive:true});fs.symlinkSync(cl+"/claude/"+l,d)}' "$CL" "$CFG" "$head"
+const path=require("path"),at=l=>{const d=cfg+"/"+l;fs.mkdirSync(path.dirname(d),{recursive:true});return d};
+for(const p of Object.values(JSON.parse(fs.readFileSync(cl+"/parts.json","utf8")))){
+  for(const l of p.links||[])fs.symlinkSync(cl+"/claude/"+(l==="claudzilla-themes"?"themes":l),at(l));
+  for(const c of p.copies||[])fs.copyFileSync(cl+"/claude/"+c,at(c))}' "$CL" "$CFG" "$head"
 }
 IP() { echo "$CFG/plugins/installed_plugins.json"; }
 run() { ( cd "${CWD:-$TMP/home/proj}" && HOME="${H:-$TMP/home}" CLAUDE_CONFIG_DIR="$CFG" TMPDIR="$TMP/tmp" node "${DD:-$D}" "$@" </dev/null ); }
@@ -89,6 +91,11 @@ check "links: missing rules gives install" row "$(run --json)" 'x.check=="links"
 
 fixture; rm "$CFG/rules"; ln -s "$TMP/elsewhere" "$CFG/rules"
 check "links: target outside the clone gives install" row "$(run --json)" 'x.check=="links"&&!x.ok&&x.fix.kind=="install"'
+
+fixture; rm "$CFG/themes/claudzilla.json"; ln -s "$REPO/claude/themes/claudzilla.json" "$CFG/themes/claudzilla.json"
+check "copies: a link in place of the theme file gives a copies row" row "$(run --json)" 'x.check=="copies"&&!x.ok&&x.fix.kind=="install"'
+fixture; printf '{' > "$CFG/themes/claudzilla.json"
+check "copies: broken JSON gives a copies row" row "$(run --json)" 'x.check=="copies"&&!x.ok'
 
 fixture; edit "$CFG/settings.json" "j.hooks.UserPromptSubmit=j.hooks.UserPromptSubmit.filter(e=>!e.hooks.some(h=>h.command.includes('rules-guard.mjs')))"
 check "settings: missing base hook gives install" row "$(run --json)" 'x.check=="settings"&&!x.ok&&x.fix.kind=="install"'
