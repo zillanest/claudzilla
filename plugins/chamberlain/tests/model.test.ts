@@ -55,7 +55,7 @@ test('rowsFrom: counts and section order', () => {
   expect(e).toHaveLength(exp.length)
   expect(e.every(r => r.machineOnly)).toBe(true)
   expect(SMALL_TABLE.every(s => rows.some(r => r.path === s.path && r.section === s.section))).toBe(true)
-  expect([...new Set(rows.map(r => r.section))]).toEqual(['THEME', 'STATUS LINE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD'])
+  expect([...new Set(rows.map(r => r.section))]).toEqual(['APPEARANCE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD'])
   const b = rows.find(r => r.path === 'ballot.suggestion')
   expect(b).toMatchObject({ section: 'BALLOT', kind: 'choice', choices: ['ballot', 'both', 'claude'], default: 'ballot', machineOnly: true })
 })
@@ -90,9 +90,9 @@ test('valid: foldAfterTurns takes whole numbers of 0 or more', () => {
   expect([0, 3, 1.5, -1, '2'].map(v => valid(row, v))).toEqual([true, true, false, false, false])
 })
 
-test('THEME is the first section, and the theme row comes first', () => {
-  expect(SECTIONS[0]).toBe('THEME')
-  expect(rowsFrom([], [], '')[0]).toMatchObject({ path: 'theme', section: 'THEME', kind: 'pick' })
+test('APPEARANCE is the first section: the theme row, then the status line row', () => {
+  expect(SECTIONS[0]).toBe('APPEARANCE')
+  expect(rowsFrom([], [], '').filter(r => r.section === 'APPEARANCE').map(r => r.path)).toEqual(['theme', 'hud.layout'])
 })
 test('the theme row refuses every edit', () => {
   expect(valid(THEME_ROW, 'Dark')).toBe(false)

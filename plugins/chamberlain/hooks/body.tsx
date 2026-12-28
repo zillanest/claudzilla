@@ -2,7 +2,7 @@ import type { ClientModule, ClientSurface, JsonValue } from 'claude-code'
 
 import { live, pending as pendingRows, shown as shownValue, step } from './keys'
 import type { Input, State } from './keys'
-import { block, choiceAt, footer, header, HINTS, CARD, cardPlacement, cardWidth, DETAIL_LABEL_W, detailRows, entries, FOOTER, isPending, rowLayout, scrollReveal, valueColOf, wrapLines } from './layout'
+import { block, choiceAt, footer, header, HINTS, CARD, cardPlacement, cardWidth, DETAIL_LABEL_W, detailRows, entries, FOOTER, isPending, nameOf, rowLayout, scrollReveal, valueColOf, wrapLines } from './layout'
 import type { BodyProps, Entry, Span, View } from './layout'
 import { focusPathFor } from './model'
 import type { Row, Section } from './model'
@@ -164,10 +164,9 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
   const gap = () => { gaps.push(detail.length); detail.push(<Box key={`d:g${gaps.length}`} height={1} />) }
   if (sel) {
     const view = seen(sel)
-    const name = sel.path.slice(sel.path.lastIndexOf('.') + 1)
     detail.push(
       <Box key="d:name" height={1} justifyContent="space-between">
-        <Text bold>{name}</Text>
+        <Text bold>{nameOf(sel)}</Text>
         {sel.kind === 'list' ? <Text color={palette.faint}>edit file </Text> : <Text color="claude">{valueText(view.value)} </Text>}
       </Box>,
     )

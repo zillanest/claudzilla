@@ -1,7 +1,9 @@
 export type Layer = 'machine' | 'shared' | 'local'
-export type Section = 'THEME' | 'STATUS LINE' | 'EXPERIMENTAL' | 'HERALD' | 'FOLIO' | 'BALLOT' | 'RULES GUARD'
+export type Section = 'APPEARANCE' | 'EXPERIMENTAL' | 'HERALD' | 'FOLIO' | 'BALLOT' | 'RULES GUARD'
 export type Row = {
   path: string
+  // Shown in place of the path's last word.
+  name?: string
   section: Section
   kind: 'bool' | 'choice' | 'number' | 'list' | 'pick'
   choices?: unknown[]
@@ -15,7 +17,7 @@ export type Row = {
 }
 export type Experimental = { id: string; description: string; on: boolean; default: boolean; since?: string; defaultSince?: string | null }
 
-export const SECTIONS: Section[] = ['THEME', 'STATUS LINE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD']
+export const SECTIONS: Section[] = ['APPEARANCE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD']
 
 const LAYERS: Layer[] = ['local', 'shared', 'machine']
 const toast = (key: string, description: string, def: number): Row => ({
@@ -23,10 +25,10 @@ const toast = (key: string, description: string, def: number): Row => ({
 })
 
 // Not a claudzilla.json key: the theme file holds it.
-export const THEME_ROW: Row = { path: 'theme', section: 'THEME', kind: 'pick', default: 'claudzilla', description: 'Text colours and terminal background, changed together.', applies: 'now', machineOnly: true }
+export const THEME_ROW: Row = { path: 'theme', section: 'APPEARANCE', kind: 'pick', default: 'claudzilla', description: 'Text colours and terminal background, changed together.', applies: 'now', machineOnly: true }
 
 export const SMALL_TABLE: Row[] = [
-  { path: 'hud.layout', section: 'STATUS LINE', kind: 'choice', choices: ['full', 'compact', 'minimal'], default: 'full', description: 'full is 5 rows, compact 3 rows on a wide terminal, minimal 1 row.', applies: 'next status line redraw', machineOnly: true },
+  { path: 'hud.layout', name: 'status line', section: 'APPEARANCE', kind: 'choice', choices: ['full', 'compact', 'minimal'], default: 'full', description: 'full is 5 rows, compact 3 rows on a wide terminal, minimal 1 row.', applies: 'next status line redraw', machineOnly: true },
   { path: 'herald.names', section: 'HERALD', kind: 'choice', choices: ['task', 'nickname', 'off'], default: 'task', description: 'How herald names a session after its first answer: task titles, one-word nicknames, or off.', applies: 'next session', machineOnly: false },
   toast('update', 'Seconds the update toast shows. 0 turns it off.', 10),
   toast('usage', 'Seconds the toast shows when a usage limit passes 50, 75 or 90%. 0 turns it off.', 10),

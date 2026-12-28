@@ -104,9 +104,9 @@ test("block fills the pane less 1 cell each side, as margin's pad", () => {
 })
 test('entries: gap, rule, title before every section but the first', () => {
   const e = entries(rows)
-  expect(e[0]).toEqual({ kind: 'title', section: 'THEME' })
+  expect(e[0]).toEqual({ kind: 'title', section: 'APPEARANCE' })
   const titles = e.map((x, i) => (x.kind === 'title' ? i : -1)).filter(i => i > 0)
-  expect(titles).toHaveLength(6)
+  expect(titles).toHaveLength(5)
   for (const i of titles) {
     expect(e[i - 2]).toEqual({ kind: 'gap' })
     expect(e[i - 1]).toEqual({ kind: 'rule' })
@@ -115,9 +115,8 @@ test('entries: gap, rule, title before every section but the first', () => {
 })
 test('footer and cards are exact', () => {
   expect(FOOTER).toBe('↑↓ move  ←→ change  ⏎ toggle  esc close')
-  expect(Object.keys(CARD)).toEqual(['THEME', 'STATUS LINE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD'])
-  expect(CARD.THEME).toBe('The text colours and the terminal background, which change together.')
-  expect(CARD['STATUS LINE']).toBe('The rows under the prompt box: model, context, usage limits, git and the session.')
+  expect(Object.keys(CARD)).toEqual(['APPEARANCE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD'])
+  expect(CARD.APPEARANCE).toBe('The theme, which sets the text colours and the terminal background together, and how many rows the status line takes.')
   expect(CARD.EXPERIMENTAL).toBe('Features still being tried out. Each row turns one on or off.')
   expect(CARD.HERALD).toBe('Session names, and how long its toasts show: updates, usage limits, context, a cooling cache and waiting sessions.')
   expect(CARD.FOLIO).toBe('How tool calls and edits are drawn in the chat.')
@@ -239,7 +238,7 @@ test('a pane under 47 columns hides the stage words, so every choice row lines u
   expect(col(47)).toBe(21)
   expect(col(45)).toBe(18)
   const { width } = block(45)
-  expect(rowLayout(row('hud.layout'), st('full'), width, col(45)).text).toBe('  layout          full  compact  minimal')
+  expect(rowLayout(row('hud.layout'), st('full'), width, col(45)).text).toBe('  status line     full  compact  minimal')
   expect(rowLayout(srow('baton'), st(true), width, col(45)).text).not.toContain('trial')
 })
 test('a row that misses the value column keeps 2-cell gaps and slides left only as far as it must', () => {
@@ -247,7 +246,7 @@ test('a row that misses the value column keeps 2-cell gaps and slides left only 
     const { width } = block(42)
     return rowLayout(row(path), st(value), width, valueColOf(staged, width)).text
   }
-  expect(at('hud.layout', 'full')).toBe('  layout        full  compact  minimal')
+  expect(at('hud.layout', 'full')).toBe('  status line   full  compact  minimal')
   expect(at('rulesGuard.rules.forcePush', 'ask')).toBe('  forcePush     ask  deny  remind  off')
 })
 test('detail: stage line for an experiment', () => {
