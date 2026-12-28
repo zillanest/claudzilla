@@ -10,7 +10,8 @@ import type { Row, Section } from './model'
 // `hover`: the row and choice under the pointer since its last move; a key clears it, so one row is lit at a time.
 // `card`: the section whose title name is under the pointer; its card shows only then, never while over the card.
 // `wheelSeq`: the last props.wheel the window took; `keySeq`: the last of props.keys.
-export type S = State & { hover?: { row: string; choice?: number }; card?: string; wheelSeq?: number; focusSeq?: number; keySeq?: number }
+// `asked`: props.opens when this module asked for the theme list. Until that changes, keys and clicks are dropped.
+export type S = State & { hover?: { row: string; choice?: number }; card?: string; wheelSeq?: number; focusSeq?: number; keySeq?: number; asked?: number }
 
 const OWN = { claude: 'claude', text: 'text', plain: undefined, warning: 'warning', success: 'success' } as const
 
@@ -37,6 +38,10 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
     const lay = rowLayout(entry.row, { value: shownValue(entry.row.path, props, st), start: viewOf(entry.row, views).start, selected: false, pending: false }, width, column)
     return { row: entry.row.path, choice: choiceAt(lay, x - left) }
   }
+  if (state.asked !== undefined && state.asked !== props.opens) {
+    state = { ...state, asked: undefined }
+    surface.setState(state)
+  }
   // Kept from the first draw, so no wheel tick waits on a first key or move; each new tick moves the window once.
   const focusing = props.focus !== undefined && props.focus.seq !== state.focusSeq
   if (surface.state === undefined || props.wheel.seq !== state.wheelSeq || focusing) {
@@ -50,7 +55,9 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
     if (props.focus && focusing) {
       const sel = focusPathFor(props.rows, props.focus.path) ?? state.sel
       const at = all.findIndex(x => x.kind === 'row' && x.row.path === sel)
-      state = { ...state, sel, hover: undefined, off: at < 0 ? state.off : scrollReveal(all, state.off, at, height), focusSeq: props.focus.seq }
+      // The theme list is drawn at a fixed place, under its row at the top.
+      const off = at < 0 ? state.off : sel === 'theme' ? 0 : scrollReveal(all, state.off, at, height)
+      state = { ...state, sel, hover: undefined, off, focusSeq: props.focus.seq }
     }
     surface.setState(state)
   }
@@ -65,12 +72,18 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
     return after
   }
   // A post replaces an undelivered one of the same frame, so it takes the waiting edits along.
-  const openPopup = (st: S) => surface.post({ popup: true, ...(st.edits.length > 0 && { edits: st.edits as unknown as JsonValue }) })
+  const openPopup = (st: S): S => {
+    const after = { ...st, asked: props.opens }
+    surface.setState(after)
+    surface.post({ popup: true, ...(st.edits.length > 0 && { edits: st.edits as unknown as JsonValue }) })
+    return after
+  }
   const press = (st: S, key: string): S => {
+    if (st.asked !== undefined) return st
     if (key === 'up' || key === 'down' || key === 'left' || key === 'right') return apply(st, { dir: key })
-    if (key === 'return' && (st.hover?.row ?? st.sel) === 'theme') openPopup(st)
-    else if (key === 'return') return apply(st, { key: 'enter' })
-    else if (key === ' ' || key === 'space') return apply(st, { key: 'space' })
+    if (key === 'return' && (st.hover?.row ?? st.sel) === 'theme') return openPopup(st)
+    if (key === 'return') return apply(st, { key: 'enter' })
+    if (key === ' ' || key === 'space') return apply(st, { key: 'space' })
     return st
   }
   // Keys the pane heard while no click had given them to this module.
@@ -105,9 +118,9 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
     const choiceOf = (row: Row) =>
       choiceAt(rowLayout(row, { value: shownValue(row.path, props, st), start: viewOf(row, views).start, selected: looksSelected(row, st), pending: false }, width, column), e.x - left)
     if (e.type === 'down' && props.popup) surface.post({ outside: true })
+    else if (e.type === 'down' && st.asked !== undefined) return
     else if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row' && entry.row.path === 'theme' && (choiceOf(entry.row) ?? 1) === 1) {
-      surface.setState({ ...st, sel: 'theme', hover: { row: 'theme' } })
-      openPopup(st)
+      openPopup({ ...st, sel: 'theme', hover: { row: 'theme' } })
     } else if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row') {
       // The click is where the pointer is, even when no move came first (the wheel moved the rows under it).
       const choice = choiceOf(entry.row)

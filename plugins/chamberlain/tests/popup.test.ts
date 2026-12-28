@@ -704,3 +704,22 @@ test('keys: Enter on a stop the person tabbed to, such as the close mark, is lef
   await h.key('return')
   expect(h.passed).toBe(1)
 })
+test('keys: the pane is told when an open ends, also one that shows no list', async () => {
+  const h = direct()
+  const opens = async (data: unknown) => (await h.message(data)).props.opens
+  const before = await opens({ edits: [] })
+  expect(await opens({ popup: true })).toBe(before + 1)
+  await h.key('escape')
+  delete h.files[FILE]
+  expect(await opens({ popup: true })).toBe(before + 2)
+  expect(await h.isOpen()).toBe(false)
+})
+test('keys: after the list closes, Enter is for Settings again, not the close mark tabbed to in the list', async () => {
+  const h = direct()
+  await h.open()
+  await h.stop()
+  await h.key('escape')
+  const passed = h.passed
+  await h.key('return')
+  expect(h.passed).toBe(passed)
+})
