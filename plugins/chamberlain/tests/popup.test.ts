@@ -17,7 +17,10 @@ const primer = { name: 'primer', register: (on => {
     const built = await next(e)
     const setTheme = async (text: string) => {
       const out = await built.process.run(['setTheme', text])
-      return out.exitCode ? { refused: out.stdout } : { saved: true as const }
+      if (out.exitCode) return { refused: out.stdout }
+      const look = ((await built.state.get({ plugin: 'primer', key: 'look' } as never)) as any).value ?? 0
+      await built.state.set({ plugin: 'primer', key: 'look' } as never, (look + 1) as never)
+      return { saved: true as const }
     }
     const paint = async (background: string) => void (await built.process.run(['paint', background]))
     return { ...built, primer: { setTheme, paint } } as never
@@ -315,6 +318,7 @@ test('openList: the settings files are left to the next draw', async () => {
   expect(early).not.toContain('/proj/.claude/claudzilla.json')
   expect(early.filter(p => p === '/cfg/settings.json')).toEqual([])
   expect(early).not.toContain('/cfg/claudzilla.json')
+  await h.close('plugin')
 })
 test('popup: a /theme value that lands after the last read closes the list and restores nothing', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
@@ -533,4 +537,94 @@ test('popup: a pane that shrinks under 5 rows closes the list and restores the l
   await h.settle()
   expect(await h.isOpen()).toBe(false)
   expect(h.files[FILE]).toBe(BEFORE)
+})
+test('arrows: right and left on the theme row switch, save and paint at once, and the row shows the new theme', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  const shown = async () => ((await h.ui.find({ key: 'body' }))?.props as any).props.views.theme.value
+  await h.ui.key({ key: 'right' })
+  await h.settle()
+  await h.ui.redraw()
+  expect(h.picked()).toEqual(['claudzilla · Dark'])
+  expect(await shown()).toBe('claudzilla · Dark')
+  await h.ui.key({ key: 'right' })
+  await h.settle()
+  expect(h.paints.at(-1)).toBe('#ffffff')
+  await h.ui.key({ key: 'left' })
+  await h.settle()
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light', 'claudzilla · Dark'])
+  expect(await h.isOpen()).toBe(false)
+  expect(h.files['/cfg/claudzilla.json']).toBeUndefined()
+})
+test('arrows: on another row they switch no theme', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.ui.key({ key: 'down' })
+  await h.ui.key({ key: 'right' })
+  await h.settle()
+  expect(h.writes).toEqual([])
+})
+test('arrows: they stop at both ends and skip a theme file that cannot be read', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, { '/cfg/themes/bad.json': '{ nope', '/cfg/themes/zed.json': '{"base":"light"}' })
+  const press = async (key: string) => { await h.ui.key({ key }); await h.settle() }
+  await press('left')
+  expect(h.writes).toEqual([])
+  for (let i = 0; i < 5; i++) await press('right')
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light', 'claudzilla · zed.json'])
+  await press('left')
+  expect(h.picked().at(-1)).toBe('claudzilla · Light')
+})
+test('arrows: from a theme that is no longer in the list, right goes to the first one', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, { [FILE]: '{"name":"claudzilla · gone.json"}' })
+  await h.ui.key({ key: 'right' })
+  await h.settle()
+  expect(h.picked()).toEqual(['claudzilla'])
+})
+test('arrows: three presses in one frame count as three, and only the last theme is written', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, { '/cfg/themes/zed.json': '{"base":"light"}' })
+  await h.ui.post({ edits: [1, 1, 1].map((value, i) => ({ seq: i + 1, path: 'theme', value })) })
+  await h.settle()
+  expect(h.picked()).toEqual(['claudzilla · zed.json'])
+})
+test('arrows: presses during a running write each count, and the write after it takes only the newest', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, { '/cfg/themes/zed.json': '{"base":"light"}' })
+  h.hold = true
+  const pressed = [h.ui.key({ key: 'right' })]
+  await h.settle()
+  pressed.push(h.ui.key({ key: 'right' }), h.ui.key({ key: 'right' }))
+  await h.settle()
+  expect(h.writes).toEqual([])
+  await h.release()
+  await Promise.all(pressed)
+  await h.settle()
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · zed.json'])
+})
+test('arrows: the list opened right after a press waits for its write, so closing keeps the switch', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  h.hold = true
+  const pressed = h.ui.key({ key: 'right' })
+  await h.settle()
+  const opening = h.ui.key({ key: 'return' })
+  await h.settle()
+  await h.release()
+  await Promise.all([pressed, opening])
+  await h.settle()
+  await h.ui.redraw()
+  expect((await h.rows()).map(p => p.label[0])).toEqual([' ', '✓', ' '])
+  await h.move('Light')
+  await h.undo()
+  await h.settle()
+  expect(JSON.parse(h.files[FILE]!).name).toBe('claudzilla · Dark')
+})
+test('arrows: another theme or a linked file toasts, writes nothing and opens no list', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  h.link = true
+  await h.ui.key({ key: 'right' })
+  await h.settle()
+  h.link = false
+  h.theme = 'dark'
+  await h.ui.key({ key: 'right' })
+  await h.settle()
+  await h.clock.advance(300)
+  expect(h.toasts).toEqual(['Run ./install.sh to restore the theme file in /cfg.', 'Pick claudzilla once, then run /claudzilla-theme'])
+  expect(h.writes).toEqual([])
+  expect(h.commands).toEqual([])
 })

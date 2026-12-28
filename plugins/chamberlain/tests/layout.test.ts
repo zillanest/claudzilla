@@ -261,13 +261,15 @@ test('a later row says Claude Code applies its part after the next update', () =
   expect(text(view({ value: 'both', later: true }))).toContain("Claude Code's own part applies after the next update.")
   expect(text(view({ value: 'both' }))).not.toContain("Claude Code's own part applies after the next update.")
 })
-test('theme row draws the value and ▸, with no default or writes line', () => {
-  const l = rowLayout(row('theme'), st('claudzilla'), 65, COL)
-  expect(l.text).toContain('claudzilla  ▸')
-  expect(style(l, '▸')).toBe('faint')
-  expect(style(rowLayout(row('theme'), st('dark', { selected: true }), 65, COL), 'dark')).toBe('claude')
-  // A long name moves left, then is cut, so the ▸ stays.
-  expect(rowLayout(row('theme'), st('claudzilla · mine.json'), 40, COL).text).toContain('claudzilla · mine.json  ▸')
-  expect(rowLayout(row('theme'), st('claudzilla · mine.json'), 24, COL).text).toMatch(/^  theme  claudzill.*…  ▸$/)
+test('theme row draws the value between ‹ › while selected, with no default or writes line', () => {
+  const at = (value: string, width: number, selected = true) => rowLayout(row('theme'), st(value, { selected }), width, COL)
+  expect(at('claudzilla', 65).text).toContain('‹  claudzilla  ›')
+  expect(at('claudzilla', 65).spans.at(-1)?.style).toBe('claude')
+  expect(at('claudzilla', 65, false).text).not.toMatch(/[‹›▸]/)
+  // Selecting the row does not move the value.
+  expect(at('claudzilla', 65, false).text.indexOf('claudzilla')).toBe(at('claudzilla', 65).text.indexOf('claudzilla'))
+  // A long name moves left, then is cut, so both arrows stay.
+  expect(at('claudzilla · mine.json', 40).text).toContain('‹  claudzilla · mine.json  ›')
+  expect(at('claudzilla · mine.json', 24).text).toMatch(/^  theme  ‹  claud.*…  ›$/)
   expect(detailRows(row('theme'), view({ value: 'dark', writes: '' }), 65)).toEqual([{ label: 'applies', text: 'now, in every open session of this profile that shows this theme' }])
 })

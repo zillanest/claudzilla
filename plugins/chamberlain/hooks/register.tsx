@@ -7,7 +7,7 @@ import { resolve, rowsFrom, valid } from './model'
 import type { Experimental, Layer, Row } from './model'
 import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
 import { entriesOf, lookOf, pickedOf, popupTop, popupWindow, themeText } from './theme'
-import type { ThemeEntry } from './theme'
+import type { LookState, ThemeEntry } from './theme'
 import { configDir, display, lineOf, save, saveSuggestion, targetFor } from './write'
 
 const PANE = 'chamberlain'
@@ -42,6 +42,8 @@ let suggestionLater = false
 let notices = 0
 // One save at a time: two saves share a temp file name in write.ts.
 let queue: Promise<unknown> = Promise.resolve()
+// The last posted edits. Each post holds every unsaved edit, so a waiting save takes them all.
+let newest: { seq: number; path: string; value: unknown }[] = []
 // A Client gets no wheel, so the hook sums its ticks until a render sends them on.
 let wheel: BodyProps['wheel'] = { seq: 0, by: 0 }
 let wheelSent = 0
@@ -220,29 +222,57 @@ async function closeSettings($: EngineInterface) {
   await $.ui.close({ id: PANE })
 }
 
+const restoreText = async ($: EngineInterface) => `Run ./install.sh to restore the theme file in ${await configDir($)}.`
+
+// Toasts what is wrong unless this session shows claudzilla's theme file.
+async function lookState($: EngineInterface): Promise<LookState> {
+  const { state } = await lookOf($)
+  if (state !== 'ours') $.ui.toast(state === 'other' ? 'Pick claudzilla once, then run /claudzilla-theme' : await restoreText($))
+  return state
+}
+
+async function readList($: EngineInterface): Promise<List | undefined> {
+  // A restore may still be running: `before` is what it leaves.
+  await looks
+  const before = await $.fs.read(`${await configDir($)}/themes/claudzilla.json`).catch(() => undefined)
+  if (before === undefined) return void $.ui.toast(await restoreText($))
+  const entries = await entriesOf($)
+  let name = ''
+  try { name = String((JSON.parse(before) as { name?: unknown }).name) } catch {}
+  const mark = entries.findIndex(x => x.label === name.replace(/^claudzilla · /, ''))
+  return { entries, before, mark, selected: Math.max(0, mark), wheel: 0 }
+}
+
+// The arrows on the theme row: each step goes to the next readable theme that way, and only the last one is written.
+async function stepTheme($: EngineInterface, steps: number[]) {
+  if ((await lookState($)) !== 'ours') return
+  const list = await readList($)
+  if (!list || popup) return
+  let at = list.mark
+  for (const by of steps) {
+    const to = by > 0 ? list.entries.findIndex((x, i) => i > at && x.pick) : list.entries.findLastIndex((x, i) => i < at && x.pick)
+    if (to >= 0) at = to
+  }
+  const entry = list.entries[at]
+  if (at !== list.mark && entry?.pick) await queueLook($, () => writeLook($, list, themeText(entry.label, entry.pick!)))
+}
+
 // `typed`: a typed /theme falls back to Claude Code's own list, so it is never dead.
 async function openList($: EngineInterface, typed = false) {
   const turn = closes
-  const { state } = await lookOf($)
-  const restore = async () => `Run ./install.sh to restore the theme file in ${await configDir($)}.`
+  const state = await lookState($)
   if (state !== 'ours') {
-    $.ui.toast(state === 'other' ? 'Pick claudzilla once, then run /claudzilla-theme' : await restore())
     if (state === 'other' || typed) $.clock.after(300, () => $.command.run({ command: 'theme' }).catch(() => undefined))
     return
   }
   // The next draw reads the files: a full read here, outside `queue`, could put an old value back.
   stale = true
   if (!popup) {
-    // A restore may still be running: `before` is what it leaves.
-    await looks
-    const before = await $.fs.read(`${await configDir($)}/themes/claudzilla.json`).catch(() => undefined)
-    if (before === undefined) return void $.ui.toast(await restore())
-    const entries = await entriesOf($)
-    let name = ''
-    try { name = String((JSON.parse(before) as { name?: unknown }).name) } catch {}
-    const mark = entries.findIndex(x => x.label === name.replace(/^claudzilla · /, ''))
-    if (turn !== closes) return
-    popup ??= { entries, before, mark, selected: Math.max(0, mark), wheel: 0 }
+    // The theme row's arrows save through `queue`.
+    await queue
+    const list = await readList($)
+    if (!list || turn !== closes) return
+    popup ??= list
   }
   if (turn !== closes) return
   const list = popup!
@@ -269,11 +299,13 @@ async function handleEdits($: EngineInterface, edits: { seq: number; path: strin
   saved = refused = null
   const cwd = await $.session.cwd().catch(() => '')
   let last = ack
+  const steps: number[] = []
   for (const edit of [...edits].sort((a, b) => a.seq - b.seq)) {
     if (edit.seq <= ack) continue
     last = edit.seq
     const row = rows.find(r => r.path === edit.path)
     if (!row) continue
+    if (row.kind === 'pick' && (edit.value === 1 || edit.value === -1)) { steps.push(edit.value); continue }
     if (!valid(row, edit.value)) { refused = `${edit.path} cannot be set to ${JSON.stringify(edit.value)}.`; continue }
     const layers = (await readFiles($)).layers
     const result = row.path === 'ballot.suggestion' ? await saveSuggestion($, row, edit.value as 'ballot' | 'both' | 'claude', layers, cwd) : await save($, row, edit.value, layers, cwd)
@@ -283,6 +315,7 @@ async function handleEdits($: EngineInterface, edits: { seq: number; path: strin
     }
     else refused = result.refused
   }
+  if (steps.length) await stepTheme($, steps).catch(() => undefined)
   await refresh($)
   ack = last
   clearNotices($)
@@ -410,17 +443,18 @@ export const register: Register = on => {
     const data = (e.data ?? {}) as Posted
     const hasEdits = Array.isArray(data.edits)
     if (!hasEdits && !data.close && !data.popup && !data.outside) return next(e)
-    if (data.popup) await openList($)
     if (data.outside) {
       closes++
       await closeList($)
     }
     if (hasEdits) {
       const edits = data.edits as { seq: number; path: string; value: unknown }[]
-      const job = queue.then(() => handleEdits($, edits))
+      newest = edits
+      const job = queue.then(() => handleEdits($, newest))
       queue = job.catch(() => undefined)
       await job
     }
+    if (data.popup) await openList($)
     if (data.close) {
       await closeSettings($)
       return {}
