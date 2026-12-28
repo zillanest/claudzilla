@@ -362,7 +362,7 @@ test('the detail starts flush with the section titles, with a blank row after th
   await ui.resize({ columns: 100, rows: 40 })
   await ui.key({ key: 'down' })
   const { rows } = await detailOf(ui)
-  expect(rows[0]!.startsWith('layout')).toBe(true)
+  expect(rows[0]!.startsWith('status line')).toBe(true)
   expect(rows[1]).toBe('')
   const info = rows.findIndex(t => t.startsWith('default'))
   expect(rows[info - 1]).toBe('')

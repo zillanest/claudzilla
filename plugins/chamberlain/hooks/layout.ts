@@ -33,8 +33,7 @@ const VALUE_W = 11
 export const HINTS = ['↑↓ move', '←→ change', '⏎ toggle', 'esc close']
 export const FOOTER = HINTS.join('  ')
 export const CARD: Record<Section, string> = {
-  THEME: 'The text colours and the terminal background, which change together.',
-  'STATUS LINE': 'The rows under the prompt box: model, context, usage limits, git and the session.',
+  APPEARANCE: 'The theme, which sets the text colours and the terminal background together, and how many rows the status line takes.',
   EXPERIMENTAL: 'Features still being tried out. Each row turns one on or off.',
   HERALD: 'Session names, and how long its toasts show: updates, usage limits, context, a cooling cache and waiting sessions.',
   FOLIO: 'How tool calls and edits are drawn in the chat.',
@@ -62,7 +61,7 @@ export const isPending = (row: Row, view: View) => isChanged(view) && row.applie
 
 const label = (v: unknown) => (v === true ? 'on' : v === false ? 'off' : String(v))
 const choicesOf = (row: Row): unknown[] => (row.kind === 'bool' ? [true, false] : (row.choices ?? []))
-const nameOf = (row: Row) => row.path.slice(row.path.lastIndexOf('.') + 1)
+export const nameOf = (row: Row) => row.name ?? row.path.slice(row.path.lastIndexOf('.') + 1)
 
 // Cells a row's choices take at 2-cell gaps.
 const tightOf = (row: Row) => choicesOf(row).reduce((n: number, c, i) => n + label(c).length + (i ? 2 : 0), 0)

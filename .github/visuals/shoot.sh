@@ -282,7 +282,7 @@ shot_chamberlain() {
   local at end ok
   start "$DEMO" 130 42 && margin_want off || return 1
   tm send-keys -t "$SHOT" M-s
-  wait_for 'STATUS LINE' 15 && sleep 1.5; ok=$?
+  wait_for 'APPEARANCE' 15 && sleep 1.5; ok=$?
   at=$(dock_col); end=$(($(tm capture-pane -t "$SHOT" -p | grep -n '^─\{20,\}' | head -1 | cut -d: -f1) - 2))
   [ "$ok" = 0 ] && [ -n "$at" ] && [ "$end" -gt 0 ] && grab "$WORK/chamberlain.ansi" 0 "$end"; ok=$?
   # Close it: the dock must be free for finish to bring the panel back.
