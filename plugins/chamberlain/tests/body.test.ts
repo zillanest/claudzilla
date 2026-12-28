@@ -10,7 +10,7 @@ const views = Object.fromEntries(rows.map(r => [r.path, { value: r.default, from
 
 // Draws the module on a stand-in surface: the kit cannot raise the keys a pane hears.
 function drawn() {
-  const h = { state: undefined as State | undefined, posts: [] as any[] }
+  const h = { state: undefined as State | undefined, posts: [] as any[], opens: 0, over: {} as Partial<BodyProps> }
   const surface = {
     elements: { Box: 'Box', Text: 'Text', Link: 'Link' }, columns: 100, rows: 40,
     get state() { return h.state },
@@ -19,7 +19,7 @@ function drawn() {
   const draw = (...names: string[]) => {
     const props: BodyProps = {
       rows, views, palette: { label: '', faint: '', muted: '', lit: '', card: '', fix: '' }, version: '', split: 10, saved: null, refused: null, ack: 0,
-      wheel: { seq: 0, by: 0 }, popup: false, keys: names.map((key, i) => ({ seq: i + 1, key })),
+      wheel: { seq: 0, by: 0 }, popup: false, opens: h.opens, ...h.over, keys: names.map((key, i) => ({ seq: i + 1, key })),
     }
     ;(Body as any)(props, surface)
   }
@@ -47,4 +47,31 @@ test('pane keys: keys from before the first draw are not replayed', () => {
   const h = drawn()
   h.draw('down', 'right')
   expect(h.state).toMatchObject({ sel: 'theme', edits: [] })
+})
+test('pane keys: keys after Enter on the theme row wait out the opening list, so they edit nothing', () => {
+  const h = drawn()
+  h.draw()
+  h.draw('return')
+  h.draw('return', 'down', 'right', 'return')
+  expect(h.posts).toEqual([{ popup: true }])
+  expect(h.state).toMatchObject({ sel: 'theme', edits: [] })
+  h.opens = 1
+  h.draw('return', 'down', 'right', 'return')
+  h.draw('return', 'down', 'right', 'return', 'down')
+  expect(h.state?.sel).toBe('hud.layout')
+  // A plugin reload counts from 0 again.
+  h.opens = 0
+  h.draw('return', 'down', 'right', 'return', 'down', 'up')
+  expect(h.state?.sel).toBe('theme')
+})
+test('opening the theme list scrolls to the top, so the list is under its row', () => {
+  const h = drawn()
+  h.over = { split: 4 }
+  h.draw()
+  h.over = { split: 4, wheel: { seq: 1, by: 1 } }
+  h.draw()
+  expect(h.state?.off).toBe(1)
+  h.over = { ...h.over, focus: { path: 'theme', seq: 1 } }
+  h.draw()
+  expect(h.state?.off).toBe(0)
 })

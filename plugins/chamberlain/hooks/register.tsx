@@ -61,6 +61,7 @@ let onStop = false
 // The open theme list. `before` is the file as it was found, `last` this list's own last write, `next` the newest queued preview.
 type List = { entries: ThemeEntry[]; before: string; last?: string; next?: ThemeEntry; mark: number; selected: number; wheel: number }
 let popup: List | undefined
+let opens = 0
 // One write of the theme file at a time: preview, keep and restore.
 let looks: Promise<unknown> = Promise.resolve()
 // Moved by every close: an `openList` still reading then opens nothing.
@@ -148,6 +149,7 @@ async function bodyProps($: EngineInterface): Promise<BodyProps> {
     ack,
     wheel,
     keys,
+    opens,
     popup: popup !== undefined,
     ...(pendingFocus && { focus: pendingFocus }),
   }
@@ -201,6 +203,7 @@ function takeList($: EngineInterface): List | undefined {
   const list = popup
   if (!list) return undefined
   closes++
+  onStop = false
   popup = undefined
   list.next = undefined
   $.ui.invalidate('ui.render')
@@ -432,7 +435,6 @@ export const register: Register = on => {
     if (popup) {
       if (e.key !== 'escape') return next(e)
       // Left to the engine, this Esc would also hand the keys back to the prompt.
-      closes++
       void closeList($)
       return {}
     }
@@ -484,7 +486,7 @@ export const register: Register = on => {
       queue = job.catch(() => undefined)
       await job
     }
-    if (data.popup) await openList($)
+    if (data.popup) await openList($).finally(() => { opens++ })
     if (data.close) {
       await closeSettings($)
       return {}
