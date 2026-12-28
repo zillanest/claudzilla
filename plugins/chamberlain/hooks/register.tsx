@@ -504,7 +504,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         {body}
-        <Box key="popup" position="absolute" top={top} left={left} width={LIST_W} flexDirection="column" borderStyle="round" borderColor="promptBorder" backgroundColor={props.palette.card}>
+        <Box key="popup" position="absolute" top={top} left={left} width={LIST_W} flexDirection="column" borderStyle="round" borderColor="promptBorder">
           {list.entries.slice(from, to).map((x, i) => (
             <Box key={`row:${x.label}`} height={1} overflow="hidden">
               <Button key={`pick:${x.label}`} plain label={rowLabel(x.label, from + i === list.mark)} {...(x.invalid && { dimColor: true })} {...(from + i === Math.max(0, list.mark) && { autoFocus: true as const })} onPress={() => keep($, from + i)}>

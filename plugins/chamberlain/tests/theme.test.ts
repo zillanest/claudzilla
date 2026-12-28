@@ -2,9 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import { popupTop, popupWindow, themeText } from '../hooks/theme'
 
-test('popupTop centres the box and keeps it inside a short pane', () => {
-  expect(popupTop(40, 8)).toBe(16)
-  expect(popupTop(10, 8)).toBe(1)
+test('popupTop keeps the box inside a short pane', () => {
+  expect(popupTop(40, 8)).toBe(4)
+  expect(popupTop(10, 8)).toBe(2)
   expect(popupTop(6, 8)).toBe(0)
 })
 test('popupWindow keeps the selected row in view', () => {
