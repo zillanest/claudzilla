@@ -10,6 +10,7 @@ import { drawnHash } from './drawn-hash.mjs'
 import { frame, restore } from './stream-format.mjs'
 import { callsSeen, cells as textCells, doneAt, foldLines, foldNeedsScroll, framePieces, HIDDEN_TOOLS, ID_PREFIX, INTENT_TOOL, lineSeen, newScan, opensInView, rowLines, sentAt, shouldScroll, splitAsk, stamp, stopsSeen, textRows, tidy, unpaste, widest, wrap } from './prompt'
 import type { ReadText, Scan } from './prompt'
+import { peerOf } from './peer'
 import { listEnd, listLine, parseList } from './lists'
 import { cardText, engineLines, layCard, locate, settle, sliceShows, spanCells, type CardSpans } from './peekcard'
 import { findRefs, linkRefs, refParts, resolveRef, tablesOf, type Ref, type RefTable } from './refs'
@@ -33,6 +34,7 @@ let MEMORY = DEFAULTS.shared.memory
 let NOTE = DEFAULTS.shared.note
 const PAD = 1
 let SKILL = DEFAULTS.hud.skill
+let SESSION = DEFAULTS.hud.session
 let HORN = DEFAULTS.hud.rampHot
 let BODY: string | undefined
 let AGENT = DEFAULTS.shared.agents
@@ -1827,6 +1829,7 @@ function applyColours({ shared, hud }: Palette, body?: string): void {
   MEMORY = shared.memory
   NOTE = shared.note
   SKILL = hud.skill
+  SESSION = hud.session
   HORN = hud.rampHot
   BODY = body
   DIVIDER = shared.tableLine
@@ -2031,15 +2034,17 @@ export const register: Register = on => {
   let steps = 0
   // Each queued prompt whose chat row drew: that row, and the steps count at its submit.
   const delivered = new Map<string, { at: number; row: string }>()
-  // Rows drawn as previews of a queued prompt, with the last row then: a turn aborted before any reply hands the prompt
-  // to the next turn, whose chat row draws before the abort and the next step reach folio. Only the transcript holds it.
-  // `next` is the first row drawn below it.
+  // Rows only the transcript can place, with the last row then. Peer rows of a running turn, waiting or delivered. And
+  // previews of a queued prompt: a turn aborted before any reply hands the prompt to the next turn, whose chat row draws
+  // before the abort and the next step reach folio. `next` is the first row drawn below it.
   const unsure = new Map<string, { text: string; at: number; last: string | undefined; next?: string }>()
   // Cards in `unsure` that already started looking for their transcript row on a timer.
   const rescans = new Set<string>()
   // Queued prompts whose submit hooks still run.
   const hooking = new Set<string>()
   let running = false
+  // When the running turn sent its first request.
+  let turnFrom = 0
   // The run above a streaming reply, whose chat row draws later: until then a new call must not bring its work line back.
   let spoken: Run | undefined
   // A prompt sent while idle starts its own turn, whose first step can land before its row draws.
@@ -2170,9 +2175,9 @@ export const register: Register = on => {
     if (await asked && asked === resumed && !section.open && !section.n) section = { open: true, n: 0 }
   }
   let lastRow: string | undefined
-  // Composer prompts, the row each folio row follows when that is a prompt, and the prompts a framed row follows: their card joins the rail.
+  // Composer prompts and peer messages, the row each folio row follows when that is a prompt, and the prompts a framed row follows: their card joins the rail.
   const prompts = new Map<string, string>()
-  // Queued prompt rows: a later one takes the join over from them, never from the turn's own prompt.
+  // Queued prompt and peer rows: a later one takes the join over from them, never from the turn's own prompt.
   const queuedRows = new Set<string>()
   // The row each queued prompt row took the join over from: rows drawn while that prompt waits belong to it.
   const displaced = new Map<string, string | undefined>()
@@ -2989,7 +2994,7 @@ export const register: Register = on => {
   })
 
   on('turn.step', async function* ($, e, next) {
-    if (e.agentId === undefined) { steps++; running = true; spoken = undefined; if (open) open.live = true }    const id = e.agentId && spawned.get(e.agentId)
+    if (e.agentId === undefined) { steps++; if (!running) turnFrom = Date.now(); running = true; spoken = undefined; if (open) open.live = true }    const id = e.agentId && spawned.get(e.agentId)
     if (id && typeof e.effort === 'string') agents.set(id, { ...agents.get(id), effort: e.effort })
     if (e.agentId !== undefined) return yield* next(e)
     const stream = next(e)
@@ -3525,17 +3530,26 @@ export const register: Register = on => {
       idle = undefined
       return
     }
+    const isPeer = origin?.kind === 'peer' && !!e.viewport?.isFullscreen
+    // A peer message's submit comes only at delivery, with other text, so its waiting row and its chat row look alike:
+    // the transcript tells them apart. Its id stands in for its text, so no typed prompt and no command matches it.
+    if (isPeer) {
+      // An older message first drawn on a scroll up takes nothing from the running turn.
+      if (running && (scans.get(transcriptPath)?.times.get(e.requestId.slice(0, ID_PREFIX)) ?? Infinity) < turnFrom) return
+      // One can also wait before the turn's first request, right under its prompt.
+      const underPrompt = !!lastRow && prompts.has(lastRow) && !queuedRows.has(lastRow)
+      if (running || underPrompt) { unsure.set(e.requestId, { text: e.requestId, at: steps, last: lastRow }); return }
+    }
     // A row drawn over a running turn is a queued prompt even before its submit lands in `queued`.
     const isQueued = origin?.kind === 'composer' && e.props.text !== idle && (running || queued.has(e.props.text))
     if (origin?.kind === 'composer') idle = undefined
     // A queued prompt drawn once the turn's prompt has its join starts the rail again below it, so its card takes the join.
     if (isQueued && !(lastRow && prompts.has(lastRow) && !queuedRows.has(lastRow))) { prompts.set(e.requestId, e.props.text); queuedRows.add(e.requestId); displaced.set(e.requestId, lastRow); lastRow = e.requestId }
-    // A peer message keeps the engine's row, with no card, but the rows after it are its turn.
     if (!isQueued && (e.component === 'AssistantMessage' || origin?.kind === 'composer' || origin?.kind === 'peer' || (origin?.kind === 'plugin' && origin.asUser))) {
       section = { open: true, n: section.n + 1 }
       // Only the row drawn right after a prompt, in its section, joins its card to the rail.
       if (origin?.kind === 'composer' || (origin?.kind === 'plugin' && origin.asUser)) { prompts.set(e.requestId, e.props.text); lastRow = e.requestId }
-      // A peer message waiting in the queue draws a preview row too, so only Claude's text takes the join from the card.
+      else if (isPeer) { prompts.set(e.requestId, e.requestId); queuedRows.add(e.requestId); lastRow = e.requestId }
       else if (e.component === 'AssistantMessage' && lastRow && prompts.has(lastRow)) {
         if (e.viewport?.isFullscreen && !promptReply.has(lastRow)) { promptReply.set(lastRow, e.requestId); redraw() }
         lastRow = undefined
@@ -3646,7 +3660,9 @@ export const register: Register = on => {
     // A slash command's echo is the engine's own row once it runs; a card would flash in its place.
     // A plugin's prompt sent as the user (primer's handoff) is a prompt too, labelled so it reads as not typed.
     const sent = p.origin?.kind === 'plugin' && p.origin.asUser === true ? (p.origin.name === 'primer' ? 'handoff' : 'sent') : undefined
-    if (e.surface !== 'terminal' || (p.origin?.kind !== 'composer' && !sent) || p.isExpanded || /^\/[\w:-]+(\s|$)/.test(p.text)) return next(e)
+    // Another session's message is never a command. Its card needs fullscreen: ctrl+o there shows the engine's row.
+    const peer = p.origin?.kind === 'peer' && e.viewport?.isFullscreen ? peerOf(p.text, p.from?.name) : undefined
+    if (e.surface !== 'terminal' || (p.origin?.kind !== 'composer' && !sent && !peer) || p.isExpanded || (!peer && /^\/[\w:-]+(\s|$)/.test(p.text))) return next(e)
     // The shared row hook below sees the row through next(e), so the prompt opens its rail section.
     const native = await next(e)
     const elements = $.ui.resolve(e)
@@ -3655,7 +3671,8 @@ export const register: Register = on => {
     if (e.requestId === 'placeholder') return <Box />
     const columns = e.viewport?.columns ?? 80
     const room = Math.floor(0.8 * columns) - 2 - 2 * PAD
-    const text = tidy(p.text)
+    const message = peer?.body ?? p.text
+    const text = tidy(message)
     if (!text.trim() || room < 2) return native
     const lines = wrap(text, room)
     let time: string | undefined
@@ -3666,7 +3683,7 @@ export const register: Register = on => {
     }, () => {})
     const path = transcriptPath
     const key = id.slice(0, ID_PREFIX)
-    if (!sent) promptImages.set(id, (p.text.match(/\[Image #\d+\]/g) ?? []).length)
+    if (!sent && !peer) promptImages.set(id, (p.text.match(/\[Image #\d+\]/g) ?? []).length)
     const height = promptHeight(id, columns)
     if (path) {
       let scan = scans.get(path)
@@ -3687,7 +3704,7 @@ export const register: Register = on => {
       }
     }
     const tag = sent && time ? `${sent} · ${time}` : sent ?? time
-    const corner = framedAfter.has(id) || (e.viewport?.isFullscreen && promptReply.has(id)) ? '╭' : '╌'
+    const corner = peer ? '├' : framedAfter.has(id) || (e.viewport?.isFullscreen && promptReply.has(id)) ? '╭' : '╌'
     joinNote('card', id, { row: id, corner })
     const Client = 'Client' in elements ? elements.Client : undefined
     let before = lines
@@ -3710,10 +3727,10 @@ export const register: Register = on => {
           if (askRows.length) ask = { rows: ['', "## User's ask", ...shown], n: hidden, rest: askRows.slice(shown.length) }
         }
       } else {
-        const { shown, hidden } = foldLines(lines, 10)
+        const { shown, hidden } = peer ? foldLines(lines, 2, 4) : foldLines(lines, 10)
         if (hidden) {
           before = shown
-          after = lines.slice(10)
+          after = lines.slice(shown.length)
           fold = { n: hidden, rest: [] }
         }
       }
@@ -3721,9 +3738,14 @@ export const register: Register = on => {
     const label = (n: number): Piece[] => [{ text: String(n), color: 'claude' }, { text: n === 1 ? ' more line' : ' more lines', color: 'promptBorder' }]
     const most = Math.max(fold?.n ?? 0, ask?.n ?? 0)
     const labelCells = most ? textCells(label(most).map(x => x.text).join('')) : 0
-    const inner = most ? Math.max(Math.min(widest(lines), room), labelCells + 2) : Math.min(widest(lines), room)
+    const who: Piece[] = !peer ? [] : !peer.who ? [{ text: 'from another session', color: MUTED }] : [
+      { text: 'from ', color: MUTED }, { text: tidy(peer.who), color: SESSION },
+      ...(peer.machine ? [{ text: ' on ', color: MUTED }, { text: tidy(peer.machine), color: SESSION }] : []),
+    ]
+    const whoCells = textCells(who.map(x => x.text).join(''))
+    const inner = Math.max(Math.min(widest(lines), room), most ? labelCells + 2 : 0, peer ? Math.min(whoCells + 2, room) : 0)
     const w = Math.min(inner + 2 + 2 * PAD, columns - 1)
-    const off = Math.max(0, columns - w)
+    const off = peer ? 0 : Math.max(0, columns - w)
     const open = openGroups.has(id)
     const askOpen = openGroups.has(`ask:${id}`)
     const row = (l: string) => (
@@ -3747,6 +3769,8 @@ export const register: Register = on => {
       }
       return [...kept, ...tail]
     }
+    const named = [{ text: '╭─ ', color: 'promptBorder' }, ...who]
+    const top = whoCells > w - 6 ? fit(named, [{ text: '…', color: MUTED }, { text: ' ─╮' }]).slice(0, -1) : named
     // The outer Text lights a fold's every row and rail with `lit`, through the fold's shared group; under the pointer the inner hover wins, so the inverted Button shows the same look.
     const lit = (key: string, group: string, pieces: Piece[], onPress: () => void, width = w) => (
       <Box key={`hov:${key}`} width={width}>
@@ -3791,31 +3815,49 @@ export const register: Register = on => {
     const copyKey = `copy:${id}`
     const isCopied = copied.has(copyKey)
     // Copy sits in the edge row, as on code cards: a row drawn over the edge leaves Copy's cells on screen once it hides.
-    const edge = corner + '╌'.repeat(off - 1) + '┴' + '─'.repeat(w - 2) + '╯'
+    const edge = peer ? '─'.repeat(w - 3) : corner + '╌'.repeat(off - 1) + '┴' + '─'.repeat(w - 2) + '╯'
+    const copyBox = (
+      <Box {...(isCopied ? { display: 'flex' } : { display: 'none', hover: { display: 'flex', scope: copyKey } })}>
+        <Text>{' '}</Text>
+        <Button key={copyKey} plain onPress={press => void copy($, copyKey, unpaste(message), press.surface).catch(() => undefined)}>
+          <Text color={isCopied ? 'success' : 'text'}>{isCopied ? '✓ Copied' : '⧉ Copy'}</Text>
+        </Button>
+        <Text>{' '}</Text>
+      </Box>
+    )
     // The hover scope covers the card's own cells and Copy, never the ╌ run or blank cells left of the card.
     // Copy keeps one spot before ─╯: the edge left of it clips from its right end, so on a short card Copy covers ┴.
-    const bottom = !e.viewport?.isFullscreen ? <Text color="promptBorder">{edge}</Text> : (
+    // A peer card's ├ stays outside the clip, because the rail runs on from it.
+    const bottom = !e.viewport?.isFullscreen ? <Text color="promptBorder">{edge}</Text> : peer ? (
+      <Box>
+        <Box width={w} hover={{ scope: copyKey }}>
+          <Box flexShrink={0}><Text color="promptBorder">{corner}</Text></Box>
+          <Box width={1} flexGrow={1} height={1} overflow="hidden">
+            <Box flexShrink={0}><Text color="promptBorder">{edge}</Text></Box>
+          </Box>
+          {copyBox}
+          <Box flexShrink={0}><Text color="promptBorder">─┴</Text></Box>
+        </Box>
+        <Text color="promptBorder">{'╌'.repeat(columns - w)}</Text>
+      </Box>
+    ) : (
       <Box>
         <Box width={1} flexGrow={1} height={1} overflow="hidden">
           <Box flexShrink={0}><Text color="promptBorder">{edge.slice(0, off)}</Text></Box>
           <Box flexShrink={0} hover={{ scope: copyKey }}><Text color="promptBorder">{edge.slice(off, -2)}</Text></Box>
         </Box>
         <Box hover={{ scope: copyKey }}>
-          <Box {...(isCopied ? { display: 'flex' } : { display: 'none', hover: { display: 'flex', scope: copyKey } })}>
-            <Text>{' '}</Text>
-            <Button key={copyKey} plain onPress={press => void copy($, copyKey, unpaste(p.text), press.surface).catch(() => undefined)}>
-              <Text color={isCopied ? 'success' : 'text'}>{isCopied ? '✓ Copied' : '⧉ Copy'}</Text>
-            </Button>
-            <Text>{' '}</Text>
-          </Box>
+          {copyBox}
           <Text color="promptBorder">─╯</Text>
         </Box>
       </Box>
     )
     return (
-      <Box flexDirection="column" width="100%" marginTop={2} marginBottom={tag ? -1 : 0}>
+      <Box flexDirection="column" width="100%" marginTop={2} marginBottom={tag || peer ? -1 : 0}>
         <Box flexDirection="column" marginLeft={off} hover={{ scope: copyKey }}>
-          <Text color="promptBorder">{'╭' + '─'.repeat(w - 2) + '╮'}</Text>
+          {peer
+            ? <Text>{top.map(x => <Text color={x.color}>{x.text}</Text>)}<Text color="promptBorder">{` ${'─'.repeat(Math.max(0, w - 2 - textCells(top.map(x => x.text).join(''))))}╮`}</Text></Text>
+            : <Text color="promptBorder">{'╭' + '─'.repeat(w - 2) + '╮'}</Text>}
           {before.map(row)}
           {fold && foldRow(`fold:${id}`, fold.n, open, before.length + 3)}
           {open ? opened(id, after, before.length + 3) : (fold?.rest ?? after).map(row)}
@@ -3826,7 +3868,12 @@ export const register: Register = on => {
           {askOpen && ask && ask.n > 0 && closing(`ask:${id}`, before.length + (fold ? 1 : 0) + noteDrawn + ask.rows.length + 3)}
         </Box>
         {bottom}
-        {tag && <Box paddingLeft={Math.max(0, columns - 1 - textCells(tag))}><Text color={FAINT}>{tag}</Text></Box>}
+        {(tag || peer) && (
+          <Box>
+            {peer && <Text color="promptBorder">│</Text>}
+            {tag && <Box paddingLeft={Math.max(0, columns - 1 - textCells(tag) - (peer ? 1 : 0))}><Text color={FAINT}>{tag}</Text></Box>}
+          </Box>
+        )}
       </Box>
     )
   })

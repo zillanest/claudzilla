@@ -1241,7 +1241,11 @@ test("a peer message waiting before the first tool row leaves ╭ to the turn's 
   nativePrompt(on)
   on('prompt.submit', (_$: any, e: any) => ({ text: e.text }))
   const step = mainSteps($, on)
-  await setRows($, on, 'detailed')
+  // The transcript holds only the chat row, so the preview keeps out of the rail.
+  const file = JSON.stringify({ ...sentRow, uuid: 'm2', timestamp: new Date(4e12) }) + '\n'
+  on('session.info', () => ({ value: { transcriptPath: '/t/s.jsonl' } }))
+  on('fs.read', (_: any, e: any) => ({ value: e.path === '/t/s.jsonl' ? file.slice(e.offset ?? 0, (e.offset ?? 0) + (e.length ?? file.length)) : DETAILED_FILE[e.path as keyof typeof DETAILED_FILE] ?? '' }))
+  await startRows($, on)
   await $.prompt.submit({ text: 'hi' } as any)
   const card = await prompt($, 'hi')
   await step()
@@ -1250,8 +1254,9 @@ test("a peer message waiting before the first tool row leaves ╭ to the turn's 
     props: { text: 'ping', origin: { kind: 'peer' } }, viewport: VIEW })
   await mountRow($, 'Read', 'x', {}, '/p/a.txt', 'r1')
   await step()
-  await $.ui.mount({ plugin: 'folio', surface: 'terminal', component: 'UserMessage', requestId: 'm2',
+  const chat = await $.ui.mount({ plugin: 'folio', surface: 'terminal', component: 'UserMessage', requestId: 'm2',
     props: { text: 'ping', origin: { kind: 'peer' } }, viewport: VIEW })
+  await chat.find({ type: 'Text', text: stamp(4e12) })
   const fold = await twoReads($, 'r2', 'r3')
   expect(await ruleOf(card)).toBe('╭')
   expect(await rail(fold, OWN)).toBe(1)
