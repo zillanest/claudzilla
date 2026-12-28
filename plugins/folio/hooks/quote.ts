@@ -3,8 +3,8 @@ import type { RowEnd } from './markdown'
 
 // A card's top, output or bottom edge, also when the drag cut off one end. A box drawn inside a card still has the card's side in front, and a grid table's rule has a ┼.
 const EDGE = /^[^│┼]*─[╮╯┤]$|^[╰├]─[^┼]*─[╯┤]$|^╰─+$/
-// The rail, a heading's fold arrow, a quote's bar and a card's left side; a prompt card stands off the rail, after spaces. A blank row has no space after them once its right side goes. The rail matches once and the bar repeats after it; spaces or the reply bullet before the bar stay.
-const LEFT = /^(?: +│(?: |$)|[▾▸](?: |$)|(?:│(?: |$)){1,2})?(● | *)(?:▎(?: |$))*/
+// The rail, the reply bullet in its place, a heading's fold arrow, a quote's bar and a card's left side; a prompt card stands off the rail, after spaces. A blank row has no space after them once its right side goes. The rail matches once and the bar repeats after it; spaces before the bar stay.
+const LEFT = /^(?: +│(?: |$)|●(?: |$)|[▾▸](?: |$)|(?:│(?: |$)){1,2})?( *)(?:▎(?: |$))*/
 const ARROW = '│ → │'
 
 // A table is one entry: its drawn rows in `text`, and its Markdown in `table`.
@@ -27,8 +27,8 @@ export function forgetLines(): void {
 // The marker folio draws before a ref that opens a peek card.
 const unpeek = (s: string) => s.replace(/[▸▾] (?=[A-Z][a-z]+ [1-9]|[1-9]\d?[A-Z]\b)|(?<=^ *|(?:,|\band) )[▸▾] (?=[1-9]\d?\b)/g, '')
 
-// The reply bullet and a list marker are drawn apart from the recorded text.
-const key = (s: string) => unpeek(s.trim()).replace(/^● /, '').replace(/^(?:[-*+]|\d+[.)]|[a-z]+[.)]|[☐☑])\s+/, '')
+// A list marker is drawn apart from the recorded text.
+const key = (s: string) => unpeek(s.trim()).replace(/^(?:[-*+]|\d+[.)]|[a-z]+[.)]|[☐☑])\s+/, '')
 
 // The line under a table's header, between its rows or at its bottom, which can hold Copy.
 const RULE = /^ *─+(?: [⧉✓].*)?$/

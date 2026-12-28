@@ -100,4 +100,4 @@ export function parseList(block: string): ListItem[] {
   return items
 }
 
-export const unmark = (row: string): string => row.replace(/^( *)(?:● )?( *)[•◦▪](?= |$)/, '$1$2-')
+export const unmark = (row: string): string => row.replace(/^( *)[•◦▪](?= |$)/, '$1-')

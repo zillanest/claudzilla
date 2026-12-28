@@ -948,7 +948,7 @@ Headline features of recent versions. Restart Claude after an update to use them
 - **Jump to a table row:** press a ref such as `Fix 2` or `1B` in a reply, and the chat scrolls to that row and lights it. A ref to an earlier reply's table opens the row in a card (`/claudzilla replies`).
 - **Quiet tool rows:** finished tool calls fold into one faint line, such as `◼ Used 5 tools`. Click it for the list. Set `folio.toolRows` to `detailed` to get the counts per kind back (`/claudzilla replies`).
 - **Replies stream in their finished layout:** lines and spacing show while Claude writes, so the reply no longer jumps when it ends (`/claudzilla replies`).
-- **Quote and copy:** select chat text, then press alt+q to quote it into your prompt or alt+c to copy it without the rail and card borders (`/claudzilla keys`).
+- **Quote and copy:** select chat text, then press alt+q to quote it into your prompt or alt+c to copy it, both without the rail, the reply's `●` and the card borders (`/claudzilla keys`).
 - **Notes:** a `.md` note draws as Markdown, and the red `trash` button lists deleted notes so you can read and restore them (`/claudzilla margin`).
 - **Merge hold:** the guard holds `gh pr merge` until every check on the pull request passed or was skipped (`/claudzilla guard`).
 - **Baton on by default:** when a long session passes the `compactNudge` threshold, Claude offers to continue the job in a fresh session after `/claudzilla handoff`, and ballot suggests the command. Run `/claudzilla experimental baton off` to go back (`/claudzilla labs`).
