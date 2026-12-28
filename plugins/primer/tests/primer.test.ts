@@ -80,7 +80,7 @@ const wheel = ($: Parameters<TestBody>[0], by: number, pointer?: { column: numbe
 test('registers /claudzilla with the doctor hint', async ($, on) => {
   const seen = host(on)
   await $.session.start(start)
-  expect(seen.registered).toContainEqual(expect.objectContaining({ name: 'claudzilla', argumentHint: '[topic | tour | report [what happened] | compact | doctor [fix] | handoff [ask] | experimental [id on|off] | cost [session-id | all [--since d] [--until d] [--project p]]]' }))
+  expect(seen.registered).toContainEqual(expect.objectContaining({ name: 'claudzilla', argumentHint: '[topic | theme | tour | report [what happened] | compact | doctor [fix] | handoff [ask] | experimental [id on|off] | cost [session-id | all [--since d] [--until d] [--project p]]]' }))
 })
 
 test('bare /claudzilla toggles the guide; a topic opens it either way', async ($, on) => {
@@ -1478,7 +1478,7 @@ test('/claudzilla handoff passes the transcript path as $1, not in the script', 
   const { seen } = handoffHost(on)
   await $.session.start(start)
   await handoff($)
-  const sh = seen.argvs.filter(a => a.startsWith('sh -c') && !a.includes('chmod') && !a.includes('rev-parse') && !a.includes('/.claude/notes'))
+  const sh = seen.argvs.filter(a => a.startsWith('sh -c') && !a.includes('chmod') && !a.includes('rev-parse') && !a.includes('tty=') && !a.includes('/.claude/notes'))
   expect(sh).toHaveLength(7)
   for (const a of sh) {
     expect(a.split('/cfg/projects/p/s1.jsonl')).toHaveLength(2)

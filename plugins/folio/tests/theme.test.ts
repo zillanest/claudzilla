@@ -1,3 +1,4 @@
+import type { Register } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import { agentDone, mountRow, native, start, sxFresh, sxId, sxReply, sxRow, sxSettle, sxSetup } from './folio-helpers'
@@ -85,4 +86,24 @@ test('a section drawn before the switch is drawn again, its file link in the new
   await run($)
   await advance(300)
   expect(await has(row, '#6cb6a8')).toBe(true)
+})
+
+// Stands in for primer, the only plugin that may write `look`.
+const primer = { name: 'primer', register: (on => {
+  on('command.run', { command: 'look' }, async $ => {
+    await $.state.set({ plugin: 'primer', key: 'look' } as const, 1)
+    return { text: 'looked' }
+  })
+}) as Register }
+const look = ($: any) => $.command.run({ command: 'look', args: '', origin: { kind: 'composer' } })
+test('follow: a look change refreshes', { plugins: [primer] }, async ($, on) => {
+  const h = await host($, on)
+  native(on)
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+  await $.session.start(start)
+  const ui = await mountRow($, 'Agent', agentDone, { input: { description: 'd', subagent_type: 'general-purpose' } }, '/p/a.txt', 'a1')
+  h.theme = 'light'
+  await look($)
+  await h.clock.settle()
+  expect(await has(ui, '#b04a30')).toBe(true)
 })

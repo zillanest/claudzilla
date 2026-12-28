@@ -1,3 +1,4 @@
+import type { Register } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import { BTW_WAIT_MS, compactCommand, handoffSpan, parse } from '../hooks/register'
@@ -1017,4 +1018,31 @@ test('claude with the setting key absent: a Decision reply sets no dim text', as
   const shown = claudeSetup(on, { file: row('claude') })
   await $.turn.complete(done(LONE))
   expect(shown).toEqual([])
+})
+
+// Stands in for primer, the only plugin that may write `look`.
+const primer = { name: 'primer', register: (on => {
+  on('command.run', { command: 'look' }, async $ => {
+    await $.state.set({ plugin: 'primer', key: 'look' } as const, 1)
+    return { text: 'looked' }
+  })
+}) as Register }
+const look = ($: any) => $.command.run({ command: 'look', args: '', origin: { kind: 'composer' } })
+test('follow: a look change refreshes', { plugins: [primer] }, async ($, on) => {
+  engine(on)
+  const clock = mock.clock(on, { now: 0 })
+  let theme = 'auto'
+  on('config.list', () => ({ value: [{ key: 'theme', value: theme }] }) as any)
+  on('env.get', (_: any, e: any) => ({ value: ({ CLAUDE_CONFIG_DIR: '/cfg', HOME: '/home/u' } as Record<string, string>)[e.name] }))
+  on('session.id', () => ({ value: 's1' }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  on('fs.read', (_: any, e: any) => ({ value: e.path === '/cfg/palettes/light.json' ? JSON.stringify({ shared: { muted: '#5f656b' } }) : '' }))
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
+  await $.turn.complete(done(LONE))
+  const ui = await $.ui.mount({ plugin: 'ballot', surface: 'terminal', ...BAND })
+  theme = 'light'
+  await look($)
+  await clock.settle()
+  await ui.redraw()
+  expect((await ui.find({ type: 'Text', text: 'go ahead, except…' }))?.props.color).toBe('#5f656b')
 })

@@ -1834,9 +1834,8 @@ function applyColours({ shared, hud }: Palette, body?: string): void {
 }
 // The palette, and the theme's `claude` as #rrggbb where it is known: a theme file's own, or dark's and light's. Auto can be either.
 async function readColours($: EngineInterface): Promise<[Palette, string?]> {
-  const { palette, theme } = await readPalette($)
-  const picked = await $.config.list().then(rows => rows.find(row => row.key === 'theme')?.value).catch(() => undefined)
-  return [palette, theme.claude ?? { dark: '#d77757', light: '#b24c33' }[String(picked)]]
+  const { palette, theme, pick } = await readPalette($)
+  return [palette, theme.claude ?? { dark: '#d77757', light: '#b24c33' }[pick]]
 }
 // Takes the picked theme's colours; the kept section trees hold the old ones.
 async function refreshPalette($: EngineInterface): Promise<void> {
@@ -1869,6 +1868,12 @@ export const register: Register = on => {
     const saved = (await $.store.keys().catch(() => [])).filter(key => key.startsWith('sections:') && key !== own)
     await Promise.all(saved.slice(0, -KEPT_SESSIONS).map(key => $.store.delete(key).catch(() => undefined)))
     return next(e)
+  })
+
+  on('state.set', { plugin: 'primer', key: 'look' }, async ($, e, next) => {
+    const r = await next(e)
+    void refreshPalette($).catch(() => undefined)
+    return r
   })
 
   on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {

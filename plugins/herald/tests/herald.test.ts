@@ -1,3 +1,4 @@
+import type { Register } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import type { On } from 'claude-code'
@@ -2516,4 +2517,25 @@ test("a done line after a person's /rename carries the person's name", async ($,
   await done($)
   await until(() => appended(w.seen).length > 1)
   expect(appended(w.seen).at(-1)).toBe(`${S}\ts1\tdone\tkeepme\tmain\t`)
+})
+
+// Stands in for primer, the only plugin that may write `look`.
+const primer = { name: 'primer', register: (on => {
+  on('command.run', { command: 'look' }, async $ => {
+    await $.state.set({ plugin: 'primer', key: 'look' } as const, 1)
+    return { text: 'looked' }
+  })
+}) as Register }
+const look = ($: any) => $.command.run({ command: 'look', args: '', origin: { kind: 'composer' } })
+test('follow: a look change refreshes', { plugins: [primer] }, async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  on('ui.render', { component: 'Placed' }, () => ({ type: 'Text' as const, children: ['engine'] }))
+  on('config.list', () => ({ value: [{ key: 'theme', value: 'light' }] }) as any)
+  on('env.get', (_, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }) as any)
+  on('fs.read', (_, e: any) => (e.path === '/cfg/palettes/light.json' ? { value: JSON.stringify({ shared: { label: '#6a4fb0' } }) } : { deny: 'ENOENT' }) as any)
+  const ui = await $.ui.mount({ plugin: 'herald', surface: 'terminal', component: 'Placed', requestId: 'row-3', props: { id: ruleId('juliet'), plugin: 'herald' }, viewport: { columns: 80, rows: 20 } })
+  await look($)
+  await clock.settle()
+  await ui.redraw()
+  expect(JSON.stringify(await ui.drawn())).toContain('#6a4fb0')
 })
