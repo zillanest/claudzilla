@@ -515,8 +515,9 @@ test('popup: the title sits on the top border, and the box holds only themes', {
   await h.open()
   const box = (await h.ui.find({ key: 'popup' })) as any
   const title = (await h.ui.find({ key: 'popup-title' })) as any
-  // Centred in the 100 columns and 40 rows of the pane.
-  expect(box.props).toMatchObject({ width: 28, left: 36, top: 17 })
+  // Centred in the 100 columns of the pane, right under the theme row.
+  expect(box.props).toMatchObject({ width: 28, left: 36, top: 4 })
+  expect(box.props.backgroundColor).toBeUndefined()
   expect(title.props.top).toBe(box.props.top)
   expect(title.props.left).toBeGreaterThan(box.props.left)
   expect(await h.ui.find({ type: 'Text', text: ' Select ' })).toBeDefined()
