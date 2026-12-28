@@ -24,7 +24,7 @@ const reads = (k, bg, need, on) => {
   const r = ratio(light[k], bg)
   if (!(r >= need)) bad.push(`${k} on ${on}: ${r.toFixed(2)} < ${need}`)
 }
-const NOT_TEXT = /pill|lit$|card|flash|tableLine|divider|hairline|faded|track|pane$/
+const NOT_TEXT = /pill|lit$|card|flash|tableLine|divider|hairline|faded|track|pane$|background$/
 const QUIET = /faint$|rampLow/
 for (const k of Object.keys(light)) if (!NOT_TEXT.test(k))
   for (const [on, bg] of [['white', '#ffffff'], ['a lit row', light['shared.lit']], ['a card', light['margin.card']]])

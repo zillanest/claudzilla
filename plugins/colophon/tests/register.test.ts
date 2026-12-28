@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import type { On } from 'claude-code'
+import type { On, Register } from 'claude-code'
 
 import { LIVE_PROPS, SUBSCRIPTION_USAGE } from './fixtures'
 
@@ -444,4 +444,24 @@ test('the key of another API host never goes to OpenRouter', async ($, on) => {
   })
   await begin($, w)
   expect(w.runs.some(a => a[0] === 'curl')).toBe(false)
+})
+
+// Stands in for primer, the only plugin that may write `look`. A tool call, since colophon gathers on every command.
+const primer = { name: 'primer', register: (on => {
+  on('tool.call', { tool: 'Read' }, async $ => {
+    await $.state.set({ plugin: 'primer', key: 'look' } as const, 1)
+    return { result: 'looked' }
+  })
+}) as Register }
+
+test('follow: a look change refreshes', { plugins: [primer] }, async ($, on) => {
+  const w = world(on)
+  w.files['/cfg/palettes/light.json'] = JSON.stringify({ hud: { model: '#b5532f' } })
+  let theme = 'auto'
+  on('config.list', () => ({ value: [{ key: 'theme', value: theme }] }) as any)
+  await begin($, w)
+  theme = 'light'
+  await $.tool.call({ tool: 'Read', file_path: '/x' } as any)
+  await w.clock.settle()
+  expect((await raw($, w)).includes('\x1b[38;2;181;83;47mOpus 5.6')).toBe(true)
 })

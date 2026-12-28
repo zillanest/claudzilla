@@ -326,6 +326,12 @@ const refreshPalette = async ($: EngineInterface) => {
 }
 
 export const register: Register = on => {
+  on('state.set', { plugin: 'primer', key: 'look' }, async ($, e, next) => {
+    const r = await next(e)
+    void refreshPalette($).catch(() => undefined)
+    return r
+  })
+
   on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {
     const result = await next(e)
     for (const wait of SWITCH_WAITS) $.clock.after(wait, () => refreshPalette($).catch(() => undefined))

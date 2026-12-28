@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
+import { osc, refusal } from './theme'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
 
@@ -682,17 +683,97 @@ async function snapshot($: EngineInterface, columns: number | undefined) {
 export const openSlug = (topic: string | undefined, wasOpen: boolean, shown: string) =>
   topic?.trim().toLowerCase() || (wasOpen ? shown : 'start')
 
+type Run = EngineInterface['process']['run']
+
+let interactive = false
+let ending = false
+let paints = 0
+// Writes go one after another, so the reset at exit cannot land before an earlier paint.
+let writing: Promise<unknown> = Promise.resolve()
+
+// Kept once found: the walk takes about 0.1 s, and hooks at exit share a short limit.
+let ttyPath: string | undefined
+// A hook has no /dev/tty: the nearest parent process with a terminal names it.
+const findTty = async (run: Run) => {
+  if (ttyPath) return ttyPath
+  const found = await run(['sh', '-c', `p=$$; while [ "$p" -gt 1 ]; do t=$(ps -o tty= -p $p | tr -d ' '); case "$t" in pts/*|ttys*) echo /dev/$t; exit;; esac; p=$(ps -o ppid= -p $p | tr -d ' '); done`])
+  const tty = found.stdout.trim()
+  return (ttyPath = tty.startsWith('/dev/') ? tty : undefined)
+}
+const send = (run: Run, code: string, tty: string) => run(['sh', '-c', 'printf "$1" > "$2"', 'sh', code, tty])
+
+const paintWith = async (run: Run, background: string) => {
+  const seq = ++paints
+  const stale = () => ending || seq !== paints
+  if (!interactive || stale()) return
+  try {
+    const tty = await findTty(run)
+    if (!tty) return
+    writing = writing.then(() => (stale() ? undefined : send(run, osc(background), tty))).catch(() => undefined)
+    await writing
+  } catch {}
+}
+const resetBackground = async (run: Run) => {
+  await writing
+  const tty = await findTty(run)
+  if (tty) await send(run, osc(undefined), tty)
+}
+
 const applyShared = async ($: EngineInterface) => {
-  const { label, pane } = (await readPalette($)).palette.shared
+  const { label, pane, background } = (await readPalette($)).palette.shared
   HUD.label = label
   paneFill = pane
+  return background
+}
+// /clear, /resume and /branch reset $.state while the module stays.
+let kept = ''
+const configTheme = async ($: EngineInterface) => String((await $.config.list()).find(row => row.key === 'theme')?.value ?? '')
+const writeShown = async ($: EngineInterface) => {
+  kept = await configTheme($)
+  await $.state.set({ plugin: 'primer', key: 'shown' } as const, kept)
 }
 // Only a reopen changes a pane's background, and without focus it leaves the keys where they are.
 const refreshPalette = async ($: EngineInterface) => {
   const was = paneFill
-  await applyShared($)
+  const background = await applyShared($)
   $.ui.invalidate('ui.render')
   if (paneFill !== was && (await $.ui.panes()).some(pane => pane.id === PANE && pane.isPlaced)) await $.ui.open({ id: PANE, title: 'Primer', closeOnEscape: true, backgroundColor: paneFill })
+  await paintWith(argv => $.process.run(argv), background)
+}
+const raiseLook = async ($: EngineInterface) => {
+  const look = (await $.state.get({ plugin: 'primer', key: 'look' } as const)).value ?? 0
+  await $.state.set({ plugin: 'primer', key: 'look' } as const, look + 1)
+}
+let watcher: ReturnType<EngineInterface['clock']['every']> | undefined
+let seenMtime: number | undefined
+let ticking = false
+// A list move in another session changes the theme file.
+const watchTheme = async ($: EngineInterface) => {
+  if (ticking) return
+  ticking = true
+  try {
+    // /clear, /resume and /branch drop the stored value, and no hook is sure to run.
+    if (kept && (await $.state.get({ plugin: 'primer', key: 'shown' } as const)).value === undefined) await $.state.set({ plugin: 'primer', key: 'shown' } as const, kept)
+    const dir = (await $.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)) || `${(await $.env.get('HOME').catch(() => undefined)) ?? ''}/.claude`
+    const mtime = (await $.fs.stat(`${dir}/themes/claudzilla.json`).catch(() => undefined))?.mtimeMs
+    if (mtime === undefined) return
+    const was = seenMtime
+    seenMtime = mtime
+    if (was === undefined || was === mtime || kept !== 'custom:claudzilla') return
+    // Primer's own state.set hooks skip its write of look, so it refreshes here.
+    await refreshPalette($).catch(() => undefined)
+    await raiseLook($)
+  } catch {} finally {
+    ticking = false
+  }
+}
+// The config may hold another session's pick: only a change across the run, or /theme saying so, is this session's.
+const followSwitch = async ($: EngineInterface, command: string, before: string | undefined, picked: boolean) => {
+  const was = kept
+  if (command !== 'reload-plugins' && (picked || (before !== undefined && (await configTheme($).catch(() => before)) !== before))) await writeShown($).catch(() => undefined)
+  await refreshPalette($).catch(() => undefined)
+  // The others read `shown` on the same waits, maybe before this write.
+  if (kept !== was) await raiseLook($)
 }
 
 export const register: Register = on => {
@@ -720,20 +801,64 @@ export const register: Register = on => {
       built.ui.invalidate('ui.render')
     }
 
-    return { ...built, primer: { open } }
+    const setTheme = async (text: string) => {
+      const dir = (await built.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)) || `${(await built.env.get('HOME').catch(() => undefined)) ?? ''}/.claude`
+      const file = `${dir}/themes/claudzilla.json`
+      const stat = await built.fs.stat(file, { resolve: true }).catch(() => undefined)
+      // The clone root is three levels above the linked claudzilla-update.sh, which primer always links: hooks, claude, root.
+      const guard = await built.process.run(['realpath', `${dir}/hooks/claudzilla-update.sh`]).catch(() => undefined)
+      const clone = guard?.exitCode === 0 ? guard.stdout.trim().split('/').slice(0, -3).join('/') : ''
+      if (!stat || !clone) return { refused: 'run ./install.sh' }
+      const refused = refusal(stat, clone)
+      if (refused) return { refused }
+      // Profiles can share the folder, so each write has its own temp name.
+      const tmp = `${dir}/themes/.claudzilla.json.${Math.random().toString(36).slice(2)}`
+      let moved = false
+      try {
+        await built.fs.write(tmp, text)
+        moved = (await built.process.run(['mv', '-f', tmp, file])).exitCode === 0
+      } catch {}
+      if (!moved) {
+        await built.process.run(['rm', '-f', tmp]).catch(() => undefined)
+        return { refused: `Could not write ${file}.` }
+      }
+      // The file is saved, so a failed signal is no refusal.
+      try {
+        const look = (await built.state.get({ plugin: 'primer', key: 'look' } as const)).value ?? 0
+        await built.state.set({ plugin: 'primer', key: 'look' } as const, look + 1)
+      } catch {}
+      return { saved: true as const }
+    }
+    const paint = (background: string) => paintWith(argv => built.process.run(argv), background)
+
+    return { ...built, primer: { open, setTheme, paint } }
   })
 
   on('command.run', { command: SWITCH_COMMANDS }, async ($, e, next) => {
+    const before = await configTheme($).catch(() => undefined)
     const result = await next(e)
-    for (const wait of SWITCH_WAITS) $.clock.after(wait, () => refreshPalette($).catch(() => undefined))
+    // The text covers a pick of the value the config already holds.
+    const picked = e.command === 'theme' && !!(result as { text?: string } | undefined)?.text?.startsWith('Theme set to')
+    const follow = () => followSwitch($, e.command, before, picked).catch(() => undefined)
+    await follow()
+    for (const wait of SWITCH_WAITS) $.clock.after(wait, follow)
     return result
   })
 
   on('session.start', async ($, e, next) => {
     handing = false
     await t.start(traceIo($))
-    await applyShared($)
-    await $.command.register({ name: 'claudzilla', description: 'The claudzilla guide, one section at a time', argumentHint: '[topic | tour | report [what happened] | compact | doctor [fix] | handoff [ask] | experimental [id on|off] | cost [session-id | all [--since d] [--until d] [--project p]]]', immediate: true })
+    interactive = e.isInteractive !== false
+    ending = false
+    const background = await applyShared($)
+    // A stored value means a module reload, and the config may hold another session's pick.
+    const stored = (await $.state.get({ plugin: 'primer', key: 'shown' } as const).catch(() => undefined))?.value
+    if (stored) kept = stored
+    else await writeShown($).catch(() => undefined)
+    await paintWith(argv => $.process.run(argv), background)
+    watcher?.cancel()
+    watcher = interactive ? $.clock.every(1000, () => void watchTheme($)) : undefined
+    await $.command.register({ name: 'claudzilla', description: 'The claudzilla guide, one section at a time', argumentHint: '[topic | theme | tour | report [what happened] | compact | doctor [fix] | handoff [ask] | experimental [id on|off] | cost [session-id | all [--since d] [--until d] [--project p]]]', immediate: true })
     await $.command.register({ name: 'claudzilla-guide', description: 'Open the claudzilla guide, or a topic in it', argumentHint: '[topic]', immediate: true })
     await $.command.register({ name: 'claudzilla-worlds', description: 'Open the Worlds part of the guide', immediate: true })
     await $.command.register({ name: 'claudzilla-handoff', description: 'Start fresh with a note from this session', argumentHint: '[ask]', immediate: true })
@@ -793,12 +918,26 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
+    // /clear and /resume keep the process, and its background, going.
+    if (e.reason !== 'clear' && e.reason !== 'resume') {
+      ending = true
+      watcher?.cancel()
+      if (interactive) await resetBackground(argv => $.process.run(argv)).catch(() => undefined)
+    }
     await t.flush(traceIo($))
 
     return next(e)
   })
 
-  on('command.run', { command: ['claudzilla', 'claudzilla-handoff', 'claudzilla-guide', 'claudzilla-worlds'] }, async ($, e) => {
+  on('command.run', { command: ['claudzilla', 'claudzilla-handoff', 'claudzilla-guide', 'claudzilla-worlds'] }, async ($, e, next) => {
+    // Chamberlain answers `theme`; without it nothing does.
+    if (e.command === 'claudzilla' && /^\s*theme\s*$/i.test(e.args)) {
+      // `$.chamberlain` cannot be tested for without calling it, and a call would open Settings.
+      if ((await $.command.list()).some(c => c.name === 'claudzilla-theme')) return next(e)
+      $.ui.toast('Could not open Settings: is chamberlain installed?')
+
+      return {}
+    }
     // The quick commands only open Primer: their words are a topic, never report, compact or handoff.
     const plain = e.command === 'claudzilla-guide' || e.command === 'claudzilla-worlds'
     const ask = plain ? undefined : e.command === 'claudzilla-handoff' ? e.args : /^handoff(\s|$)/i.test(e.args.trim()) ? e.args.trim().slice(7) : undefined

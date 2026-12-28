@@ -151,3 +151,19 @@ test('a switch names no ignored key', async ($, on) => {
   await h.clock.advance(1500)
   expect(h.toasts).toHaveLength(1)
 })
+
+// Stands in for primer, the only plugin that may write `look`.
+const primer = { name: 'primer', register: (on => {
+  on('command.run', { command: 'look' }, async $ => {
+    await $.state.set({ plugin: 'primer', key: 'look' } as const, 1)
+    return { text: 'looked' }
+  })
+}) as Register }
+const look = ($: any) => $.command.run({ command: 'look', args: '', origin: { kind: 'composer' } })
+test('follow: a look change refreshes', { plugins: [primer] }, async ($, on) => {
+  const { h, draws } = await host($, on)
+  h.theme = 'light'
+  await look($)
+  await h.clock.settle()
+  expect(await draws('#6a4fb0')).toBe(true)
+})

@@ -130,6 +130,12 @@ export const register: Register = on => {
     return started
   })
 
+  on('state.set', { plugin: 'primer', key: 'look' }, async ($, e, next) => {
+    const r = await next(e)
+    gather($)
+    return r
+  })
+
   on('session.measure', ($, e, next) => {
     gather($)
     return next(e)

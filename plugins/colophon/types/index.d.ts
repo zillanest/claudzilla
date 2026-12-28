@@ -3,6 +3,7 @@ export type View = { sid: string; now: number; hud: { [key: string]: string | un
 
 declare module 'claude-code' {
   interface PluginState {
+    primer: { look: number; shown: string }
     colophon: { view: View | null; printed: string }
   }
 }
