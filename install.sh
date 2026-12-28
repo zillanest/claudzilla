@@ -29,15 +29,36 @@ save() {  # move $DEST/$1 into this run's backup dir
   mv "$DEST/$1" "$BACKUP/$1"
 }
 
-link() {  # $DEST/$1 -> $REPO/claude/$1
-  local src="$REPO/claude/$1" dst="$DEST/$1"
+drop_parent_link() {  # $1: path; drops its folder's link into the repo, or the file inside would be written there; a dead one is saved
+  local up="$DEST/${1%/*}" repo
+  case $1 in */*) ;; *) return 0 ;; esac
+  [ -L "$up" ] || return 0
+  [ -e "$up" ] || { save "${1%/*}"; return 0; }
+  repo=$(cd "$REPO" && pwd -P)
+  case "$(cd "$up" && pwd -P)/" in "$repo/"*) rm "$up" ;; esac
+}
+
+link() {  # $DEST/$1 -> $REPO/claude/${2:-$1}
+  local src="$REPO/claude/${2:-$1}" dst="$DEST/$1"
   [ "$(readlink "$dst" 2>/dev/null || true)" = "$src" ] && return 0
-  # a folder an older version linked whole: drop it, or the file inside would be saved out of the repo; a dead one is saved
-  local up="${dst%/*}"
-  case $1 in */*) if [ -L "$up" ]; then if [ "$up" -ef "${src%/*}" ]; then rm "$up"; elif [ ! -e "$up" ]; then save "${1%/*}"; fi; fi ;; esac
+  drop_parent_link "$1"
   mkdir -p "$(dirname "$dst")"
   if [ -e "$dst" ] || [ -L "$dst" ]; then save "$1"; fi
   ln -s "$src" "$dst"
+}
+
+copy() {  # $REPO/claude/$1 -> $DEST/$1, a real file claudzilla rewrites at runtime
+  local src="$REPO/claude/$1" dst="$DEST/$1" name
+  drop_parent_link "$1"
+  mkdir -p "$(dirname "$dst")"
+  if [ -L "$dst" ]; then rm "$dst"   # never write through a link
+  elif [ -e "$dst" ]; then
+    name=$(node -p 'try{String(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).name)}catch{""}' "$dst")
+    case $name in claudzilla) ;; "claudzilla · "*) return 0 ;; *) save "$1" ;; esac
+  fi
+  # An open session reads this file, so it changes in one step.
+  cp "$src" "$dst.$$"
+  mv -f "$dst.$$" "$dst"
 }
 
 # Repo wins on scalars, objects merge key by key, arrays union - so keys a
@@ -118,6 +139,10 @@ all_parts() { node -p 'Object.keys(require(process.argv[1])).filter(p=>p!="prime
 
 part_links() {  # $@: parts; prints their links plus the primer's
   node -p 'const m=require(process.argv[1]);[...process.argv.slice(2),"primer"].flatMap(p=>m[p].links||[]).join(" ")' "$REPO/parts.json" "$@"
+}
+
+part_copies() {  # $@: parts; prints their copies plus the primer's
+  node -p 'const m=require(process.argv[1]);[...process.argv.slice(2),"primer"].flatMap(p=>m[p].copies||[]).join(" ")' "$REPO/parts.json" "$@"
 }
 
 # shortcut: maps pre-v1.6 part and plugin names; the updater can jump any older version to the newest tag
@@ -225,9 +250,18 @@ unlink_part() {  # $1: part; drops its links only while they still point into th
   done
 }
 
+drop_copy() {  # $1: path; removes claudzilla's own copy, never a link or a file in the repo
+  [ -f "$DEST/$1" ] && [ ! -L "$DEST/$1" ] || return 0
+  node -e '
+const fs=require("fs"),[f,repo]=process.argv.slice(1);
+if(fs.realpathSync(f).startsWith(fs.realpathSync(repo)+"/"))process.exit(0);
+let n;try{n=JSON.parse(fs.readFileSync(f,"utf8")).name}catch{}
+if(n==="claudzilla"||String(n).startsWith("claudzilla · "))fs.rmSync(f)' "$DEST/$1" "$REPO"
+}
+
 drop_retired() {  # links to files that no part lists anymore; same rule as unlink_part
   local f
-  for f in hud hooks/md-display.pl hooks/delegate-nudge.mjs; do
+  for f in hud hooks/md-display.pl hooks/delegate-nudge.mjs themes/claudzilla.json; do
     case "$(readlink "$DEST/$f" 2>/dev/null || true)" in "$REPO/claude/"*) rm -f "$DEST/$f" ;; esac
   done
 }
@@ -639,6 +673,7 @@ uninstall() {
   if [ -f "$DEST/.claudzilla-base.json" ] && [ -f "$DEST/settings.json" ]; then echo '{}' > "$DEST/.settings.base.claudzilla"; merge_settings "$DEST/.settings.base.claudzilla"; rm -f "$DEST/.settings.base.claudzilla"; fi
   for p in $ALL_PARTS primer; do unlink_part "$p"; done
   drop_retired
+  for f in $(part_copies $ALL_PARTS); do drop_copy "$f"; done
   PICKED="" keybindings
   ids=$(node -p 'Object.values(require(process.argv[1])).flatMap(p=>p.plugins||[]).filter(i=>i.endsWith("@claudzilla")).join(" ")' "$REPO/parts.json")
   ids="$ids $(node -p 'try{(require(process.argv[1]).plugins||[]).join(" ")}catch{""}' "$rec" 2>/dev/null)"
@@ -720,7 +755,10 @@ main() {
   if picked hud && { [ "$FULL" = 1 ] || [ "$ran" = 1 ] || { [ "$fresh" = 1 ] && [ "$CHOSEN" = 1 ]; }; }; then FONT_NEW=1; fi
   [ "$OFFLINE" = 1 ] || ! picked rtk || deps_rtk
   check_settings
-  for f in $(part_links $PICKED); do link "$f"; done
+  for f in $(part_links $PICKED); do
+    case $f in claudzilla-themes) link "$f" themes ;; *) link "$f" ;; esac
+  done
+  for f in $(part_copies $PICKED); do copy "$f"; done
   if picked core; then [ -e "$DEST/CLAUDE.local.md" ] || : > "$DEST/CLAUDE.local.md"; fi
   base=$(base_for $PICKED) || exit 1
   merge_settings "$base"

@@ -7,7 +7,6 @@
     "rest": true
   },
   "hud": {
-    "links": ["themes/claudzilla.json"],
     "keys": ["theme", "env.COLORTERM", "env.CLAUDE_CODE_TMUX_TRUECOLOR"],
     "plugins": ["colophon@claudzilla"]
   },
@@ -27,6 +26,6 @@
   "byline": { "plugins": ["byline@claudzilla"] },
   "ledger": { "plugins": ["ledger@claudzilla"] },
   "envoy": { "plugins": ["envoy@claudzilla"] },
-  "primer": { "plugins": ["primer@claudzilla"], "links": ["hooks/claudzilla-update.sh", "skills/claudzilla-report", "skills/claudzilla-compact", "skills/claudzilla-tour", "palettes/dark.json", "palettes/light.json"], "hooks": ["claudzilla-update.sh"] },
+  "primer": { "plugins": ["primer@claudzilla"], "links": ["hooks/claudzilla-update.sh", "skills/claudzilla-report", "skills/claudzilla-compact", "skills/claudzilla-tour", "palettes/dark.json", "palettes/light.json", "claudzilla-themes"], "copies": ["themes/claudzilla.json"], "hooks": ["claudzilla-update.sh"] },
   "chamberlain": { "plugins": ["chamberlain@claudzilla"] }
 }
