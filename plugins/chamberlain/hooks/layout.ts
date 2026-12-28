@@ -111,10 +111,10 @@ export function rowLayout(row: Row, state: { value: unknown; start: unknown; sel
   }
   let spans: Span[] = []
   if (row.kind === 'pick') {
-    // Blanks hold the ‹ › cells, as on a number row. A long name slides left, then is cut, so both arrows stay.
+    // A long name slides left, then is cut, so both arrows stay.
     const min = NAME_COL + full.length + 2
     const text = cut(label(value), width - 2 - min - 6)
-    const val = selected ? `‹  ${text}  ›` : `   ${text}   `
+    const val = `‹  ${text}  ›`
     spans = centred([{ text: val, style: now, bold: true }], [], Math.max(min, Math.min(valueCol, width - 2 - val.length)))
   } else if (row.kind === 'list') {
     spans = centred([{ text: 'edit file', style: 'faint' }], [])
