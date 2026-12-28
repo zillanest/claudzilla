@@ -2,7 +2,7 @@
 
 A settings pane: every claudzilla setting, with all its choices on its row, beside the chat.
 
-Open it with alt+s, the Settings button on the margin rail's top row, or `/claudzilla-settings`. The pane docks in the side panel until you press Escape, twice if you clicked the list. Click a choice to save it, or click the list once and each key press saves one value.
+Open it with alt+s, the Settings button on the margin rail's top row, or `/claudzilla-settings`. The pane docks in the side panel until you press Escape, twice if you clicked the list. The arrow keys work as soon as it opens: up and down move, left and right change and save a value. A click on a choice saves it too.
 
 - **Theme:** on the `theme` row, `←` and `→` switch to the previous or next theme and save it at once. Enter or a click on the name opens a list of themes, and so do `/claudzilla-theme`, `/claudzilla theme` and, while claudzilla's theme is active, `/theme`. In the list, arrow keys try a theme, Enter keeps it and Esc undoes it.
 - **Where it saves:** a pane edit never writes a file your project commits. A value shared with your project goes to `.claude/claudzilla.local.json`, and a default for all projects goes to `~/.claude/claudzilla.json`. `allowMain` is meant for one repo, so turning it on writes the repo's `.claude/claudzilla.local.json`.

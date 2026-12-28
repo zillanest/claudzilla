@@ -15,6 +15,8 @@ export type BodyProps = {
   wheel: { seq: number; by: number; at?: { column: number; row: number } }
   // A request to select a row, under a new `seq` per request; the Client applies each once.
   focus?: { path: string; seq: number }
+  // The newest keys the pane heard with no click on the list; the Client applies each once.
+  keys: { seq: number; key: string }[]
   // The theme list is over the body: keys and clicks here change no setting.
   popup: boolean
 }
