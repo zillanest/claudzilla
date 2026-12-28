@@ -104,9 +104,9 @@ test("block fills the pane less 1 cell each side, as margin's pad", () => {
 })
 test('entries: gap, rule, title before every section but the first', () => {
   const e = entries(rows)
-  expect(e[0]).toEqual({ kind: 'title', section: 'STATUS LINE' })
+  expect(e[0]).toEqual({ kind: 'title', section: 'THEME' })
   const titles = e.map((x, i) => (x.kind === 'title' ? i : -1)).filter(i => i > 0)
-  expect(titles).toHaveLength(5)
+  expect(titles).toHaveLength(6)
   for (const i of titles) {
     expect(e[i - 2]).toEqual({ kind: 'gap' })
     expect(e[i - 1]).toEqual({ kind: 'rule' })
@@ -115,7 +115,8 @@ test('entries: gap, rule, title before every section but the first', () => {
 })
 test('footer and cards are exact', () => {
   expect(FOOTER).toBe('↑↓ move  ←→ change  ⏎ toggle  esc close')
-  expect(Object.keys(CARD)).toEqual(['STATUS LINE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD'])
+  expect(Object.keys(CARD)).toEqual(['THEME', 'STATUS LINE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD'])
+  expect(CARD.THEME).toBe('The text colours and the terminal background, which change together.')
   expect(CARD['STATUS LINE']).toBe('The rows under the prompt box: model, context, usage limits, git and the session.')
   expect(CARD.EXPERIMENTAL).toBe('Features still being tried out. Each row turns one on or off.')
   expect(CARD.HERALD).toBe('Session names, and how long its toasts show: updates, usage limits, context, a cooling cache and waiting sessions.')
@@ -260,4 +261,14 @@ test('a later row says Claude Code applies its part after the next update', () =
   const text = (v: View) => detailRows(row('ballot.suggestion'), v, 65).map(d => d.text)
   expect(text(view({ value: 'both', later: true }))).toContain("Claude Code's own part applies after the next update.")
   expect(text(view({ value: 'both' }))).not.toContain("Claude Code's own part applies after the next update.")
+})
+test('theme row draws the value and ▸, with no default or writes line', () => {
+  const l = rowLayout(row('theme'), st('claudzilla'), 65, COL)
+  expect(l.text).toContain('claudzilla  ▸')
+  expect(style(l, '▸')).toBe('faint')
+  expect(style(rowLayout(row('theme'), st('dark', { selected: true }), 65, COL), 'dark')).toBe('claude')
+  // A long name moves left, then is cut, so the ▸ stays.
+  expect(rowLayout(row('theme'), st('claudzilla · mine.json'), 40, COL).text).toContain('claudzilla · mine.json  ▸')
+  expect(rowLayout(row('theme'), st('claudzilla · mine.json'), 24, COL).text).toMatch(/^  theme  claudzill.*…  ▸$/)
+  expect(detailRows(row('theme'), view({ value: 'dark', writes: '' }), 65)).toEqual([{ label: 'applies', text: 'now, in every open session of this profile that shows this theme' }])
 })

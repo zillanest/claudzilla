@@ -1,9 +1,9 @@
 export type Layer = 'machine' | 'shared' | 'local'
-export type Section = 'STATUS LINE' | 'EXPERIMENTAL' | 'HERALD' | 'FOLIO' | 'BALLOT' | 'RULES GUARD'
+export type Section = 'THEME' | 'STATUS LINE' | 'EXPERIMENTAL' | 'HERALD' | 'FOLIO' | 'BALLOT' | 'RULES GUARD'
 export type Row = {
   path: string
   section: Section
-  kind: 'bool' | 'choice' | 'number' | 'list'
+  kind: 'bool' | 'choice' | 'number' | 'list' | 'pick'
   choices?: unknown[]
   noun?: 'word' | 'phrase'
   range?: { min: number; max: number; step: number }
@@ -15,12 +15,15 @@ export type Row = {
 }
 export type Experimental = { id: string; description: string; on: boolean; default: boolean; since?: string; defaultSince?: string | null }
 
-export const SECTIONS: Section[] = ['STATUS LINE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD']
+export const SECTIONS: Section[] = ['THEME', 'STATUS LINE', 'EXPERIMENTAL', 'HERALD', 'FOLIO', 'BALLOT', 'RULES GUARD']
 
 const LAYERS: Layer[] = ['local', 'shared', 'machine']
 const toast = (key: string, description: string, def: number): Row => ({
   path: `herald.${key}`, section: 'HERALD', kind: 'number', range: { min: 0, max: 60, step: 1 }, default: def, description, applies: 'next session', machineOnly: false,
 })
+
+// Not a claudzilla.json key: the theme file holds it.
+export const THEME_ROW: Row = { path: 'theme', section: 'THEME', kind: 'pick', default: 'claudzilla', description: 'Text colours and terminal background, changed together.', applies: 'now', machineOnly: true }
 
 export const SMALL_TABLE: Row[] = [
   { path: 'hud.layout', section: 'STATUS LINE', kind: 'choice', choices: ['full', 'compact', 'minimal'], default: 'full', description: 'full is 5 rows, compact 3 rows on a wide terminal, minimal 1 row.', applies: 'next status line redraw', machineOnly: true },
@@ -47,6 +50,7 @@ export function valid(row: Row, v: unknown): boolean {
   if (row.path === 'rulesGuard.compactNudge') return Number.isInteger(v) && (v as number) >= 0
   if (row.path === 'rulesGuard.coldCompact') return typeof v === 'number' && v >= 0
   switch (row.kind) {
+    case 'pick': return false
     case 'bool': return typeof v === 'boolean'
     case 'choice': return !!row.choices?.includes(v)
     case 'number': return typeof v === 'number' && Number.isFinite(v) && v >= 0
@@ -100,6 +104,7 @@ export const focusPathFor = (rows: Row[], path: string): string | undefined =>
 
 export function rowsFrom(describe: Omit<Row, 'section'>[], experimental: Experimental[], release = ''): Row[] {
   const rows: Row[] = [
+    THEME_ROW,
     ...experimental.map((e): Row => ({ path: `experimental.${e.id}`, section: 'EXPERIMENTAL', kind: 'bool', default: e.default, description: e.description, applies: 'next session', machineOnly: true, ...stageOf(e, release) })),
     ...describe.map((d): Row => ({ ...d, section: 'RULES GUARD' })),
     ...SMALL_TABLE,

@@ -1,0 +1,536 @@
+import type { Register } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
+
+import { register } from '../hooks/register'
+import { DESCRIBE, EXPERIMENTAL } from './fixtures'
+
+const FILE = '/cfg/themes/claudzilla.json'
+const CLAUDZILLA_BG = '#000000'
+// Odd spacing: a restore must put back these bytes, not a rewrite of them.
+const BEFORE = '{ "name":"claudzilla",\n\n  "base": "dark" }\n'
+const ok = (stdout = '', exitCode = 0) => ({ value: { exitCode, stdout, stderr: '' } }) as any
+
+// Stands in for primer; each call leaves through `process.run`, where the test sees and holds it.
+const primer = { name: 'primer', register: (on => {
+  on('engine.create', async (_$, e, next) => {
+    const built = await next(e)
+    const setTheme = async (text: string) => {
+      const out = await built.process.run(['setTheme', text])
+      return out.exitCode ? { refused: out.stdout } : { saved: true as const }
+    }
+    const paint = async (background: string) => void (await built.process.run(['paint', background]))
+    return { ...built, primer: { setTheme, paint } } as never
+  })
+  on('command.run', { command: 'primer-shown' }, async ($, e: any) => {
+    await $.state.set({ plugin: 'primer', key: 'shown' } as never, e.args as never)
+    await $.state.set({ plugin: 'primer', key: 'look' } as never, 1 as never)
+    return { text: '' }
+  })
+}) as Register }
+
+type On = Parameters<TestBody>[1]
+type $ = Parameters<TestBody>[0]
+
+async function setup($: $, on: On, more: Record<string, string> = {}, bodyRows = 40) {
+  const files: Record<string, string> = {
+    [FILE]: BEFORE,
+    '/cfg/palettes/light.json': '{"shared":{"background":"#ffffff"}}',
+    '/cfg/claudzilla-themes/claudzilla.json': JSON.stringify({ name: 'claudzilla', base: 'dark', overrides: { claude: '#111111' } }),
+    ...more,
+  }
+  const h = { files, writes: [] as string[], paints: [] as string[], toasts: [] as string[], commands: [] as string[], theme: 'custom:claudzilla', link: false, gate: undefined as undefined | (() => void), hold: false }
+  on('env.get', (_, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }) as any)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.end', () => ({ sessionId: 's1' }) as any)
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('command.run', (_, e: any) => (h.commands.push(e.command), { text: 'ran' }) as any)
+  on('config.list', () => ({ value: [{ key: 'theme', value: h.theme }] }) as any)
+  on('process.run', async (_, e: any) => {
+    const [a0, a1] = e.argv as string[]
+    if (a0 === 'node') return ok(a1?.endsWith('rules-guard.mjs') ? JSON.stringify(DESCRIBE) : JSON.stringify(EXPERIMENTAL))
+    // Only the link the primer part makes: `core` may be absent.
+    if (a0 === 'realpath') return a1!.endsWith('/hooks/claudzilla-update.sh') ? ok('/clone/claude/hooks/claudzilla-update.sh\n') : ok('', 1)
+    if (a0 === 'setTheme') {
+      if (h.hold) { h.hold = false; await new Promise<void>(done => { h.gate = done }) }
+      h.writes.push(a1!)
+      files[FILE] = a1!
+    }
+    if (a0 === 'paint') h.paints.push(a1!)
+    return ok('', a0 === 'git' ? 1 : 0)
+  })
+  on('fs.read', (_, e: any) => { if (e.path in files) return { value: files[e.path] } as any; throw new Error('ENOENT') })
+  on('fs.stat', (_, e: any) => {
+    if (e.path in files) return { value: { isLink: e.path === FILE && h.link, realPath: e.path } } as any
+    throw new Error('ENOENT')
+  })
+  on('fs.list', (_, e: any) => ({
+    value: Object.keys(files).filter(p => p.startsWith(`${e.path}/`)).map(p => ({ name: p.slice(e.path.length + 1), kind: p.includes('linked') ? 'other' : 'file', size: 1, mtimeMs: 0 })),
+  }) as any)
+  on('ui.open', () => ({ value: { isPlaced: true } }) as any)
+  on('ui.panes', () => ({ value: [{ id: 'chamberlain', isPlaced: true, isShown: true }] }) as any)
+  const closed: unknown[] = []
+  on('ui.close', (_, e: any) => (closed.push(e.origin.kind), { value: undefined }) as any)
+  on('ui.focus', { plugin: '*' } as never, () => ({ value: {} }) as any)
+  on('ui.toast', (_, e: any) => (h.toasts.push(e.text ?? e.message), { value: undefined }) as any)
+  const clock = mock.clock(on, { now: 0 })
+  await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ plugin: 'chamberlain', surface: 'terminal', component: 'Pane', requestId: 'chamberlain', props: { placement: 'dock', bodyColumns: 100, scroll: { bodyRows } } as any })
+  await ui.resize({ columns: 100, rows: 40 })
+  const settle = async () => { for (let i = 0; i < 20; i++) await clock.advance(0) }
+  const open = async () => { await ui.post({ popup: true }); await settle(); await ui.redraw() }
+  const isOpen = async () => (await ui.find({ key: 'popup' })) !== undefined
+  const rows = async () => (await ui.findAll({ type: 'Button' })).map(b => b.props as any).filter(p => !['enter keep', 'esc undo'].includes(p.label))
+  const labels = async () => (await rows()).map(p => p.label.slice(2))
+  const move = async (label: string) => {
+    await $.ui.focus({ component: 'Pane', requestId: 'chamberlain', plugin: 'chamberlain', element: `pick:${label}`, origin: { kind: 'person' } } as any)
+    await settle()
+  }
+  const press = async (key: string) => { await ui.press({ key }); await settle() }
+  // The `esc undo` button.
+  const undo = () => ui.press({ key: 'undo' })
+  const release = async () => { h.gate!(); await settle() }
+  const picked = () => h.writes.map(t => JSON.parse(t).name ?? t)
+  return Object.assign(h, { ui, clock, closed, open, isOpen, rows, labels, move, press, undo, settle, release, picked })
+}
+
+const USER = { '/cfg/themes/zed.json': '{"base":"light","overrides":{"claude":"#222222"}}', '/cfg/themes/bad.json': '{ nope', '/cfg/themes/list.json': '[1]' }
+
+test('popup: the list is claudzilla, Dark, Light, then user files by name, and a broken file is invalid', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, USER)
+  await h.open()
+  expect(await h.labels()).toEqual(['claudzilla', 'Dark', 'Light', 'bad.json', 'list.json', 'zed.json'])
+  expect((await h.rows()).filter(p => p.dimColor).map(p => p.label.slice(2))).toEqual(['bad.json', 'list.json'])
+  expect((await h.rows()).map(p => p.label[0])).toEqual(['✓', ' ', ' ', ' ', ' ', ' '])
+})
+test('popup: ruling 9, an invalid row previews nothing and cannot be kept', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, USER)
+  await h.open()
+  await h.move('bad.json')
+  await h.press('pick:bad.json')
+  await h.press('keep')
+  expect(h.writes).toEqual([])
+  expect(await h.isOpen()).toBe(true)
+})
+test('popup: a move previews the pick and paints its background, and the mark stays', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Light')
+  await h.ui.redraw()
+  expect(JSON.parse(h.files[FILE]!)).toEqual({ name: 'claudzilla · Light', base: 'light', overrides: {} })
+  expect(h.paints).toEqual(['#ffffff'])
+  expect((await h.rows())[0]!.label).toBe('✓ claudzilla')
+})
+test('popup: a move during a running write waits, and only the newest is written', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  h.hold = true
+  await h.move('Dark')
+  await h.move('Light')
+  await h.move('claudzilla')
+  expect(h.writes).toEqual([])
+  await h.release()
+  // The queued write starts after the release returns.
+  for (let n = 0; n < 500 && h.writes.length < 2; n++) await h.clock.advance(0)
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla'])
+})
+// The test kit raises no `ui.close` of the person, so these call the hooks themselves over a hand-made `$`.
+function direct() {
+  const files: Record<string, string> = { [FILE]: BEFORE, '/cfg/claudzilla-themes/claudzilla.json': '{"base":"dark"}' }
+  const hooks: Record<string, any> = {}
+  register(((event: string, a: unknown, b?: unknown) => { hooks[event] ??= b ?? a }) as never, {} as never)
+  const h = { files, writes: [] as string[], passed: 0, opens: 0, toasts: [] as string[], reads: [] as string[], holdRead: '', failRead: 0, hold: false, gate: undefined as undefined | (() => void) }
+  const $: any = {
+    env: { get: async (name: string) => (name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined) },
+    state: { get: async () => ({ value: 'custom:claudzilla' }) },
+    config: { list: async () => [] },
+    settings: { read: async () => undefined },
+    session: { cwd: async () => '/proj' },
+    process: { run: async (argv: string[]) => ({ exitCode: argv[0] === 'git' ? 1 : 0, stdout: argv[0] === 'realpath' ? '/clone/claude/hooks/claudzilla-update.sh' : '[]' }) },
+    fs: {
+      read: async (path: string) => {
+        h.reads.push(path)
+        if (path === h.holdRead) { h.holdRead = ''; await new Promise<void>(done => { h.gate = done }) }
+        // The nth read of the theme file from now fails.
+        if (path === FILE && h.failRead && --h.failRead === 0) throw new Error('EIO')
+        if (path in files) return files[path]
+        throw new Error('ENOENT')
+      },
+      stat: async (path: string) => ({ isLink: false, realPath: path }),
+      list: async () => [],
+    },
+    ui: { open: async () => (h.opens++, { isPlaced: true }), close: async () => {}, focus: async () => ({}), invalidate: () => {}, toast: (text: string) => h.toasts.push(text), panes: async () => [] },
+    clock: { after: () => {} },
+    primer: {
+      setTheme: async (text: string) => {
+        if (h.hold) { h.hold = false; await new Promise<void>(done => { h.gate = done }) }
+        h.writes.push(text)
+        files[FILE] = text
+        return { saved: true }
+      },
+      paint: async () => {},
+    },
+  }
+  const settle = async () => { for (let i = 0; i < 1000; i++) await Promise.resolve() }
+  const open = () => hooks['ui.message']($, { data: { popup: true } }, async () => ({})) as Promise<any>
+  const isOpen = async () => (await hooks['ui.message']($, { data: { outside: false, edits: [] } }, async () => ({}))).props.popup as boolean
+  const move = async (label: string) => { await hooks['ui.focus']($, { element: `pick:${label}`, origin: { kind: 'person' } }, async () => ({})); await settle() }
+  const close = (kind: string) => hooks['ui.close']($, { id: 'chamberlain', origin: { kind } }, async () => { h.passed++ }) as Promise<any>
+  const release = async () => { h.gate!(); await settle() }
+  const picked = () => h.writes.map(t => JSON.parse(t).name ?? t)
+  const message = (data: object) => hooks['ui.message']($, { data }, async () => ({})) as Promise<any>
+  const end = () => hooks['session.end']($, { reason: 'other' }, async () => ({})) as Promise<any>
+  return Object.assign(h, { open, isOpen, move, close, release, settle, picked, message, end })
+}
+
+test('popup: Esc restores the exact old file and keeps Settings open', async () => {
+  const h = direct()
+  await h.open()
+  await h.move('Dark')
+  expect(await h.close('person')).toEqual({ deny: 'closed the pop-up' })
+  expect(h.files[FILE]).toBe(BEFORE)
+  expect(h.passed).toBe(0)
+  expect(await h.isOpen()).toBe(false)
+})
+test('popup: a plugin close restores, then lets the pane close', async () => {
+  const h = direct()
+  await h.open()
+  await h.move('Dark')
+  await h.close('plugin')
+  expect(h.files[FILE]).toBe(BEFORE)
+  expect(h.passed).toBe(1)
+})
+test('popup: Esc during a running write restores after it, and drops the queued preview', async () => {
+  const h = direct()
+  await h.open()
+  h.hold = true
+  await h.move('Dark')
+  await h.move('Light')
+  const closing = h.close('person')
+  await h.settle()
+  expect(h.writes).toEqual([])
+  await h.release()
+  await closing
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla'])
+  expect(h.files[FILE]).toBe(BEFORE)
+})
+test('popup: ruling 3, a second Esc during the restore closes Settings and restores once', async () => {
+  const h = direct()
+  await h.open()
+  await h.move('Dark')
+  h.hold = true
+  const first = h.close('person')
+  await h.settle()
+  await h.close('person')
+  expect(h.passed).toBe(1)
+  await h.release()
+  await first
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla'])
+})
+test('popup: ruling 2, a reopen during the restore takes the restored file as before', async () => {
+  const h = direct()
+  await h.open()
+  await h.move('Dark')
+  h.hold = true
+  const first = h.close('person')
+  await h.settle()
+  const reopen = h.open()
+  await h.settle()
+  await h.release()
+  await first
+  await reopen
+  await h.move('Light')
+  await h.close('person')
+  expect(h.files[FILE]).toBe(BEFORE)
+})
+test('popup: Esc restores nothing when another session moved the file', async () => {
+  const h = direct()
+  await h.open()
+  await h.move('Dark')
+  h.files[FILE] = '{"name":"claudzilla · Light"}'
+  await h.close('person')
+  expect(h.files[FILE]).toBe('{"name":"claudzilla · Light"}')
+  expect(h.writes).toHaveLength(1)
+})
+test('popup: a second Esc closes Settings', async () => {
+  const h = direct()
+  await h.open()
+  await h.move('Dark')
+  expect(await h.close('person')).toEqual({ deny: 'closed the pop-up' })
+  expect(h.passed).toBe(0)
+  await h.close('person')
+  expect(h.passed).toBe(1)
+})
+type Direct = ReturnType<typeof direct>
+const CLOSES: [string, (h: Direct) => Promise<unknown>][] = [
+  ['Esc', h => h.close('person')],
+  ['a plugin close', h => h.close('plugin')],
+  ['Alt+S', h => h.message({ close: true })],
+  ['a click outside', h => h.message({ outside: true })],
+  ['exit', h => h.end()],
+]
+for (const [name, close] of CLOSES) {
+  test(`openList: ${name} while it reads opens nothing`, async () => {
+    const h = direct()
+    h.holdRead = '/cfg/claudzilla-themes/claudzilla.json'
+    const opening = h.open()
+    await h.settle()
+    await close(h)
+    await h.release()
+    await opening
+    expect(h.opens).toBe(0)
+    expect(await h.isOpen()).toBe(false)
+  })
+  test(`openList: ${name} while an open list opens again stays closed`, async () => {
+    const h = direct()
+    await h.open()
+    h.holdRead = FILE
+    const opening = h.open()
+    await h.settle()
+    await close(h)
+    await h.release()
+    await opening
+    expect(h.opens).toBe(1)
+    expect(await h.isOpen()).toBe(false)
+  })
+}
+test('openList: a theme file that cannot be read toasts and opens nothing', async () => {
+  const h = direct()
+  // lookOf reads it first.
+  h.failRead = 2
+  await h.open()
+  expect(h.toasts).toEqual(['Run ./install.sh to restore the theme file in /cfg.'])
+  expect(h.opens).toBe(0)
+})
+test('openList: the settings files are left to the next draw', async () => {
+  const h = direct()
+  const open = h.open
+  let early: string[] = []
+  h.holdRead = '/cfg/claudzilla-themes/claudzilla.json'
+  const opening = open()
+  await h.settle()
+  early = [...h.reads]
+  await h.release()
+  await opening
+  expect(early).not.toContain('/proj/.claude/claudzilla.json')
+  expect(early.filter(p => p === '/cfg/settings.json')).toEqual([])
+  expect(early).not.toContain('/cfg/claudzilla.json')
+})
+test('popup: a /theme value that lands after the last read closes the list and restores nothing', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Dark')
+  await $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+  await h.clock.advance(1500)
+  await $.command.run({ command: 'primer-shown', args: 'light', origin: { kind: 'composer' } } as any)
+  await h.settle()
+  await h.ui.redraw()
+  expect(await h.isOpen()).toBe(false)
+  await $.session.end({ reason: 'other' } as any)
+  expect(h.writes).toHaveLength(1)
+})
+test('popup: opening again brings the list back to the selected row', { plugins: [primer] }, async ($, on) => {
+  const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`/cfg/themes/u${String(i).padStart(2, '0')}.json`, '{}']))
+  const h = await setup($, on, many)
+  await h.open()
+  await $.ui.scroll({ component: 'Pane', requestId: 'chamberlain', offset: 0, by: 5, bodyRows: 40, contentRows: 40, origin: { kind: 'person' }, pointer: { column: 8, row: 8 } } as any)
+  await h.ui.redraw()
+  await h.open()
+  expect((await h.labels())[0]).toBe('claudzilla')
+})
+test('popup: a long file name is cut to one row, and its key keeps the whole name', { plugins: [primer] }, async ($, on) => {
+  const name = `${'x'.repeat(40)}.json`
+  const h = await setup($, on, { [`/cfg/themes/${name}`]: '{}' })
+  await h.open()
+  const row = (await h.ui.findAll({ type: 'Button' })).find(b => b.key === `pick:${name}`)!
+  expect((row.props as any).label).toBe(`  ${'x'.repeat(29)}…`)
+})
+test('popup: Enter keeps the look and sends no restore', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Dark')
+  await h.press('pick:Dark')
+  await h.ui.redraw()
+  expect(await h.isOpen()).toBe(false)
+  await $.session.end({ reason: 'other' } as any)
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Dark'])
+})
+test('popup: enter keep waits for the running write, drops the queued preview and writes its row', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  h.hold = true
+  await h.move('Dark')
+  await h.move('Light')
+  const kept = h.ui.press({ key: 'keep' })
+  await h.settle()
+  await h.release()
+  await kept
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light'])
+})
+test('popup: esc undo restores the exact old file and paints it', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Dark')
+  await h.undo()
+  await h.settle()
+  await h.ui.redraw()
+  expect(h.files[FILE]).toBe(BEFORE)
+  expect(await h.isOpen()).toBe(false)
+  expect(h.closed).toEqual([])
+  expect(h.paints.at(-1)).toBe(CLAUDZILLA_BG)
+})
+test('popup: a /config with the theme unchanged keeps the list open', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await $.command.run({ command: 'config', args: '', origin: { kind: 'composer' } } as any)
+  await h.clock.advance(1500)
+  await h.ui.redraw()
+  expect(await h.isOpen()).toBe(true)
+})
+test('popup: /theme to another theme closes the list and restores nothing', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Dark')
+  await $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+  h.theme = 'light'
+  await h.clock.advance(1500)
+  await h.ui.redraw()
+  expect(await h.isOpen()).toBe(false)
+  expect(h.writes).toHaveLength(1)
+})
+test('popup: a click outside restores the look', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Dark')
+  await h.ui.pointer({ type: 'down', x: 3, y: 8, button: 'left', in: 'body' })
+  await h.settle()
+  await h.ui.redraw()
+  expect(h.files[FILE]).toBe(BEFORE)
+  expect(await h.isOpen()).toBe(false)
+  expect(h.files['/cfg/claudzilla.json']).toBeUndefined()
+})
+test('popup: Enter or a click on the theme row opens the list, and keys then change no setting', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.ui.key({ key: 'return' })
+  await h.settle()
+  await h.ui.redraw()
+  expect(await h.isOpen()).toBe(true)
+  await h.ui.key({ key: 'down' })
+  await h.ui.key({ key: 'right' })
+  expect(h.files['/cfg/claudzilla.json']).toBeUndefined()
+  await h.undo()
+  await h.settle()
+  const row = (await h.ui.findAll({ type: 'Box', in: 'body' })) as any[]
+  const y = ((row[0].children as any[]).findIndex(c => c.props?.key === 'r:theme'))
+  await h.ui.pointer({ type: 'down', x: 3, y, button: 'left', in: 'body' })
+  await h.settle()
+  await h.ui.redraw()
+  expect(await h.isOpen()).toBe(true)
+})
+test('popup: Alt+S with the pop-up open restores the old look', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Dark')
+  await h.ui.key({ key: 's', meta: true })
+  await h.settle()
+  expect(h.files[FILE]).toBe(BEFORE)
+  expect(h.closed).toEqual(['plugin'])
+})
+test('popup: a linked user theme is listed and picked by its target', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, { '/cfg/themes/linked.json': '{"base":"light"}' })
+  await h.open()
+  expect(await h.labels()).toContain('linked.json')
+  await h.move('linked.json')
+  expect(JSON.parse(h.files[FILE]!)).toEqual({ name: 'claudzilla · linked.json', base: 'light', overrides: {} })
+})
+test('popup: a focus move resets the wheel offset', { plugins: [primer] }, async ($, on) => {
+  const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`/cfg/themes/u${String(i).padStart(2, '0')}.json`, '{}']))
+  const h = await setup($, on, many)
+  await h.open()
+  expect((await h.labels())[0]).toBe('claudzilla')
+  await $.ui.scroll({ component: 'Pane', requestId: 'chamberlain', offset: 0, by: 5, bodyRows: 40, contentRows: 40, origin: { kind: 'person' }, pointer: { column: 8, row: 8 } } as any)
+  await h.ui.redraw()
+  expect((await h.labels())[0]).toBe('u02.json')
+  await h.move('Dark')
+  await h.ui.redraw()
+  expect((await h.labels())[0]).toBe('claudzilla')
+})
+test('popup: exit with the list open restores the look', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Dark')
+  await $.session.end({ reason: 'other' } as any)
+  expect(h.files[FILE]).toBe(BEFORE)
+})
+test('popup: ruling 8, a missing primer shows a refusal and throws nothing', async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Dark')
+  await h.ui.redraw()
+  expect(await h.ui.find({ in: 'body', type: 'Text', text: /update primer/ })).toBeDefined()
+  expect(h.files[FILE]).toBe(BEFORE)
+})
+test('openList: a link in place of the theme file writes nothing', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  h.link = true
+  await h.open()
+  expect(await h.isOpen()).toBe(false)
+  expect(h.writes).toEqual([])
+  expect(h.toasts).toEqual(['Run ./install.sh to restore the theme file in /cfg.'])
+})
+test('openList: another theme toasts and opens the built-in list', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  h.theme = 'dark'
+  await h.open()
+  await h.clock.advance(300)
+  expect(h.toasts).toEqual(['Pick claudzilla once, then run /claudzilla-theme'])
+  expect(h.commands).toEqual(['theme'])
+})
+test('openList: the list opens with no core part', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  expect(await h.isOpen()).toBe(true)
+})
+test('openList: a typed /theme with a linked file toasts and opens the built-in list', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  h.link = true
+  await $.command.run({ command: 'theme', args: '', origin: { kind: 'composer' } } as any)
+  await h.clock.advance(300)
+  expect(h.toasts).toEqual(['Run ./install.sh to restore the theme file in /cfg.'])
+  expect(h.commands).toEqual(['theme'])
+})
+test('openList: the claudzilla command and the row only toast with a linked file', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  h.link = true
+  await $.command.run({ command: 'claudzilla-theme', args: '', origin: { kind: 'composer' } } as any)
+  await h.open()
+  await h.clock.advance(300)
+  expect(h.toasts).toHaveLength(2)
+  expect(h.commands).toEqual([])
+})
+test('popup: a short pane drops the title and the last row, and shows the selected row', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, USER, 5)
+  await h.open()
+  await h.move('Light')
+  await h.ui.redraw()
+  expect(await h.labels()).toEqual(['Dark', 'Light', 'bad.json'])
+  expect(await h.ui.find({ type: 'Text', text: 'Select' })).toBeUndefined()
+  expect(await h.ui.find({ key: 'keep' })).toBeUndefined()
+})
+test('popup: a pane under 5 rows toasts once and shows no list', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, USER, 4)
+  await h.open()
+  await h.ui.redraw()
+  expect(await h.isOpen()).toBe(false)
+  expect(h.toasts).toEqual(['The theme list needs a taller terminal.'])
+  expect(h.writes).toEqual([])
+})
+test('popup: a pane that shrinks under 5 rows closes the list and restores the look', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Light')
+  await h.ui.redraw({ placement: 'dock', bodyColumns: 100, scroll: { bodyRows: 4 } } as any)
+  await h.settle()
+  expect(await h.isOpen()).toBe(false)
+  expect(h.files[FILE]).toBe(BEFORE)
+})
