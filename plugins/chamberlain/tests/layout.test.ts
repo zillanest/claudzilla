@@ -264,7 +264,9 @@ test('a later row says Claude Code applies its part after the next update', () =
 test('theme row always draws the value between ‹ ›, with no default or writes line', () => {
   const at = (value: string, width: number, selected = true) => rowLayout(row('theme'), st(value, { selected }), width, COL)
   expect(at('claudzilla', 65).text).toContain('‹  claudzilla  ›')
-  expect(at('claudzilla', 65).spans.at(-1)?.style).toBe('claude')
+  // The arrows look like a choice that is not picked, the name like the picked one.
+  const looks = at('claudzilla', 65).spans.slice(-3).map(x => [x.style, x.bold ?? false])
+  expect(looks).toEqual([['faint', false], ['claude', true], ['faint', false]])
   // Each arrow takes 3 cells of the pointer; between them is the name.
   const wide = at('claudzilla', 65)
   const left = wide.text.indexOf('‹')
