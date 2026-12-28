@@ -13,7 +13,8 @@ const choicesOf = (row: Row): unknown[] => (row.kind === 'bool' ? [true, false] 
 export const live = (state: State, ack: number): State => (state.edits.some(e => e.seq <= ack) ? { ...state, edits: state.edits.filter(e => e.seq > ack) } : state)
 
 export function shown(path: string, props: BodyProps, state: State): unknown {
-  const edit = state.edits.findLast(e => e.path === path)
+  // A theme edit holds a step, 1 or -1, not the value.
+  const edit = path === 'theme' ? undefined : state.edits.findLast(e => e.path === path)
   if (edit) return edit.value
   return props.views[path]?.value ?? props.rows.find(r => r.path === path)?.default
 }
@@ -39,9 +40,9 @@ export function step(props: BodyProps, state: State, input: Input): State {
   const row = (path: string) => props.rows.find(r => r.path === path)
   const cur = row(state.sel)
   let next: State = { ...state, note: null }
+  const add = (r: Row, value: unknown) => { next = { ...next, seq: next.seq + 1, edits: [...next.edits, { seq: next.seq + 1, path: r.path, value }] } }
   const set = (r: Row, value: unknown) => {
-    if (value === undefined || same(value, shown(r.path, props, state))) return
-    next = { ...next, seq: next.seq + 1, edits: [...next.edits, { seq: next.seq + 1, path: r.path, value }] }
+    if (value !== undefined && !same(value, shown(r.path, props, state))) add(r, value)
   }
   if ('dir' in input && (input.dir === 'up' || input.dir === 'down')) {
     const at = props.rows.findIndex(r => r.path === state.sel)
@@ -49,6 +50,7 @@ export function step(props: BodyProps, state: State, input: Input): State {
     if (to) next.sel = to.path
   } else if (cur && 'dir' in input) {
     if (cur.kind === 'list') next.note = NOTE_LIST
+    else if (cur.kind === 'pick') add(cur, input.dir === 'right' ? 1 : -1)
     else set(cur, stepped(cur, shown(cur.path, props, state), input.dir === 'right' ? 1 : -1))
   } else if (cur && 'key' in input) {
     if (cur.kind === 'list') next.note = input.key === 'enter' ? NOTE_LIST : null
