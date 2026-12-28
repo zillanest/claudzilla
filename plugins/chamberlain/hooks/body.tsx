@@ -9,8 +9,8 @@ import type { Row, Section } from './model'
 
 // `hover`: the row and choice under the pointer since its last move; a key clears it, so one row is lit at a time.
 // `card`: the section whose title name is under the pointer; its card shows only then, never while over the card.
-// `wheelSeq`: the last props.wheel the window took.
-export type S = State & { hover?: { row: string; choice?: number }; card?: string; wheelSeq?: number; focusSeq?: number }
+// `wheelSeq`: the last props.wheel the window took; `keySeq`: the last of props.keys.
+export type S = State & { hover?: { row: string; choice?: number }; card?: string; wheelSeq?: number; focusSeq?: number; keySeq?: number }
 
 const OWN = { claude: 'claude', text: 'text', plain: undefined, warning: 'warning', success: 'success' } as const
 
@@ -24,7 +24,7 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
   const { left, width } = block(surface.columns)
   const column = valueColOf(props.rows, width)
   const first = props.rows[0]
-  const init: S = { sel: first ? first.path : '', off: 0, seq: props.ack, edits: [], note: null, wheelSeq: props.wheel.seq }
+  const init: S = { sel: first ? first.path : '', off: 0, seq: props.ack, edits: [], note: null, wheelSeq: props.wheel.seq, keySeq: props.keys.at(-1)?.seq ?? 0 }
   const current = (): S => live(surface.state ?? init, props.ack) as S
   const height = Math.max(1, Math.min(split, all.length))
   const clampOff = (n: number) => Math.min(Math.max(0, all.length - height), Math.max(0, n))
@@ -54,6 +54,32 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
     }
     surface.setState(state)
   }
+  const apply = (st: S, input: Input): S => {
+    // A key starts from the lit row: after a hover, that is the pointer's.
+    const base = !st.hover ? st : { ...st, sel: st.hover.row }
+    const next = step(props, base, input)
+    const at = all.findIndex(x => x.kind === 'row' && x.row.path === next.sel)
+    const after = { ...base, ...next, hover: 'click' in input ? st.hover : undefined, off: at < 0 ? next.off : scrollReveal(all, st.off, at, height) }
+    surface.setState(after)
+    if (next.edits.length) surface.post({ edits: next.edits as unknown as JsonValue })
+    return after
+  }
+  // A post replaces an undelivered one of the same frame, so it takes the waiting edits along.
+  const openPopup = (st: S) => surface.post({ popup: true, ...(st.edits.length > 0 && { edits: st.edits as unknown as JsonValue }) })
+  const press = (st: S, key: string): S => {
+    if (key === 'up' || key === 'down' || key === 'left' || key === 'right') return apply(st, { dir: key })
+    if (key === 'return' && (st.hover?.row ?? st.sel) === 'theme') openPopup(st)
+    else if (key === 'return') return apply(st, { key: 'enter' })
+    else if (key === ' ' || key === 'space') return apply(st, { key: 'space' })
+    return st
+  }
+  // Keys the pane heard while no click had given them to this module.
+  const heard = props.keys.filter(k => k.seq > (state.keySeq ?? 0))
+  if (heard.length) {
+    for (const k of heard) state = press(state, k.key)
+    state = { ...state, keySeq: heard.at(-1)!.seq }
+    surface.setState(state)
+  }
   // Only a key pulls the selection into view (apply), so the wheel still moves the list.
   const off = clampOff(state.off)
   const shown = all.slice(off, off + height)
@@ -66,25 +92,11 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
   const looksSelected = (row: Row, st: S) =>
     st.hover ? st.hover.row === row.path && st.hover.choice !== undefined && row.kind === 'number' : row.path === st.sel
 
-  const apply = (st: S, input: Input) => {
-    // A key starts from the lit row: after a hover, that is the pointer's.
-    const base = !st.hover ? st : { ...st, sel: st.hover.row }
-    const next = step(props, base, input)
-    const at = all.findIndex(x => x.kind === 'row' && x.row.path === next.sel)
-    surface.setState({ ...base, ...next, hover: 'click' in input ? st.hover : undefined, off: at < 0 ? next.off : scrollReveal(all, st.off, at, height) })
-    if (next.edits.length) surface.post({ edits: next.edits as unknown as JsonValue })
-  }
-  // A post replaces an undelivered one of the same frame, so it takes the waiting edits along.
-  const openPopup = () => surface.post({ popup: true, ...(current().edits.length > 0 && { edits: current().edits as unknown as JsonValue }) })
   surface.onKey(ev => {
     // While the list holds the keys, the Chat binding for alt+s does not fire: the pane closes itself.
     if (ev.meta && ev.key === 's') { surface.post({ close: true, edits: current().edits as unknown as JsonValue }); return }
     if (ev.ctrl || ev.meta || props.popup) return
-    const dir = ev.key === 'up' || ev.key === 'down' || ev.key === 'left' || ev.key === 'right' ? ev.key : undefined
-    if (dir) apply(current(), { dir })
-    else if (ev.key === 'return' && (current().hover?.row ?? current().sel) === 'theme') openPopup()
-    else if (ev.key === 'return') apply(current(), { key: 'enter' })
-    else if (ev.key === ' ') apply(current(), { key: 'space' })
+    press(current(), ev.key)
   })
   surface.onPointer(e => {
     const st = current()
@@ -95,7 +107,7 @@ const Body = (props: BodyProps, surface: ClientSurface<S>) => {
     if (e.type === 'down' && props.popup) surface.post({ outside: true })
     else if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row' && entry.row.path === 'theme' && (choiceOf(entry.row) ?? 1) === 1) {
       surface.setState({ ...st, sel: 'theme', hover: { row: 'theme' } })
-      openPopup()
+      openPopup(st)
     } else if (e.type === 'down' && e.button === 'left' && entry?.kind === 'row') {
       // The click is where the pointer is, even when no move came first (the wheel moved the rows under it).
       const choice = choiceOf(entry.row)

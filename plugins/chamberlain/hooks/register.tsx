@@ -24,7 +24,10 @@ type Files = { layers: Record<Layer, unknown>; texts: Record<Layer, string>; pat
 let paneFill = DEFAULTS.shared.pane
 // The background the pane was last opened with: a draw may read a new paneFill before the refresh does.
 let openedFill = paneFill
-const openArgs = () => ({ ...OPEN, backgroundColor: (openedFill = paneFill) })
+const openArgs = () => {
+  onStop = false
+  return { ...OPEN, backgroundColor: (openedFill = paneFill) }
+}
 let rows: Row[] = []
 let start: Record<string, unknown> = {}
 let version = ''
@@ -50,6 +53,11 @@ let wheelSent = 0
 // A focus request waits here until a plain open clears it, so a pane placed later still applies it.
 let pendingFocus: BodyProps['focus']
 let focusSeq = 0
+// The engine gives a docked Client keys only after a click, so until then the pane's own keys go to it as props.
+const LIST_KEYS = ['up', 'down', 'left', 'right', 'return', 'space']
+let keys: BodyProps['keys'] = []
+// The person tabbed to one of the engine's own stops, such as the close mark: Enter and Space are for it.
+let onStop = false
 // The open theme list. `before` is the file as it was found, `last` this list's own last write, `next` the newest queued preview.
 type List = { entries: ThemeEntry[]; before: string; last?: string; next?: ThemeEntry; mark: number; selected: number; wheel: number }
 let popup: List | undefined
@@ -139,6 +147,7 @@ async function bodyProps($: EngineInterface): Promise<BodyProps> {
     refused,
     ack,
     wheel,
+    keys,
     popup: popup !== undefined,
     ...(pendingFocus && { focus: pendingFocus }),
   }
@@ -417,7 +426,26 @@ export const register: Register = on => {
 
   on('command.describe', { command: 'theme' }, (_$, e, next) => next({ ...e, description: THEME_TEXT }))
 
+  // Answers within the 50 ms the engine waits, so it awaits nothing.
+  on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => {
+    if (e.ctrl || e.meta) return next(e)
+    if (popup) {
+      if (e.key !== 'escape') return next(e)
+      // Left to the engine, this Esc would also hand the keys back to the prompt.
+      closes++
+      void closeList($)
+      return {}
+    }
+    if (!LIST_KEYS.includes(e.key)) return next(e)
+    if (onStop && (e.key === 'return' || e.key === 'space')) return next(e)
+    onStop = false
+    keys = [...keys, { seq: (keys.at(-1)?.seq ?? 0) + 1, key: e.key }].slice(-20)
+    $.ui.invalidate('ui.render')
+    return {}
+  })
+
   on('ui.focus', { requestId: PANE }, async ($, e, next) => {
+    if (e.origin.kind === 'person') onStop = e.element === undefined
     const list = popup
     const at = list && e.origin.kind === 'person' ? list.entries.findIndex(x => `pick:${x.label}` === e.element) : -1
     if (list && at >= 0) {

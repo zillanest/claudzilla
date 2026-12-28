@@ -180,8 +180,10 @@ function direct() {
   const release = async () => { h.gate!(); await settle() }
   const picked = () => h.writes.map(t => JSON.parse(t).name ?? t)
   const message = (data: object) => hooks['ui.message']($, { data }, async () => ({})) as Promise<any>
+  const key = (name: string) => hooks['ui.key']($, { key: name }, async () => { h.passed++; return {} }) as Promise<any>
+  const stop = () => hooks['ui.focus']($, { origin: { kind: 'person' } }, async () => ({})) as Promise<any>
   const end = () => hooks['session.end']($, { reason: 'other' }, async () => ({})) as Promise<any>
-  return Object.assign(h, { open, isOpen, move, close, release, settle, picked, message, end })
+  return Object.assign(h, { open, isOpen, move, close, release, settle, picked, message, end, key, stop })
 }
 
 test('popup: Esc restores the exact old file and keeps Settings open', async () => {
@@ -672,4 +674,33 @@ test('arrows: another theme or a linked file toasts, writes nothing and opens no
   expect(h.toasts).toEqual(['Run ./install.sh to restore the theme file in /cfg.', 'Pick claudzilla once, then run /claudzilla-theme'])
   expect(h.writes).toEqual([])
   expect(h.commands).toEqual([])
+})
+test('keys: the pane takes arrows, Enter and Space for the list, and leaves other keys', async () => {
+  const h = direct()
+  const seen = async () => (await h.message({ edits: [] })).props.keys.map((k: any) => k.key)
+  const before = (await seen()).length
+  for (const key of ['down', 'right', 'return', 'space', 'tab', 'pagedown', 'escape']) await h.key(key)
+  expect((await seen()).slice(before)).toEqual(['down', 'right', 'return', 'space'])
+  expect(h.passed).toBe(3)
+})
+test('keys: with the list open, Esc undoes it and is taken, so the pane keeps the keys', async () => {
+  const h = direct()
+  await h.open()
+  await h.move('Dark')
+  await h.key('down')
+  expect(h.passed).toBe(1)
+  await h.key('escape')
+  await h.settle()
+  expect(h.passed).toBe(1)
+  expect(h.files[FILE]).toBe(BEFORE)
+  expect(await h.isOpen()).toBe(false)
+})
+test('keys: Enter on a stop the person tabbed to, such as the close mark, is left to it until an arrow', async () => {
+  const h = direct()
+  await h.stop()
+  await h.key('return')
+  expect(h.passed).toBe(1)
+  await h.key('down')
+  await h.key('return')
+  expect(h.passed).toBe(1)
 })
