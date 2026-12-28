@@ -46,7 +46,7 @@ test('a peer message draws as a card on the left, dashed to the right edge', asy
   const [box, bottom] = await partsOf(ui)
   expect(await topOf(ui)).toBe('╭─ from bob ─╮')
   expect(await body(ui)).toEqual(['hi'])
-  expect(flat(bottom).replace(' ⧉ Copy ', '')).toBe(`├${'─'.repeat(11)}─┴${'╌'.repeat(66)}`)
+  expect(flat(bottom).replace(' ⧉ Copy ', '')).toBe(`╰${'─'.repeat(11)}─┴${'╌'.repeat(66)}`)
   expect(box.props.marginLeft ?? 0).toBe(0)
 })
 
@@ -111,17 +111,17 @@ test('a message that starts with a slash is still a card', async ($, on) => {
   expect(await body(await card($, '/context'))).toEqual(['/context'])
 })
 
-test('the rail end draws before the time is known', async ($, on) => {
+test('the row under the card is blank before the time is known', async ($, on) => {
   setup(on)
-  expect(flat((await partsOf(await card($, 'hi')))[2])).toBe('│')
+  expect(flat((await partsOf(await card($, 'hi')))[2])).toBe(' ')
 })
 
-test('the time stands at the end of the rail row', async ($, on) => {
+test('the time stands at the end of the row under the card', async ($, on) => {
   setup(on)
   transcript(on, '/t/s.jsonl', [sentRow])
   const ui = await card($, 'hi')
   await ui.find({ type: 'Text', text: stamp(0) })
-  expect(flat((await partsOf(ui))[2])).toBe(`│${stamp(0)}`)
+  expect(flat((await partsOf(ui))[2])).toBe(` ${stamp(0)}`)
 })
 
 test('Copy takes the message without the lines for Claude', async ($, on) => {
@@ -272,12 +272,54 @@ for (const text of ['ping', '/context']) {
   })
 }
 
-test('two peer cards in a row each keep their own rail end', async ($, on) => {
-  session($, on)
-  for (const ui of [await peerRow($, 'm1'), await peerRow($, 'm2')]) {
-    const [, bottom, end] = await partsOf(ui)
-    expect([flat(bottom)[0], flat(end)]).toEqual(['├', '│'])
-  }
+// The card's bottom left corner and the first cell of the row under it.
+const endOf = async (ui: any) => { await ui.redraw(); const [, bottom, end] = await partsOf(ui); return flat(bottom)[0]! + flat(end)[0] }
+
+test('a tool row under a peer card opens its corner to the rail', async ($, on) => {
+  session($, on, 'm1')
+  const ui = await peerRow($, 'm1')
+  await known(ui)
+  expect(await endOf(ui)).toBe('╰ ')
+  await read($, 'r1')
+  expect(await endOf(ui)).toBe('├│')
+})
+
+test('a reply under a peer card opens its corner to the rail', async ($, on) => {
+  session($, on, 'm1')
+  on('ui.render', { component: 'AssistantMessage' }, (_$: any, e: any) => ({ type: 'Text' as const, children: [e.props.text] }))
+  const ui = await peerRow($, 'm1')
+  await known(ui)
+  await said($, 'a1', 'ok')
+  expect(await endOf(ui)).toBe('├│')
+})
+
+test('a peer message waiting in a running turn keeps its corner closed', async ($, on) => {
+  const w = session($, on)
+  await prompt($, 'hi')
+  await w.step()
+  await read($, 'r1')
+  const ui = await peerRow($, 'm1')
+  await read($, 'r2')
+  expect(await endOf(ui)).toBe('╰ ')
+})
+
+test('of two peer cards in a row, only the lower one opens to the rail', async ($, on) => {
+  session($, on, 'm1', 'm2')
+  const cards = [await peerRow($, 'm1'), await peerRow($, 'm2')]
+  await read($, 'r1')
+  expect([await endOf(cards[0]), await endOf(cards[1])]).toEqual(['╰ ', '├│'])
+})
+
+test('a tool row drawn before the transcript names a delivered message still opens its corner', async ($, on) => {
+  const w = session($, on)
+  await prompt($, 'hi')
+  await w.step()
+  const ui = await peerRow($, 'm2')
+  await read($, 'r1')
+  w.file = sentAs('m2')
+  await w.clock.advance(200)
+  await known(ui)
+  expect(await endOf(ui)).toBe('├│')
 })
 
 test("a peer message waiting before the turn's first step leaves ╭ to your prompt", async ($, on) => {

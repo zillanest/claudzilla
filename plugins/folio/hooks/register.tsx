@@ -3704,7 +3704,8 @@ export const register: Register = on => {
       }
     }
     const tag = sent && time ? `${sent} · ${time}` : sent ?? time
-    const corner = peer ? '├' : framedAfter.has(id) || (e.viewport?.isFullscreen && promptReply.has(id)) ? '╭' : '╌'
+    const joined = framedAfter.has(id) || (!!e.viewport?.isFullscreen && promptReply.has(id))
+    const corner = peer ? (joined ? '├' : '╰') : joined ? '╭' : '╌'
     joinNote('card', id, { row: id, corner })
     const Client = 'Client' in elements ? elements.Client : undefined
     let before = lines
@@ -3827,7 +3828,7 @@ export const register: Register = on => {
     )
     // The hover scope covers the card's own cells and Copy, never the ╌ run or blank cells left of the card.
     // Copy keeps one spot before ─╯: the edge left of it clips from its right end, so on a short card Copy covers ┴.
-    // A peer card's ├ stays outside the clip, because the rail runs on from it.
+    // A peer card's corner stays outside the clip, because the rail runs on from it.
     const bottom = !e.viewport?.isFullscreen ? <Text color="promptBorder">{edge}</Text> : peer ? (
       <Box>
         <Box width={w} hover={{ scope: copyKey }}>
@@ -3870,7 +3871,7 @@ export const register: Register = on => {
         {bottom}
         {(tag || peer) && (
           <Box>
-            {peer && <Text color="promptBorder">│</Text>}
+            {peer && <Text color="promptBorder">{joined ? '│' : ' '}</Text>}
             {tag && <Box paddingLeft={Math.max(0, columns - 1 - textCells(tag) - (peer ? 1 : 0))}><Text color={FAINT}>{tag}</Text></Box>}
           </Box>
         )}

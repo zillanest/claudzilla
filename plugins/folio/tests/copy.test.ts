@@ -188,5 +188,5 @@ test("a ref's peek marker is not copied, and its wrapped row still joins", () =>
 })
 
 test("a peer card's frame is not copied", () => {
-  expect(cleanSelection('╭─ from bob ─╮\n│ hi         │\n├────────────┴╌╌╌╌')).toBe('hi')
+  for (const corner of ['├', '╰']) expect(cleanSelection(`╭─ from bob ─╮\n│ hi         │\n${corner}────────────┴╌╌╌╌`)).toBe('hi')
 })
