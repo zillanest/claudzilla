@@ -2,6 +2,7 @@ import type { Register } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
+import { SHOW_FOLDER_SH } from '../hooks/folder'
 import { register } from '../hooks/register'
 import { DESCRIBE, EXPERIMENTAL } from './fixtures'
 
@@ -42,7 +43,7 @@ async function setup($: $, on: On, more: Record<string, string> = {}, bodyRows =
     '/cfg/claudzilla-themes/claudzilla.json': JSON.stringify({ name: 'claudzilla', base: 'dark', overrides: { claude: '#111111' } }),
     ...more,
   }
-  const h = { files, writes: [] as string[], paints: [] as string[], toasts: [] as string[], commands: [] as string[], theme: 'custom:claudzilla', link: false, gate: undefined as undefined | (() => void), hold: false }
+  const h = { files, writes: [] as string[], paints: [] as string[], toasts: [] as string[], commands: [] as string[], theme: 'custom:claudzilla', link: false, gate: undefined as undefined | (() => void), hold: false, runs: [] as { argv: string[]; copy: string }[], exit: 0 }
   on('env.get', (_, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }) as any)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: 's1' }) as any)
@@ -60,6 +61,7 @@ async function setup($: $, on: On, more: Record<string, string> = {}, bodyRows =
       files[FILE] = a1!
     }
     if (a0 === 'paint') h.paints.push(a1!)
+    if (a0 === 'sh') { h.runs.push({ argv: e.argv, copy: files[FILE]! }); return ok('', h.exit) }
     return ok('', a0 === 'git' ? 1 : 0)
   })
   on('fs.read', (_, e: any) => { if (e.path in files) return { value: files[e.path] } as any; throw new Error('ENOENT') })
@@ -83,7 +85,7 @@ async function setup($: $, on: On, more: Record<string, string> = {}, bodyRows =
   const settle = async () => { for (let i = 0; i < 20; i++) await clock.advance(0) }
   const open = async () => { await ui.post({ popup: true }); await settle(); await ui.redraw() }
   const isOpen = async () => (await ui.find({ key: 'popup' })) !== undefined
-  const rows = async () => (await ui.findAll({ type: 'Button' })).map(b => b.props as any)
+  const rows = async () => (await ui.findAll({ type: 'Button' })).filter(b => b.key?.startsWith('pick:')).map(b => b.props as any)
   const labels = async () => (await rows()).map(p => p.label.slice(2))
   const move = async (label: string) => {
     await $.ui.focus({ component: 'Pane', requestId: 'chamberlain', plugin: 'chamberlain', element: `pick:${label}`, origin: { kind: 'person' } } as any)
@@ -177,7 +179,7 @@ function direct() {
   const files: Record<string, string> = { [FILE]: BEFORE, '/cfg/claudzilla-themes/claudzilla.json': '{"base":"dark"}' }
   const hooks: Record<string, any> = {}
   register(((event: string, a: unknown, b?: unknown) => { hooks[event] ??= b ?? a }) as never, {} as never)
-  const h = { files, writes: [] as string[], passed: 0, opens: 0, toasts: [] as string[], reads: [] as string[], holdRead: '', failRead: 0, hold: false, gate: undefined as undefined | (() => void) }
+  const h = { files, writes: [] as string[], passed: 0, opens: 0, toasts: [] as string[], reads: [] as string[], holdRead: '', failRead: 0, hold: false, gate: undefined as undefined | (() => void), themes: [] as string[], focused: [] as string[] }
   const $: any = {
     env: { get: async (name: string) => (name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined) },
     state: { get: async () => ({ value: 'custom:claudzilla' }) },
@@ -195,9 +197,9 @@ function direct() {
         throw new Error('ENOENT')
       },
       stat: async (path: string) => ({ isLink: false, realPath: path }),
-      list: async () => [],
+      list: async () => h.themes.map(name => ({ name, kind: 'file' })),
     },
-    ui: { open: async () => (h.opens++, { isPlaced: true }), close: async () => {}, focus: async () => ({}), invalidate: () => {}, toast: (text: string) => h.toasts.push(text), panes: async () => [] },
+    ui: { open: async () => (h.opens++, { isPlaced: true }), close: async () => {}, focus: async (a: any) => (h.focused.push(a.key), {}), resolve: () => ({ Box: 'Box', Text: 'Text', Button: 'Button', Client: 'Client' }), invalidate: () => {}, toast: (text: string) => h.toasts.push(text), panes: async () => [] },
     clock: { after: () => {} },
     primer: {
       setTheme: async (text: string) => {
@@ -220,7 +222,8 @@ function direct() {
   const key = (name: string) => hooks['ui.key']($, { key: name }, async () => { h.passed++; return {} }) as Promise<any>
   const stop = () => hooks['ui.focus']($, { origin: { kind: 'person' } }, async () => ({})) as Promise<any>
   const end = () => hooks['session.end']($, { reason: 'other' }, async () => ({})) as Promise<any>
-  return Object.assign(h, { open, isOpen, move, close, release, settle, picked, message, end, key, stop })
+  const draw = () => hooks['ui.render']($, { props: { bodyColumns: 100, scroll: { bodyRows: 40 } } }, async () => ({})) as Promise<any>
+  return Object.assign(h, { draw, open, isOpen, move, close, release, settle, picked, message, end, key, stop })
 }
 
 test('popup: Esc restores the exact old file and keeps Settings open', async () => {
@@ -768,4 +771,70 @@ test('keys: after the list closes, Enter is for Settings again, not the close ma
   const passed = h.passed
   await h.key('return')
   expect(h.passed).toBe(passed)
+})
+test('folder: the button sits centred on the bottom border', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  const box = (await h.ui.find({ key: 'popup' })) as any
+  const folder = (await h.ui.find({ key: 'popup-folder' })) as any
+  expect(folder.props).toMatchObject({ position: 'absolute', top: box.props.top + (await h.rows()).length + 1, left: box.props.left + 7 })
+  expect(await h.ui.find({ type: 'Text', text: ' open folder ' })).toBeDefined()
+  // Last in the focus order.
+  expect((await h.ui.findAll({ type: 'Button' })).at(-1)!.key).toBe('folder')
+})
+test('folder: a press restores the look, then opens the themes folder', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.move('Dark')
+  await h.press('folder')
+  await h.ui.redraw()
+  expect(await h.isOpen()).toBe(false)
+  expect(h.writes.at(-1)).toBe(BEFORE)
+  expect(h.runs).toEqual([{ argv: ['sh', '-c', SHOW_FOLDER_SH, 'sh', '/cfg/themes', 'file:///cfg/themes'], copy: BEFORE }])
+  expect(h.toasts).toEqual([])
+})
+test('folder: a folder that will not open toasts', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  h.exit = 1
+  await h.open()
+  await h.press('folder')
+  expect(h.toasts).toEqual(['Could not open /cfg/themes.'])
+})
+test('folder: focus on the button previews nothing and keeps the place', { plugins: [primer] }, async ($, on) => {
+  const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`/cfg/themes/u${String(i).padStart(2, '0')}.json`, '{}']))
+  const h = await setup($, on, many)
+  await h.open()
+  await h.move('u20')
+  await h.ui.redraw()
+  const shown = await h.labels()
+  const writes = h.writes.length
+  await $.ui.focus({ component: 'Pane', requestId: 'chamberlain', plugin: 'chamberlain', element: 'folder', origin: { kind: 'person' } } as any)
+  await h.settle()
+  await h.ui.redraw()
+  expect(h.writes).toHaveLength(writes)
+  expect(await h.labels()).toEqual(shown)
+})
+test('folder: a theme copied in after the last open is listed on the next one', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.open()
+  await h.press('folder')
+  h.files['/cfg/themes/new.json'] = '{}'
+  await h.open()
+  expect(await h.labels()).toContain('new')
+})
+test('folder: Down on the last drawn row moves to the next theme, not to the button', async () => {
+  const h = direct()
+  h.themes = Array.from({ length: 60 }, (_, i) => `u${String(i).padStart(2, '0')}.json`)
+  for (const name of h.themes) h.files[`/cfg/themes/${name}`] = '{}'
+  await h.open()
+  const drawn: string[] = JSON.stringify(await h.draw()).match(/pick:[^"]+/g)!
+  const last = drawn.at(-1)!.slice(5)
+  const next = `u${String(Number(last.slice(1)) + 1).padStart(2, '0')}`
+  await h.move(last)
+  h.focused.length = 0
+  expect(await h.key('down')).toEqual({})
+  await h.settle()
+  expect(h.passed).toBe(0)
+  expect(h.picked().at(-1)).toBe(`claudzilla · ${next}`)
+  expect(h.focused).toEqual([`pick:${next}`])
 })

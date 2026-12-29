@@ -15,6 +15,12 @@ export function popupWindow(total: number, selected: number, rows: number, wheel
   return { from, to: Math.min(total, from + rows) }
 }
 
+// The engine's focus ring holds only drawn rows, so Down has to scroll to this one itself.
+export function hiddenNext(selected: number, total: number, window?: { from: number; to: number }): number | undefined {
+  const next = selected + 1
+  return window && next < total && (next < window.from || next >= window.to) ? next : undefined
+}
+
 async function entryOf($: EngineInterface, label: string, path: string): Promise<ThemeEntry> {
   try {
     const pick = readTheme(JSON.parse(await $.fs.read(path)))
