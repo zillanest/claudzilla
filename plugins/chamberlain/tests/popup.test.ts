@@ -125,14 +125,14 @@ for (const [old, label] of [['mine', 'mine'], ['dark', 'dark (yours)']] as const
   test(`popup: an old copy named ${old}.json reads and marks ${label}`, { plugins: [primer] }, async ($, on) => {
     const h = await setup($, on, { [FILE]: `{"name":"claudzilla · ${old}.json"}`, [`/cfg/themes/${old}.json`]: '{}' })
     await h.open()
-    expect(((await h.ui.find({ key: 'body' }))?.props as any).props.views.theme.value).toBe(`claudzilla · ${label}`)
+    expect(((await h.ui.find({ key: 'body' }))?.props as any).props.views.theme.value).toBe(label)
     expect((await h.rows()).map(p => p.label).filter(l => l.startsWith('✓'))).toEqual([`✓ ${label}`])
   })
 }
 test('popup: a copy whose file is gone still reads by its name', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, { [FILE]: '{"name":"claudzilla · sunset"}' })
   await h.open()
-  expect(((await h.ui.find({ key: 'body' }))?.props as any).props.views.theme.value).toBe('claudzilla · sunset')
+  expect(((await h.ui.find({ key: 'body' }))?.props as any).props.views.theme.value).toBe('sunset')
 })
 test('popup: Esc restores by name after the tried theme was edited', { plugins: [primer] }, async ($, on) => {
   const before = '{"name":"claudzilla · zed","base":"dark"}'
@@ -766,7 +766,7 @@ test('arrows: right and left on the theme row switch, save and paint at once, an
   await h.settle()
   await h.ui.redraw()
   expect(h.picked()).toEqual(['claudzilla · Dark'])
-  expect(await shown()).toBe('claudzilla · Dark')
+  expect(await shown()).toBe('Dark')
   await h.ui.key({ key: 'right' })
   await h.settle()
   expect(h.paints.at(-1)).toBe('#ffffff')
