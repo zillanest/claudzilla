@@ -2,11 +2,12 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { block, clampSplit, entries, valueColOf } from './layout'
 import type { BodyProps, View } from './layout'
+import { showFolder } from './folder'
 import { href } from './href'
 import { resolve, rowsFrom, valid } from './model'
 import type { Experimental, Layer, Row } from './model'
 import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, labelOfName, nameOfText, readPalette, themeText } from './palette'
-import { entriesOf, lookOf, pickedOf, popupTop, popupWindow } from './theme'
+import { entriesOf, hiddenNext, lookOf, pickedOf, popupTop, popupWindow } from './theme'
 import type { LookState, ThemeEntry } from './theme'
 import { configDir, display, lineOf, save, saveSuggestion, targetFor } from './write'
 
@@ -59,7 +60,7 @@ let keys: BodyProps['keys'] = []
 // The person tabbed to one of the engine's own stops, such as the close mark: Enter and Space are for it.
 let onStop = false
 // The open theme list. `before` is the file as it was found, `last` this list's own last write, `next` the newest queued preview.
-type List = { entries: ThemeEntry[]; before: string; last?: string; next?: ThemeEntry; mark: number; selected: number; wheel: number }
+type List = { entries: ThemeEntry[]; before: string; last?: string; next?: ThemeEntry; mark: number; selected: number; wheel: number; window?: { from: number; to: number } }
 let popup: List | undefined
 let opens = 0
 // One write of the theme file at a time: preview, keep and restore.
@@ -432,6 +433,16 @@ export const register: Register = on => {
   on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => {
     if (e.ctrl || e.meta) return next(e)
     if (popup) {
+      const at = e.key === 'down' ? hiddenNext(popup.selected, popup.entries.length, popup.window) : undefined
+      if (at !== undefined) {
+        const entry = popup.entries[at]!
+        popup.selected = at
+        popup.wheel = 0
+        preview($, popup, entry)
+        $.ui.invalidate('ui.render')
+        void $.ui.focus({ requestId: PANE, key: `pick:${entry.label}` }).catch(() => undefined)
+        return {}
+      }
       if (e.key !== 'escape') return next(e)
       // Left to the engine, this Esc would also hand the keys back to the prompt.
       void closeList($)
@@ -526,6 +537,7 @@ export const register: Register = on => {
     const room = Math.max(1, e.props.scroll.bodyRows - 2)
     const total = list.entries.length
     const { from, to } = popupWindow(total, list.selected, room, list.wheel)
+    list.window = { from, to }
     // Held in range, so a wheel past either end turns back at once.
     list.wheel = from - popupWindow(total, list.selected, room).from
     const top = popupTop(e.props.scroll.bodyRows, to - from + 2)
@@ -548,6 +560,20 @@ export const register: Register = on => {
         </Box>
         <Box key="popup-title" position="absolute" top={top} left={left + 2}>
           <Text bold color={props.palette.label}>{' Select '}</Text>
+        </Box>
+        <Box key="popup-folder" position="absolute" top={top + to - from + 1} left={left + 7}>
+          <Button
+            key="folder"
+            plain
+            label="open folder"
+            onPress={async () => {
+              await closeList($)
+              const dir = `${await configDir($)}/themes`
+              if (!(await showFolder($, dir))) $.ui.toast(`Could not open ${dir}.`)
+            }}
+          >
+            <Text hover={{ color: 'claude', bold: true }}> open folder </Text>
+          </Button>
         </Box>
       </Box>
     )
