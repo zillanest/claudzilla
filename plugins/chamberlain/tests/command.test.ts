@@ -102,7 +102,7 @@ test('command: /theme keeps its menu row with our text', async ($, on) => {
 test('command: running it again keeps the first before-look', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
   await h.run('claudzilla-theme')
-  await $.ui.focus({ component: 'Pane', requestId: 'chamberlain', plugin: 'chamberlain', element: 'pick:Dark', origin: { kind: 'person' } } as any)
+  await $.ui.focus({ component: 'Pane', requestId: 'chamberlain', plugin: 'chamberlain', element: 'pick:0:Dark', origin: { kind: 'person' } } as any)
   await h.settle()
   expect(h.files[FILE]).not.toBe(BEFORE)
   await h.run('claudzilla-theme')

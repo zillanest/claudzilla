@@ -15,10 +15,12 @@ export function popupWindow(total: number, selected: number, rows: number, wheel
   return { from, to: Math.min(total, from + rows) }
 }
 
-// The engine's focus ring holds only drawn rows, so Down has to scroll to this one itself.
-export function hiddenNext(selected: number, total: number, window?: { from: number; to: number }): number | undefined {
-  const next = selected + 1
-  return window && next < total && (next < window.from || next >= window.to) ? next : undefined
+// Where the scroll mark sits beside the rows [from, to) of `total`; none when all fit.
+export function scrollMark(total: number, from: number, to: number): { at: number; rows: number } | undefined {
+  const shown = to - from
+  if (shown >= total) return undefined
+  const rows = Math.max(1, Math.round((shown * shown) / total))
+  return { at: Math.floor((from * (shown - rows)) / (total - shown)), rows }
 }
 
 async function entryOf($: EngineInterface, label: string, path: string): Promise<ThemeEntry> {

@@ -7,7 +7,7 @@ import { href } from './href'
 import { resolve, rowsFrom, valid } from './model'
 import type { Experimental, Layer, Row } from './model'
 import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, labelOfName, nameOfText, readPalette, themeText } from './palette'
-import { entriesOf, hiddenNext, lookOf, pickedOf, popupTop, popupWindow } from './theme'
+import { entriesOf, lookOf, pickedOf, popupTop, popupWindow, scrollMark } from './theme'
 import type { LookState, ThemeEntry } from './theme'
 import { configDir, display, lineOf, save, saveSuggestion, targetFor } from './write'
 
@@ -60,7 +60,7 @@ let keys: BodyProps['keys'] = []
 // The person tabbed to one of the engine's own stops, such as the close mark: Enter and Space are for it.
 let onStop = false
 // The open theme list. `before` is the file as it was found, `last` this list's own last write, `next` the newest queued preview.
-type List = { entries: ThemeEntry[]; before: string; last?: string; next?: ThemeEntry; mark: number; selected: number; wheel: number; window?: { from: number; to: number } }
+type List = { entries: ThemeEntry[]; before: string; last?: string; next?: ThemeEntry; mark: number; selected: number; wheel: number; window?: { from: number; to: number }; onFolder?: boolean }
 let popup: List | undefined
 let opens = 0
 // One write of the theme file at a time: preview, keep and restore.
@@ -167,11 +167,19 @@ const clearNotices = ($: EngineInterface) => {
 
 // The theme list's box, borders included.
 const LIST_W = 28
+// The most themes shown at once: a longer list scrolls, so the settings behind it stay in view.
+const LIST_ROWS = 10
 // A blank column each side inside the box, so a long file name stays on one row.
 const rowLabel = (name: string, marked: boolean) => {
   const label = `${marked ? '✓' : ' '} ${name}`
   return label.length > LIST_W - 4 ? `${label.slice(0, LIST_W - 5)}…` : label
 }
+
+const listRoom = () => Math.max(1, Math.min(LIST_ROWS, bodyRowsSeen - 2))
+// The engine keeps the focus ring by place across a redraw: keys that change with the window make it wait for its target.
+const rowKey = (from: number, entry: ThemeEntry | undefined) => `pick:${from}:${entry?.label}`
+// The key `list`'s selected row has in the next draw.
+const selectedKey = (list: List) => rowKey(popupWindow(list.entries.length, list.selected, listRoom(), list.wheel).from, list.entries[list.selected])
 
 async function writeLook($: EngineInterface, list: List, text: string) {
   // A missing or older primer has no setTheme.
@@ -228,6 +236,12 @@ async function keep($: EngineInterface, at: number) {
   const pick = entry.pick
   const list = takeList($) as List
   await queueLook($, () => writeLook($, list, themeText(entry.label, pick)))
+}
+
+async function openFolder($: EngineInterface) {
+  await closeList($)
+  const dir = `${await configDir($)}/themes`
+  if (!(await showFolder($, dir))) $.ui.toast(`Could not open ${dir}.`)
 }
 
 async function closeSettings($: EngineInterface) {
@@ -291,6 +305,7 @@ async function openList($: EngineInterface, typed = false) {
   if (turn !== closes) return
   const list = popup!
   list.wheel = 0
+  list.onFolder = false
   pendingFocus = { path: 'theme', seq: ++focusSeq }
   const opened = await $.ui.open(openArgs())
   const shown = (await $.ui.panes()).find(p => p.id === PANE)?.isShown
@@ -299,7 +314,7 @@ async function openList($: EngineInterface, typed = false) {
   $.ui.invalidate('ui.render')
   if (!opened.isPlaced) return
   // An open pane already holds the keys, where `autoFocus` alone does not move the ring.
-  await $.ui.focus({ requestId: PANE, key: `pick:${list.entries[list.selected]?.label}` }).catch(() => undefined)
+  await $.ui.focus({ requestId: PANE, key: selectedKey(list) }).catch(() => undefined)
 }
 
 async function followTheme($: EngineInterface) {
@@ -433,14 +448,25 @@ export const register: Register = on => {
   on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => {
     if (e.ctrl || e.meta) return next(e)
     if (popup) {
-      const at = e.key === 'down' ? hiddenNext(popup.selected, popup.entries.length, popup.window) : undefined
-      if (at !== undefined) {
-        const entry = popup.entries[at]!
-        popup.selected = at
-        popup.wheel = 0
-        preview($, popup, entry)
+      if ((e.key === 'up' || e.key === 'down') && popup.window) {
+        // The list is a ring with the button last: the engine would go round the drawn rows only.
+        const at = popup.onFolder ? (e.key === 'down' ? 0 : popup.entries.length - 1) : popup.selected + (e.key === 'down' ? 1 : -1)
+        const list = popup
+        const entry = list.entries[at]
+        list.wheel = 0
+        list.onFolder = !entry
+        if (entry) {
+          list.selected = at
+          preview($, list, entry)
+        }
+        onStop = false
         $.ui.invalidate('ui.render')
-        void $.ui.focus({ requestId: PANE, key: `pick:${entry.label}` }).catch(() => undefined)
+        void $.ui.focus({ requestId: PANE, key: entry ? selectedKey(list) : 'folder' }).catch(() => undefined)
+        return {}
+      }
+      // The focus promise can settle before the ring is there, so the list's own state decides, not the ring.
+      if ((e.key === 'return' || e.key === 'space') && popup.window && !popup.wheel && !onStop) {
+        void (popup.onFolder ? openFolder($) : keep($, popup.selected))
         return {}
       }
       if (e.key !== 'escape') return next(e)
@@ -459,7 +485,9 @@ export const register: Register = on => {
   on('ui.focus', { requestId: PANE }, async ($, e, next) => {
     if (e.origin.kind === 'person') onStop = e.element === undefined
     const list = popup
-    const at = list && e.origin.kind === 'person' ? list.entries.findIndex(x => `pick:${x.label}` === e.element) : -1
+    if (list && e.origin.kind === 'person') list.onFolder = e.element === 'folder'
+    const label = /^pick:\d+:(.*)$/.exec(e.element ?? '')?.[1]
+    const at = list && e.origin.kind === 'person' ? list.entries.findIndex(x => x.label === label) : -1
     if (list && at >= 0) {
       list.selected = at
       list.wheel = 0
@@ -534,13 +562,14 @@ export const register: Register = on => {
     const list = popup
     const body = <Client key="body" {...(list ? {} : { autoFocus: true as const })} module="./body.tsx" props={props as never} width={e.props.bodyColumns} height={e.props.scroll.bodyRows} />
     if (!list) return body
-    const room = Math.max(1, e.props.scroll.bodyRows - 2)
+    const room = listRoom()
     const total = list.entries.length
     const { from, to } = popupWindow(total, list.selected, room, list.wheel)
     list.window = { from, to }
     // Held in range, so a wheel past either end turns back at once.
     list.wheel = from - popupWindow(total, list.selected, room).from
     const top = popupTop(e.props.scroll.bodyRows, to - from + 2)
+    const bar = scrollMark(total, from, to)
     // Centred under the row's value area, not the name itself, so a longer name does not move the list.
     const area = block(e.props.bodyColumns)
     const middle = area.left + (valueColOf(rows, area.width) + area.width - 3) / 2
@@ -551,7 +580,7 @@ export const register: Register = on => {
         <Box key="popup" position="absolute" top={top} left={left} width={LIST_W} flexDirection="column" borderStyle="round" borderColor="promptBorder">
           {list.entries.slice(from, to).map((x, i) => (
             <Box key={`row:${x.label}`} height={1} overflow="hidden">
-              <Button key={`pick:${x.label}`} plain label={rowLabel(x.label, from + i === list.mark)} {...(x.invalid && { dimColor: true })} {...(from + i === Math.max(0, list.mark) && { autoFocus: true as const })} onPress={() => keep($, from + i)}>
+              <Button key={rowKey(from, x)} plain label={rowLabel(x.label, from + i === list.mark)} {...(x.invalid && { dimColor: true })} {...(from + i === Math.max(0, list.mark) && { autoFocus: true as const })} onPress={() => keep($, from + i)}>
                 {/* Only text inverts under the pointer: padded, the whole row does, as folio's agent rows. */}
                 <Text {...(x.invalid && { dimColor: true })} hover={{ color: 'claude', bold: true }}>{` ${rowLabel(x.label, from + i === list.mark)}`.padEnd(LIST_W - 2)}</Text>
               </Button>
@@ -561,16 +590,17 @@ export const register: Register = on => {
         <Box key="popup-title" position="absolute" top={top} left={left + 2}>
           <Text bold color={props.palette.label}>{' Select '}</Text>
         </Box>
+        {bar && (
+          <Box key="popup-bar" position="absolute" top={top + 1 + bar.at} left={left + LIST_W - 1} flexDirection="column">
+            {Array.from({ length: bar.rows }, (_, i) => <Text key={`bar:${i}`} color="claude">┃</Text>)}
+          </Box>
+        )}
         <Box key="popup-folder" position="absolute" top={top + to - from + 1} left={left + 7}>
           <Button
             key="folder"
             plain
             label="open folder"
-            onPress={async () => {
-              await closeList($)
-              const dir = `${await configDir($)}/themes`
-              if (!(await showFolder($, dir))) $.ui.toast(`Could not open ${dir}.`)
-            }}
+            onPress={() => openFolder($)}
           >
             <Text hover={{ color: 'claude', bold: true }}> open folder </Text>
           </Button>

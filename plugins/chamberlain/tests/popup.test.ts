@@ -88,7 +88,7 @@ async function setup($: $, on: On, more: Record<string, string> = {}, bodyRows =
   const rows = async () => (await ui.findAll({ type: 'Button' })).filter(b => b.key?.startsWith('pick:')).map(b => b.props as any)
   const labels = async () => (await rows()).map(p => p.label.slice(2))
   const move = async (label: string) => {
-    await $.ui.focus({ component: 'Pane', requestId: 'chamberlain', plugin: 'chamberlain', element: `pick:${label}`, origin: { kind: 'person' } } as any)
+    await $.ui.focus({ component: 'Pane', requestId: 'chamberlain', plugin: 'chamberlain', element: `pick:0:${label}`, origin: { kind: 'person' } } as any)
     await settle()
   }
   const press = async (key: string) => { await ui.press({ key }); await settle() }
@@ -148,7 +148,7 @@ test('popup: ruling 9, an invalid row previews nothing and cannot be kept', { pl
   const h = await setup($, on, USER)
   await h.open()
   await h.move('bad')
-  await h.press('pick:bad')
+  await h.press('pick:0:bad')
   expect(h.writes).toEqual([])
   expect(await h.isOpen()).toBe(true)
 })
@@ -178,15 +178,15 @@ test('popup: a move during a running write waits, and only the newest is written
 function direct() {
   const files: Record<string, string> = { [FILE]: BEFORE, '/cfg/claudzilla-themes/claudzilla.json': '{"base":"dark"}' }
   const hooks: Record<string, any> = {}
-  register(((event: string, a: unknown, b?: unknown) => { hooks[event] ??= b ?? a }) as never, {} as never)
-  const h = { files, writes: [] as string[], passed: 0, opens: 0, toasts: [] as string[], reads: [] as string[], holdRead: '', failRead: 0, hold: false, gate: undefined as undefined | (() => void), themes: [] as string[], focused: [] as string[] }
+  register(((event: string, a: any, b?: unknown) => { hooks[event] ??= b ?? a; if (a?.command?.[0] === 'claudzilla-theme') hooks.theme = b }) as never, {} as never)
+  const h = { files, writes: [] as string[], passed: 0, opens: 0, toasts: [] as string[], reads: [] as string[], holdRead: '', failRead: 0, hold: false, gate: undefined as undefined | (() => void), themes: [] as string[], focused: [] as string[], opened: [] as string[] }
   const $: any = {
     env: { get: async (name: string) => (name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined) },
     state: { get: async () => ({ value: 'custom:claudzilla' }) },
     config: { list: async () => [] },
     settings: { read: async () => undefined },
     session: { cwd: async () => '/proj' },
-    process: { run: async (argv: string[]) => ({ exitCode: argv[0] === 'git' ? 1 : 0, stdout: argv[0] === 'realpath' ? '/clone/claude/hooks/claudzilla-update.sh' : '[]' }) },
+    process: { run: async (argv: string[]) => { if (argv[0] === 'sh' && argv[2] === SHOW_FOLDER_SH) h.opened.push(argv[4]!); return { exitCode: argv[0] === 'git' ? 1 : 0, stdout: argv[0] === 'realpath' ? '/clone/claude/hooks/claudzilla-update.sh' : '[]' } } },
     fs: {
       read: async (path: string) => {
         h.reads.push(path)
@@ -214,7 +214,7 @@ function direct() {
   const settle = async () => { for (let i = 0; i < 1000; i++) await Promise.resolve() }
   const open = () => hooks['ui.message']($, { data: { popup: true } }, async () => ({})) as Promise<any>
   const isOpen = async () => (await hooks['ui.message']($, { data: { outside: false, edits: [] } }, async () => ({}))).props.popup as boolean
-  const move = async (label: string) => { await hooks['ui.focus']($, { element: `pick:${label}`, origin: { kind: 'person' } }, async () => ({})); await settle() }
+  const move = async (label: string) => { await hooks['ui.focus']($, { element: `pick:0:${label}`, origin: { kind: 'person' } }, async () => ({})); await settle() }
   const close = (kind: string) => hooks['ui.close']($, { id: 'chamberlain', origin: { kind } }, async () => { h.passed++ }) as Promise<any>
   const release = async () => { h.gate!(); await settle() }
   const picked = () => h.writes.map(t => JSON.parse(t).name ?? t)
@@ -222,10 +222,123 @@ function direct() {
   const key = (name: string) => hooks['ui.key']($, { key: name }, async () => { h.passed++; return {} }) as Promise<any>
   const stop = () => hooks['ui.focus']($, { origin: { kind: 'person' } }, async () => ({})) as Promise<any>
   const end = () => hooks['session.end']($, { reason: 'other' }, async () => ({})) as Promise<any>
-  const draw = () => hooks['ui.render']($, { props: { bodyColumns: 100, scroll: { bodyRows: 40 } } }, async () => ({})) as Promise<any>
-  return Object.assign(h, { draw, open, isOpen, move, close, release, settle, picked, message, end, key, stop })
+  const draw = (bodyRows = 40) => hooks['ui.render']($, { props: { bodyColumns: 100, scroll: { bodyRows } } }, async () => ({})) as Promise<any>
+  const focus = (element: string) => hooks['ui.focus']($, { element, origin: { kind: 'person' } }, async () => ({})) as Promise<any>
+  const scroll = (by: number) => hooks['ui.scroll']($, { by }, async () => ({})) as Promise<any>
+  const command = () => hooks.theme($, { command: 'claudzilla-theme', args: '' }, async () => ({})) as Promise<any>
+  return Object.assign(h, { command, focus, scroll, draw, open, isOpen, move, close, release, settle, picked, message, end, key, stop })
 }
 
+// A drawn list after `downs` Downs; nothing here says where the engine's ring is.
+async function burst(files: string[], downs: number) {
+  const h = direct()
+  // The list is module state: one an earlier test left open goes first.
+  await h.end()
+  h.themes = files
+  for (const name of files) h.files[`/cfg/themes/${name}`] = name === 'bad.json' ? '{ nope' : '{}'
+  await h.open()
+  await h.draw()
+  for (let i = 0; i < downs; i++) await h.key('down')
+  await h.settle()
+  return h
+}
+for (const name of ['return', 'space']) {
+  test(`popup: ${name} keeps the theme Down reached`, async () => {
+    const h = await burst(['t01.json'], 3)
+    expect(await h.key(name)).toEqual({})
+    await h.settle()
+    expect(h.passed).toBe(0)
+    expect(h.picked().at(-1)).toBe('claudzilla · t01')
+    expect(await h.isOpen()).toBe(false)
+  })
+}
+test('popup: Enter does not keep an invalid theme', async () => {
+  const h = await burst(['bad.json'], 3)
+  await h.key('return')
+  await h.settle()
+  expect(h.passed).toBe(0)
+  expect(h.picked().at(-1)).toBe('claudzilla · Light')
+  expect(await h.isOpen()).toBe(true)
+})
+for (const name of ['return', 'space']) {
+  test(`popup: ${name} on the folder button opens the folder and keeps nothing`, async () => {
+    const h = await burst(['t01.json'], 4)
+    expect(h.focused.at(-1)).toBe('folder')
+    expect(await h.key(name)).toEqual({})
+    await h.settle()
+    expect(h.passed).toBe(0)
+    expect(h.opened).toEqual(['/cfg/themes'])
+    expect(h.files[FILE]).toBe(BEFORE)
+    expect(await h.isOpen()).toBe(false)
+  })
+}
+test('popup: Up from the folder button goes back to the last theme', async () => {
+  const h = await burst(['t01.json'], 4)
+  await h.key('up')
+  expect(h.focused.at(-1)).toMatch(/:t01$/)
+  await h.key('return')
+  await h.settle()
+  expect(h.passed).toBe(0)
+  expect(h.opened).toEqual([])
+  expect(h.picked().at(-1)).toBe('claudzilla · t01')
+})
+test('popup: Enter before the first draw is for the engine', async () => {
+  const h = direct()
+  await h.end()
+  await h.open()
+  await h.key('return')
+  expect(h.passed).toBe(1)
+  expect(await h.isOpen()).toBe(true)
+})
+test('popup: after a wheel scroll Enter is for the engine', async () => {
+  const h = await burst(Array.from({ length: 20 }, (_, i) => `u${i + 10}.json`), 0)
+  await h.draw(8)
+  await h.scroll(2)
+  await h.key('return')
+  expect(h.passed).toBe(1)
+  expect(await h.isOpen()).toBe(true)
+})
+for (const [how, again] of [['a key', (h: Direct) => h.open()], ['the command', (h: Direct) => h.command()]] as const) {
+  test(`popup: a stop tabbed to before ${how} opens the list does not take Enter`, async () => {
+    const h = direct()
+    await h.end()
+    await h.stop()
+    await again(h)
+    await h.draw()
+    expect(await h.key('return')).toEqual({})
+    await h.settle()
+    expect(h.passed).toBe(0)
+    expect(await h.isOpen()).toBe(false)
+  })
+}
+test('popup: Enter on the close mark is for the engine, and Down takes it back', async () => {
+  const h = await burst(['t01.json'], 0)
+  await h.stop()
+  await h.key('return')
+  expect(h.passed).toBe(1)
+  await h.key('down')
+  await h.key('return')
+  await h.settle()
+  expect(h.passed).toBe(1)
+  expect(h.picked().at(-1)).toBe('claudzilla · Dark')
+})
+test('popup: Enter after a Tab onto a row keeps that row', async () => {
+  const h = await burst(['t01.json'], 0)
+  await h.stop()
+  await h.focus('pick:0:t01')
+  await h.key('return')
+  await h.settle()
+  expect(h.passed).toBe(0)
+  expect(h.picked().at(-1)).toBe('claudzilla · t01')
+})
+test('popup: Enter after a Tab onto the button opens the folder', async () => {
+  const h = await burst(['t01.json'], 0)
+  await h.focus('folder')
+  await h.key('return')
+  await h.settle()
+  expect(h.passed).toBe(0)
+  expect(h.opened).toEqual(['/cfg/themes'])
+})
 test('popup: Esc restores the exact old file and keeps Settings open', async () => {
   const h = direct()
   await h.open()
@@ -395,14 +508,14 @@ test('popup: a long file name is cut to one row, and its key keeps the whole nam
   const name = `${'x'.repeat(40)}.json`
   const h = await setup($, on, { [`/cfg/themes/${name}`]: '{}' })
   await h.open()
-  const row = (await h.ui.findAll({ type: 'Button' })).find(b => b.key === `pick:${name.slice(0, -5)}`)!
+  const row = (await h.ui.findAll({ type: 'Button' })).find(b => b.key === `pick:0:${name.slice(0, -5)}`)!
   expect((row.props as any).label).toBe(`  ${'x'.repeat(21)}…`)
 })
 test('popup: Enter keeps the look and sends no restore', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
   await h.open()
   await h.move('Dark')
-  await h.press('pick:Dark')
+  await h.press('pick:0:Dark')
   await h.ui.redraw()
   expect(await h.isOpen()).toBe(false)
   await $.session.end({ reason: 'other' } as any)
@@ -414,7 +527,7 @@ test('popup: Enter waits for the running write, drops the queued preview and wri
   h.hold = true
   await h.move('Dark')
   await h.move('Light')
-  const kept = h.ui.press({ key: 'pick:Light' })
+  const kept = h.ui.press({ key: 'pick:0:Light' })
   await h.settle()
   await h.release()
   await kept
@@ -600,6 +713,34 @@ test('popup: a short pane shows the title and the selected row', { plugins: [pri
   await h.ui.redraw()
   expect(await h.labels()).toEqual(['Dark', 'Light', 'bad'])
   expect(await h.ui.find({ key: 'popup-title' })).toBeDefined()
+})
+test('popup: a tall pane shows ten rows, and the mark on the border shows where they sit', async () => {
+  const h = direct()
+  await h.end()
+  h.themes = Array.from({ length: 47 }, (_, i) => `u${i + 10}.json`)
+  for (const name of h.themes) h.files[`/cfg/themes/${name}`] = '{}'
+  await h.open()
+  const drawn = async () => {
+    const text = JSON.stringify(await h.draw(40))
+    return { rows: text.match(/pick:/g)!.length, bar: (text.match(/┃/g) ?? []).length, folder: text.includes('open folder') }
+  }
+  expect(await drawn()).toEqual({ rows: 10, bar: 2, folder: true })
+  for (let i = 0; i < 49; i++) await h.key('down')
+  expect(await drawn()).toEqual({ rows: 10, bar: 2, folder: true })
+  expect(h.focused.at(-1)).toBe('pick:40:u56')
+  await h.end()
+})
+test('popup: the scroll mark sits on the right border', { plugins: [primer] }, async ($, on) => {
+  const many = Object.fromEntries(Array.from({ length: 47 }, (_, i) => [`/cfg/themes/u${i + 10}.json`, '{}']))
+  const h = await setup($, on, many)
+  await h.open()
+  const { top, left, width } = ((await h.ui.find({ key: 'popup' })) as any).props
+  expect(((await h.ui.find({ key: 'popup-bar' })) as any).props).toMatchObject({ position: 'absolute', top: top + 1, left: left + width - 1 })
+})
+test('popup: a list that fits has no scroll mark', async () => {
+  const h = await burst(['t01.json'], 0)
+  expect(JSON.stringify(await h.draw(40))).not.toContain('┃')
+  await h.end()
 })
 test('popup: a pane under 5 rows toasts once and shows no list', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, USER, 4)
@@ -822,19 +963,100 @@ test('folder: a theme copied in after the last open is listed on the next one', 
   await h.open()
   expect(await h.labels()).toContain('new')
 })
-test('folder: Down on the last drawn row moves to the next theme, not to the button', async () => {
+// 63 themes in a list of 6 rows.
+async function long() {
   const h = direct()
   h.themes = Array.from({ length: 60 }, (_, i) => `u${String(i).padStart(2, '0')}.json`)
   for (const name of h.themes) h.files[`/cfg/themes/${name}`] = '{}'
   await h.open()
-  const drawn: string[] = JSON.stringify(await h.draw()).match(/pick:[^"]+/g)!
-  const last = drawn.at(-1)!.slice(5)
-  const next = `u${String(Number(last.slice(1)) + 1).padStart(2, '0')}`
-  await h.move(last)
+  const names = ['claudzilla', 'Dark', 'Light', ...h.themes.map(n => n.slice(0, -5))]
+  const drawn = async (): Promise<string[]> => JSON.stringify(await h.draw(8)).match(/pick:[^"]+/g)!
+  const label = (key: string) => key.split(':').at(-1)!
+  const press = async (key: string) => { const taken = await h.key(key); await h.settle(); return taken }
+  const tried = () => String(h.picked().at(-1)).replace('claudzilla · ', '')
+  await drawn()
   h.focused.length = 0
-  expect(await h.key('down')).toEqual({})
-  await h.settle()
+  return Object.assign(h, { names, drawn, label, press, tried })
+}
+test('keys: Down and Up with a draw between go one theme at a time, to keys the next draw holds', async () => {
+  const h = await long()
+  let before = await h.drawn()
+  const steps = [...Array.from({ length: 20 }, (_, i) => ['down', i + 1] as const), ...Array.from({ length: 20 }, (_, i) => ['up', 19 - i] as const)]
+  for (const [key, at] of steps) {
+    await h.press(key)
+    expect(h.tried()).toBe(h.names[at])
+    const after = await h.drawn()
+    expect(after).toContain(h.focused.at(-1))
+    expect(h.label(h.focused.at(-1)!)).toBe(h.names[at])
+    // The engine keeps the ring by place, so a moved window must hold only new keys.
+    if (h.label(after[0]!) !== h.label(before[0]!)) expect(after.filter(k => before.includes(k))).toEqual([])
+    before = after
+  }
   expect(h.passed).toBe(0)
-  expect(h.picked().at(-1)).toBe(`claudzilla · ${next}`)
-  expect(h.focused).toEqual([`pick:${next}`])
+})
+test('keys: Down and Up with no draw between still go one theme at a time', async () => {
+  const h = await long()
+  for (let i = 0; i < 20; i++) await h.press('down')
+  expect(h.focused.map(h.label)).toEqual(h.names.slice(1, 21))
+  expect(await h.drawn()).toContain(h.focused.at(-1))
+  for (let i = 0; i < 20; i++) await h.press('up')
+  expect(h.focused.slice(20).map(h.label)).toEqual(h.names.slice(0, 20).reverse())
+  expect(await h.drawn()).toContain(h.focused.at(-1))
+  expect(h.passed).toBe(0)
+})
+test('keys: Up past the first theme and Down past the last reach the button, and Up from there goes to the last', async () => {
+  const h = await long()
+  await h.press('up')
+  expect(h.focused.at(-1)).toBe('folder')
+  await h.press('up')
+  expect(h.label(h.focused.at(-1)!)).toBe(h.names.at(-1))
+  expect(await h.drawn()).toContain(h.focused.at(-1))
+  const writes = h.writes.length
+  await h.press('down')
+  expect(h.passed).toBe(0)
+  expect(h.focused.at(-1)).toBe('folder')
+  expect(h.writes).toHaveLength(writes)
+})
+test('keys: on the button Up goes to the last theme, and Down starts over at the first one', async () => {
+  const h = await long()
+  const button = () => h.focus('folder')
+  await h.move(h.names.at(-1)!)
+  await h.drawn()
+  await button()
+  await h.press('down')
+  expect(h.passed).toBe(0)
+  expect(h.focused.map(h.label)).toEqual(['claudzilla'])
+  expect(await h.drawn()).toContain(h.focused.at(-1))
+  await h.move(h.names.at(-1)!)
+  await h.drawn()
+  await button()
+  await h.press('up')
+  expect(h.label(h.focused.at(-1)!)).toBe(h.names.at(-1))
+  expect(await h.drawn()).toContain(h.focused.at(-1))
+  await h.press('up')
+  expect(h.label(h.focused.at(-1)!)).toBe(h.names.at(-2))
+  // A row taking the ring ends it, and so does a new list.
+  await button()
+  await h.move('u20')
+  await h.press('up')
+  expect(h.label(h.focused.at(-1)!)).toBe('u19')
+  await button()
+  await h.key('escape')
+  await h.settle()
+  await h.open()
+  await h.drawn()
+  // The new list's first theme: a stale button flag would send this Up to the last one.
+  await h.press('up')
+  expect(h.focused.at(-1)).toBe('folder')
+  expect(h.passed).toBe(0)
+})
+test('keys: Down after a wheel tick goes on from the selected theme', async () => {
+  const h = await long()
+  await h.move('u20')
+  await h.drawn()
+  await h.scroll(10)
+  expect((await h.drawn()).map(h.label)).not.toContain('u20')
+  await h.press('down')
+  expect(h.tried()).toBe('u21')
+  expect(await h.drawn()).toContain(h.focused.at(-1))
 })
