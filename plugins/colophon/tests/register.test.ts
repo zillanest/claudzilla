@@ -5,6 +5,7 @@ import type { On, Register } from 'claude-code'
 import { LIVE_PROPS, SUBSCRIPTION_USAGE } from './fixtures'
 
 const NOW = Date.parse('2026-12-26T14:00:00.000Z')
+const SILENT = '/cfg/claudzilla-silent-line'
 const OLD = 'perl "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/hud.pl"'
 const ran = (exitCode: number, stdout = '') => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
 const start = { cwd: '/home/u/proj', surface: 'terminal' as const, isInteractive: true }
@@ -162,6 +163,61 @@ test('own command with no output: blank until the wait is over', async ($, on) =
   expect(await draw($, w)).toBe('')
   await w.clock.advance(2000)
   expect(await draw($, w)).toContain('Opus 5.6')
+})
+
+test('a command silent through the wait is remembered', async ($, on) => {
+  const w = world(on, { command: 'mine' })
+  await begin($, w)
+  expect(w.files[SILENT]).toBeUndefined()
+  await w.clock.advance(2000)
+  await w.clock.settle()
+  expect(w.files[SILENT]).toBe('mine')
+})
+
+test('a command that stayed silent last time draws with no wait', async ($, on) => {
+  const w = world(on, { command: 'mine' })
+  w.files[SILENT] = 'mine'
+  await begin($, w)
+  expect(await draw($, w)).toContain('Opus 5.6')
+})
+
+test('another command than the remembered one still waits', async ($, on) => {
+  const w = world(on, { command: 'mine' })
+  w.files[SILENT] = 'other'
+  await begin($, w)
+  expect(await draw($, w)).toBe('')
+})
+
+test('a remembered command that prints shows its line and is forgotten', async ($, on) => {
+  const w = world(on, { command: 'mine' })
+  w.files[SILENT] = 'mine'
+  await begin($, w)
+  expect(await draw($, w, 'my line')).toBe('my line')
+  await w.clock.advance(2000)
+  await w.clock.settle()
+  expect(w.files[SILENT]).toBe('')
+  expect(await draw($, w)).toBe('')
+})
+
+test('a slow command is forgotten as soon as it prints', async ($, on) => {
+  const w = world(on, { command: 'mine' })
+  await begin($, w)
+  await w.clock.advance(2000)
+  await w.clock.settle()
+  expect(w.files[SILENT]).toBe('mine')
+  await draw($, w, 'my line')
+  await w.clock.settle()
+  expect(w.files[SILENT]).toBe('')
+})
+
+test('a command that printed is not remembered, also after /clear', async ($, on) => {
+  const w = world(on, { command: 'mine' })
+  await begin($, w)
+  await draw($, w, 'my line')
+  await w.clock.advance(2000)
+  w.sid = '99999999-0000'
+  await run($, w, 'clear')
+  expect(w.files[SILENT]).toBeUndefined()
 })
 
 test('the draw makes no process or fs call and no state write of its own', async ($, on) => {

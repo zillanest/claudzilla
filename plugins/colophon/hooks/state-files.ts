@@ -170,6 +170,19 @@ export async function readLayout($: EngineInterface, configDir: string): Promise
   return layout === 'compact' || layout === 'minimal' ? layout : 'full'
 }
 
+// shortcut: holds one command, so two that take turns in a profile wait each time; keep a list when that shows in practice
+const silentFile = (configDir: string) => `${configDir}/claudzilla-silent-line`
+
+// whether this status line command printed nothing in the last session that waited for it
+export async function isSilentCommand($: EngineInterface, configDir: string, command: string): Promise<boolean> {
+  return (await readOld($, silentFile(configDir))) === command
+}
+
+// private: a command line can hold a secret
+export async function writeSilentCommand($: EngineInterface, configDir: string, command: string): Promise<boolean> {
+  return writeAtomic($, silentFile(configDir), command, true)
+}
+
 // the /rename or derived name, and whether Remote Control is connected; neither is in any event
 export async function readSessionName($: EngineInterface, configDir: string, sid: string): Promise<{ name?: string; remote: boolean } | undefined> {
   if (!sid) return undefined
