@@ -3,7 +3,7 @@ import type { EngineInterface, SessionRateLimit, SessionUsage } from 'claude-cod
 import type { HudState } from './draw'
 import { acctId, cacheAt, cacheClock, cacheFigure, loginOf, parseAccount, parseStatus, resetEpoch, resetIn, sanitize, shortModel, skillFromTranscript, startOf } from './gather'
 import { ledgerTick, openRouterFigures, withBilled } from './ledger'
-import { cloneVersion, readLayout, readSessionName, readTranscript } from './state-files'
+import { cloneVersion, isSilentCommand, readLayout, readSessionName, readTranscript } from './state-files'
 import { readPalette, type Palette } from './palette'
 
 const OWN_COMMAND = 'perl "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/hud.pl"'
@@ -21,7 +21,7 @@ export type Chat = {
   isThinking?: boolean
 }
 
-export type Data = { sid: string; now: number; hud: HudState; palette: Palette; own: boolean }
+export type Data = { sid: string; now: number; hud: HudState; palette: Palette; own: boolean; configDir: string; command?: string; isSilent: boolean }
 
 export type Fail = (source: string, err: unknown) => void
 
@@ -148,11 +148,15 @@ export async function collect($: EngineInterface, chatOf: (sid: string) => Chat,
   const { palette } = await readPalette($)
 
   // a failed read counts as an own command: never draw over a line the user may have set
+  let command: string | undefined
   const own =
     (await from('settings', fail, async () => {
-      const command = ((await $.settings.read()).statusLine as { command?: unknown } | undefined)?.command
-      return typeof command === 'string' && command.trim() !== '' && command !== OWN_COMMAND
+      const set = ((await $.settings.read()).statusLine as { command?: unknown } | undefined)?.command
+      if (typeof set !== 'string' || set.trim() === '' || set === OWN_COMMAND) return false
+      command = set
+      return true
     })) ?? true
+  const isSilent = command !== undefined && (await isSilentCommand($, configDir, command))
 
   // the ledger counts cost by session id, so a /clear in between must stop here
   if ((await $.session.id()) !== sid) return undefined
@@ -168,5 +172,5 @@ export async function collect($: EngineInterface, chatOf: (sid: string) => Chat,
     })
     if (spend) Object.assign(hud, spend)
   }
-  return { sid, now: nowMs, hud, palette, own }
+  return { sid, now: nowMs, hud, palette, own, configDir, command, isSilent }
 }

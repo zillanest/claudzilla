@@ -386,7 +386,7 @@ With `{"hud":{"layout":"minimal"}}`, the status line is one row: the folder, bra
 
 `full`, the default, is the 5-row layout. When Claude Code gives the status line fewer rows than a layout needs, `full` drops the divider first, then a smaller layout takes its place. The change shows within 30 seconds. Before v1.9 the compact layout was `{"hud":{"compact":true}}`; the installer changes it to `"layout":"compact"` on update.
 
-The `colophon` plugin draws the status line. If you set your own `statusLine` command and it prints something, your line shows instead.
+The `colophon` plugin draws the status line. If you set your own `statusLine` command and it prints something, your line shows instead. The plugin waits 2 seconds for it to print, and skips that wait in the next session of the same profile when the command printed nothing.
 
 - **After an update:** a session that was open during the update keeps the old command, so its line is blank until you run `/reload-plugins` or restart.
 - **No status line at all:** if the install failed to add the plugin, run the retry command it printed. `/claudzilla doctor` shows it too.

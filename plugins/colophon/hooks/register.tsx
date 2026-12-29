@@ -6,7 +6,7 @@ import { collect, type Chat, type Data } from './collect'
 import { drawStatusLine, type HudState } from './draw'
 import { effortFromWelcome, sanitize } from './gather'
 import { SWITCH_COMMANDS, SWITCH_WAITS, type Palette } from './palette'
-import { privateDir, traceChange, writeAccountFile, writeSessionFile } from './state-files'
+import { privateDir, traceChange, writeAccountFile, writeSessionFile, writeSilentCommand } from './state-files'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
 
@@ -30,6 +30,8 @@ let effort: string | undefined
 let welcomed: string | undefined
 let data: Data | undefined
 let waited = false
+// unlike the `printed` atom, this outlives a /clear
+let hasPrinted = false
 let timer: { cancel: () => void } | undefined
 let wait: { cancel: () => void } | undefined
 let running = false
@@ -55,8 +57,17 @@ function live(hud: HudState, nowMs: number): HudState {
 async function publish($: EngineInterface): Promise<void> {
   // the gathered data is another session's after a /clear: the next gather replaces it
   if (!data || data.sid !== chat.sid) return
-  const { sid, now, palette, own: hasOwn, hud } = data
-  await update($, view, () => ({ sid, now, palette, own: hasOwn, waitOver: waited, hud: live(hud, now) }))
+  const { sid, now, palette, own: hasOwn, isSilent, hud } = data
+  await update($, view, () => ({ sid, now, palette, own: hasOwn, waitOver: waited || isSilent, hud: live(hud, now) }))
+}
+
+// a command that stayed silent through the wait skips it next time, until it prints
+async function remember($: EngineInterface): Promise<void> {
+  const known = data
+  if (!known?.command || known.isSilent !== hasPrinted || !(waited || hasPrinted)) return
+  // the command can print during the write
+  const isSilent = !hasPrinted
+  if (await writeSilentCommand($, known.configDir, isSilent ? known.command : '')) known.isSilent = isSilent
 }
 
 function note(source: string, err: unknown): void {
@@ -72,6 +83,7 @@ async function gatherOnce($: EngineInterface): Promise<void> {
   // before any await: a /clear would mix in the new session's values
   const hud = live(next.hud, next.now)
   await publish($)
+  await remember($)
   const dir = await privateDir($)
   if (dir) {
     const nowSec = Math.floor(next.now / 1000)
@@ -124,7 +136,9 @@ export const register: Register = on => {
     timer = $.clock.every(TICK_MS, () => gather($))
     wait = $.clock.after(WAIT_MS, () => {
       waited = true
-      void publish($).catch(err => note('wait', err))
+      void publish($)
+        .then(() => remember($))
+        .catch(err => note('wait', err))
     })
     gather($)
     return started
@@ -201,12 +215,14 @@ export const register: Register = on => {
     const shown = await read($, view)
     const done = await read($, printed)
     if (e.props.text !== null) {
+      hasPrinted = true
       // a $.state write is denied while drawing
       // before the first gather `shown` is null, and the command has printed all the same
       if (!done || (shown && done !== shown.sid))
         $.clock.after(0, async () => {
           const sid = await $.session.id()
           await update($, printed, () => sid)
+          await remember($)
         })
       return next(e)
     }
