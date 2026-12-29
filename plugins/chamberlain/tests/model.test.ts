@@ -97,3 +97,6 @@ test('APPEARANCE is the first section: the theme row, then the status line row',
 test('the theme row refuses every edit', () => {
   expect(valid(THEME_ROW, 'Dark')).toBe(false)
 })
+test('the theme row says how to make a theme', () => {
+  expect(THEME_ROW.description.endsWith('Ask Claude to make you a theme.')).toBe(true)
+})

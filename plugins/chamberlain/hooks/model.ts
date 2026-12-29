@@ -25,7 +25,7 @@ const toast = (key: string, description: string, def: number): Row => ({
 })
 
 // Not a claudzilla.json key: the theme file holds it.
-export const THEME_ROW: Row = { path: 'theme', section: 'APPEARANCE', kind: 'pick', default: 'claudzilla', description: 'Text colours and terminal background, changed together.', applies: 'now', machineOnly: true }
+export const THEME_ROW: Row = { path: 'theme', section: 'APPEARANCE', kind: 'pick', default: 'claudzilla', description: 'Text colours and terminal background, changed together. Ask Claude to make you a theme.', applies: 'now', machineOnly: true }
 
 export const SMALL_TABLE: Row[] = [
   { path: 'hud.layout', name: 'status line', section: 'APPEARANCE', kind: 'choice', choices: ['full', 'compact', 'minimal'], default: 'full', description: 'full is 5 rows, compact 3 rows on a wide terminal, minimal 1 row.', applies: 'next status line redraw', machineOnly: true },
