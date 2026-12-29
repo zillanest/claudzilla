@@ -211,6 +211,7 @@ check "baton: another option picked, handoff Next" has "$out" 'When the user pic
 check "baton: another option, only after the fresh form" has "$out" 'that orders that option, if the Run in line named a fresh session'
 check "baton: this-session reason is about where" has "$out" 'Its reason names what the next step needs from this chat, never why the pick is the better option'
 check "baton: fresh form ends with the handoff Next" has "$out" 'A reply with the fresh form ends with the handoff Next, never a say offer'
+check "baton: passed-over handoff becomes a word" has "$out" 'comes back as the word `handoff` in a second offer'
 check "baton: loses line" has "$out" 'loses:'
 check "baton: chained note clause" has "$out" 'built from an earlier note'
 check "baton: recommend rule" has "$out" 'Use the fresh form when a plan, a ledger or commits hold what the next step needs'

@@ -37,10 +37,18 @@ Goal: the reader follows it, understands it, and is convinced. Lazy reader scans
   - A ref points at the newest table of that name, this reply first. For an earlier reply's table, write `earlier` before the ref (`earlier Fix 2`), which skips this reply's tables. Refer to an earlier row instead of restating it.
 - List otherwise: `**label** — sentence` bullets, or a numbered list. One idea per bullet, one line if possible.
   - Nest only for a parent's own details or steps, never as decoration. Numbers only when order matters (steps), at any level; else bullets. Each level picks its own marker; a numbered parent's children are bullets unless they run in order.
-- End with **Next:** — single action. Nothing pending → last line `Nothing pending.`, no `Next:` label. A plain answer to a question may omit it.
+- End with **Next:** — one action, or two offers when an earlier one is still open. Nothing pending → last line `Nothing pending.`, no `Next:` label. A plain answer to a question may omit it.
   - Progress report while Claude's own agents or jobs still run, nothing for the user to do → end on the status: no `Next:` line, no `Nothing pending.`.
   - Label is the literal `**Next:**`, and `**Picks:**` the same way; a plain `Next:` doesn't count.
-  - `Nothing pending.` only after checking open session work: unpushed commits or no PR on the work branch, open handoff or plan steps, offers made earlier. Any open → it is the Next line.
+  - `Nothing pending.` only after checking open session work: unpushed commits or no PR on the work branch, open handoff or plan steps, offers made earlier. Any open → never `Nothing pending.`; it is the Next line, a passed-over offer as below.
+  - Before writing Next, look at the Next of your last reply. The user's message doesn't accept its offer (its word, its act, a yes, a pick) but asks, tweaks or brings a new idea → that offer is passed over.
+    - Never give it `go` again, not even reworded or updated with the new pick.
+    - No user message since, such as an agent's result → not passed over.
+    - `go` → the next small step on what this message is about: show it, mock it, measure it, check it, compare it.
+    - Old offer → second, with its own word: `say "go" and I'll add the hint to the mock, or "spec" and I'll write the spec.` Last Next held two → drop its `go` step, keep the offer with its own word.
+    - No useful small step → no invented one. Old offer alone with its own word, or no Next when your last two replies already held it.
+    - Passed-over handoff → its word is `handoff`: `or "handoff" and I'll hand the spec to a fresh session`, never the command again.
+  - Handoff for another job, Picks, a skill's approval gate, or a Next that needs two offers of its own → alone; the old offer comes back in the reply after. Picks or a gate asked again after a change keep `go`.
   - Asks for a reply → one sentence: `say "<word>" and I'll <act>.` Word: `go` unless another fits. Condition first: `once CI passes, say "merge" and I'll merge PR #105.`
   - User must write their own words (what they saw, an open choice) → ask it plainly, no `say`.
   - Offer or open item in the reply ("when you ask, I'll X", spec not updated, question waiting) → it is the Next line, never only in prose. Skill gate excepted (`superpowers.md` Shape).
