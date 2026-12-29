@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { popupTop, popupWindow, themeText } from '../hooks/theme'
+import { themeText } from '../hooks/palette'
+import { popupTop, popupWindow } from '../hooks/theme'
 
 test('popupTop keeps the box inside a short pane', () => {
   expect(popupTop(40, 8)).toBe(4)
@@ -14,5 +15,5 @@ test('popupWindow keeps the selected row in view', () => {
 })
 test('themeText names the pick in the file', () => {
   const name = (label: string) => JSON.parse(themeText(label, { base: 'dark', overrides: {} })).name
-  expect([name('claudzilla'), name('Dark'), name('mine.json')]).toEqual(['claudzilla', 'claudzilla · Dark', 'claudzilla · mine.json'])
+  expect([name('claudzilla'), name('Dark'), name('mine')]).toEqual(['claudzilla', 'claudzilla · Dark', 'claudzilla · mine'])
 })

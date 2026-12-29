@@ -1,14 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
+import { labelOf, labelOfName, readTheme, type ThemeFile } from './palette'
 import { configDir } from './write'
 
 export type LookState = 'ours' | 'other' | 'missing' | 'link' | 'invalid'
 
-export type ThemePick = { base: string; overrides: Record<string, string> }
-export type ThemeEntry = { label: string; pick?: ThemePick; invalid?: true }
-
-export const themeText = (label: string, pick: ThemePick) =>
-  `${JSON.stringify({ name: label === 'claudzilla' ? label : `claudzilla · ${label}`, ...pick }, null, 2)}\n`
+export type ThemeEntry = { label: string; pick?: ThemeFile; invalid?: true }
 
 export const popupTop = (bodyRows: number, boxRows: number) => Math.max(0, Math.min(4, bodyRows - boxRows))
 
@@ -18,12 +15,10 @@ export function popupWindow(total: number, selected: number, rows: number, wheel
   return { from, to: Math.min(total, from + rows) }
 }
 
-const isTable = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-
 async function entryOf($: EngineInterface, label: string, path: string): Promise<ThemeEntry> {
   try {
-    const raw: unknown = JSON.parse(await $.fs.read(path))
-    if (isTable(raw)) return { label, pick: { base: typeof raw.base === 'string' ? raw.base : 'dark', overrides: (isTable(raw.overrides) ? raw.overrides : {}) as Record<string, string> } }
+    const pick = readTheme(JSON.parse(await $.fs.read(path)))
+    if (pick) return { label, pick }
   } catch {}
   return { label, invalid: true }
 }
@@ -31,7 +26,7 @@ async function entryOf($: EngineInterface, label: string, path: string): Promise
 export async function entriesOf($: EngineInterface): Promise<ThemeEntry[]> {
   const dir = await configDir($)
   const own = (await $.fs.list(`${dir}/themes`).catch(() => []))
-    .filter(e => (e.kind === 'file' || e.kind === 'other') && e.name.endsWith('.json') && e.name !== 'claudzilla.json')
+    .filter(e => (e.kind === 'file' || e.kind === 'other') && labelOf(e.name) !== undefined)
     .map(e => e.name)
     .sort()
   const out = [
@@ -39,7 +34,7 @@ export async function entriesOf($: EngineInterface): Promise<ThemeEntry[]> {
     { label: 'Dark', pick: { base: 'dark', overrides: {} } },
     { label: 'Light', pick: { base: 'light', overrides: {} } },
   ]
-  for (const name of own) out.push(await entryOf($, name, `${dir}/themes/${name}`))
+  for (const name of own) out.push(await entryOf($, labelOf(name)!, `${dir}/themes/${name}`))
   return out
 }
 
@@ -64,5 +59,7 @@ export async function lookOf($: EngineInterface): Promise<{ state: LookState; va
   let name: unknown
   try { name = (JSON.parse(await $.fs.read(file)) as { name?: unknown }).name } catch { return { state: 'invalid', value: picked } }
   if (picked !== 'custom:claudzilla') return { state: 'other', value: picked }
-  return { state: 'ours', value: typeof name === 'string' ? name : picked }
+  if (typeof name !== 'string') return { state: 'ours', value: picked }
+  const label = labelOfName(name)
+  return { state: 'ours', value: label === undefined || label === 'claudzilla' ? name : `claudzilla · ${label}` }
 }

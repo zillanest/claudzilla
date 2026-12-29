@@ -5,8 +5,8 @@ import type { BodyProps, View } from './layout'
 import { href } from './href'
 import { resolve, rowsFrom, valid } from './model'
 import type { Experimental, Layer, Row } from './model'
-import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
-import { entriesOf, lookOf, pickedOf, popupTop, popupWindow, themeText } from './theme'
+import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, labelOfName, nameOfText, readPalette, themeText } from './palette'
+import { entriesOf, lookOf, pickedOf, popupTop, popupWindow } from './theme'
 import type { LookState, ThemeEntry } from './theme'
 import { configDir, display, lineOf, save, saveSuggestion, targetFor } from './write'
 
@@ -217,7 +217,7 @@ function closeList($: EngineInterface, restore = true): Promise<unknown> {
     if (list.last === undefined) return
     const now = await $.fs.read(`${await configDir($)}/themes/claudzilla.json`).catch(() => undefined)
     // Another session's pick stays.
-    if (now === list.last) await writeLook($, list, list.before)
+    if (nameOfText(now ?? '') === nameOfText(list.last)) await writeLook($, list, list.before)
   })
 }
 
@@ -251,9 +251,8 @@ async function readList($: EngineInterface): Promise<List | undefined> {
   const before = await $.fs.read(`${await configDir($)}/themes/claudzilla.json`).catch(() => undefined)
   if (before === undefined) return void $.ui.toast(await restoreText($))
   const entries = await entriesOf($)
-  let name = ''
-  try { name = String((JSON.parse(before) as { name?: unknown }).name) } catch {}
-  const mark = entries.findIndex(x => x.label === name.replace(/^claudzilla · /, ''))
+  const label = labelOfName(nameOfText(before) ?? '')
+  const mark = entries.findIndex(x => x.label === label)
   return { entries, before, mark, selected: Math.max(0, mark), wheel: 0 }
 }
 
