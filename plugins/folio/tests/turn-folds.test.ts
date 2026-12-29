@@ -336,7 +336,7 @@ test('a composer card after a waiting line opens a new turn', async ($, on) => {
 // Turns that waited on an agent, each with your next prompt right below it.
 const wlLog = (on: any, tags: string[], at: (i: number) => number, more: object[] = [], rows = 1) => transcript(on, '/t/wl.jsonl', [...tags.flatMap((t, i) => [
   { type: 'user', uuid: `req_${t}card`, origin: { kind: 'human' }, message: { content: 'ask' } },
-  { type: 'assistant', uuid: `req_${t}reply`, message: { content: [{ type: 'text', text: [`reply ${t}`, ...Array(rows - 1).fill('word')].join('\n') }] } },
+  { type: 'assistant', uuid: `req_${t}reply`, message: { content: [{ type: 'text', text: [`${rows > 1 ? '**TL;DR:** ' : ''}reply ${t}`, ...Array(rows - 1).fill('word')].join('\n') }] } },
   { type: 'system', subtype: 'turn_duration', uuid: `turn-${t}`, timestamp: new Date(at(i)).toISOString(), durationMs: 3000, pendingBackgroundAgentCount: 1 },
 ]), ...more])
 const wlLive = (i: number) => Date.UTC(2099, 0, 1, 0, i)
@@ -839,10 +839,11 @@ const afLog = (on: any, tags: string[], old: string[] = [], texts: AfTexts = {})
   ...old.flatMap(t => afRows(t, '1970-01-01T00:00:00.000Z', texts[t])),
   ...tags.flatMap((t, i) => afRows(t, afLive(i), texts[t])),
 ])
-// A number is that many one-word lines.
+// A number is that many one-word lines, the first a TL;DR.
 type AfText = number | string
 type AfTexts = Record<string, AfText | AfText[]>
-const afText = (t: AfText) => typeof t === 'string' ? t : Array(t).fill('word').join('\n')
+const afText = (t: AfText) => typeof t === 'string' ? t : `**TL;DR:** ${afPlain(t)}`
+const afPlain = (rows: number) => Array(rows).fill('word').join('\n')
 const afLive = (i: number) => new Date(Date.UTC(2099, 0, 1, 0, i)).toISOString()
 // A turn's replies as the transcript holds them; 13 rows, a long turn, unless told.
 const afReplies = (tag: string, texts: AfText | AfText[] = 13, at: string) => [texts].flat().map((t, i) => (
@@ -1046,6 +1047,10 @@ for (const [name, texts, open] of [
   ['the rows of two replies add up', { a1: [7, 6] }, [false, true, true]],
   ['a turn with no reply text stays open', { a1: [] }, [true, true, true]],
   ['a short turn counts toward the newest 2', { a2: 2 }, [false, true, true]],
+  ['a long turn with no TL;DR stays open', { a1: afPlain(13) }, [true, true, true]],
+  ['a TL;DR after a heading does not count', { a1: `## Part\n\n**TL;DR:** ${afPlain(13)}` }, [true, true, true]],
+  ['a TL;DR in an earlier reply does not count', { a1: [7, afPlain(7)] }, [true, true, true]],
+  ['a turn with no TL;DR counts toward the newest 2', { a2: afPlain(13) }, [false, true, true]],
 ] as [string, AfTexts, boolean[]][]) {
   test(`auto-fold: ${name}`, async ($, on) => {
     afEngine(on)
@@ -1058,7 +1063,7 @@ for (const [name, texts, open] of [
 
 test('auto-fold: a narrower window makes a turn long', async ($, on) => {
   afEngine(on)
-  afLog(on, ['a1', 'a2', 'a3', 'a4'], [], { a1: Array(7).fill('x'.repeat(80)).join('\n') })
+  afLog(on, ['a1', 'a2', 'a3', 'a4'], [], { a1: `**TL;DR:** word\n${Array(7).fill('x'.repeat(80)).join('\n')}` })
   const one = await afTurn($, 'a1')
   await afTurn($, 'a2')
   const three = await afTurn($, 'a3', AF_ON)
@@ -1093,6 +1098,20 @@ test('auto-fold: a short turn stays open while its long follow-up folds', async 
   await afTurn($, 'k5', AF_ON)
   await afEnd($)
   expect(await afOpen(one, two, three)).toEqual([false, true, false])
+})
+
+test('auto-fold: a follow-up with no TL;DR stays open while its card turn folds', async ($, on) => {
+  afEngine(on)
+  afLog(on, ['k1', 'k2', 'k3', 'k4', 'k5'], [], { k3: afPlain(13) })
+  await afTurn($, 'k1')
+  const two = await afTurn($, 'k2')
+  await tfNote($, 'nk')
+  await tfSized($, 'req_k3reply', null)
+  const three = { line: await afLine($, 'k3') }
+  await afTurn($, 'k4')
+  await afTurn($, 'k5', AF_ON)
+  await afEnd($)
+  expect(await afOpen(two, three)).toEqual([false, true])
 })
 
 test('auto-fold: the end of a turn with no card runs the rule', async ($, on) => {
@@ -1261,8 +1280,8 @@ test('a prompt keeps the card of a live turn that drew no row yet', async ($, on
 
 test('auto-fold: a turn keeps its row count when over 500 rows draw before it folds', async ($, on) => {
   afEngine(on)
-  afLog(on, ['t1', 't2', 't3'])
-  const one = await afTurn($, 't1', null, 4)
+  afLog(on, ['t1', 't2', 't3'], [], { t1: `${afText(1)}\n\n${afPlain(13)}` })
+  const one = await afTurn($, 't1', null, 8)
   await one.body.unmount()
   await tfCard($, 'req_t2card')
   for (let i = 0; i < 502; i++) await (await tfSized($, `req_t2z${i}`, 1)).unmount()
@@ -1421,6 +1440,18 @@ test('auto-fold: turns from before a resume fold and count, drawn or not', async
   await afEnd($)
   expect(await afOpen(one, two, three, four)).toEqual([false, false, true, true])
   expect(await afOpen({ line: await afLine($, 'rf0') })).toEqual([false])
+})
+
+test('auto-fold: a turn from before a resume with no TL;DR stays open, drawn or not', async ($, on) => {
+  afEngine(on)
+  rsLog(on, ['rk0', 'rk1', 'rk2', 'rk3'], [], ['rk4'], { rk0: afPlain(13), rk1: afPlain(13) })
+  const two = await rsTurn($, 'rk2')
+  const one = await rsTurn($, 'rk1')
+  await two.line.redraw()
+  await $.prompt.submit({ text: 'ask' } as any)
+  await afTurn($, 'rk4', AF_ON)
+  await afEnd($)
+  expect(await afOpen(one, two, { line: await afLine($, 'rk0') })).toEqual([true, false, true])
 })
 
 test('auto-fold: a turn from before a resume that never drew is folded when it does', async ($, on) => {
@@ -1600,7 +1631,7 @@ test('fold: a peek ref in the kept TL;DR opens its card', async ($, on) => {
 })
 
 test('fold: a short turn folds by hand', async ($, on) => {
-  const { rows } = await smFold($, on, afText(3))
+  const { rows } = await smFold($, on, afPlain(3))
   expect(await tfShown(rows[0])).toBe(false)
 })
 
