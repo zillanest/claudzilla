@@ -758,14 +758,14 @@ test("register: the theme row shows the file's name when ours, else the /theme v
     await clock.advance(1500)
     return (await row()).value
   }
-  expect(await row()).toEqual({ value: 'claudzilla · Dark', from: 'default', start: 'claudzilla · Dark', writes: '', link: '' })
+  expect(await row()).toEqual({ value: 'Dark', from: 'default', start: 'Dark', writes: '', link: '' })
   expect(await after('dark')).toBe('dark')
   for (const [stat, text] of [[undefined, undefined], [{ ...plain, isLink: true }, good], [{ isLink: false, realPath: '/clone/claude/themes/claudzilla.json' }, good], [plain, '{ nope']] as const) {
     file(stat, text)
     expect(await after('custom:claudzilla')).toBe('custom:claudzilla')
   }
   file(plain, good)
-  expect(await after('custom:claudzilla')).toBe('claudzilla · Dark')
+  expect(await after('custom:claudzilla')).toBe('Dark')
 })
 test('register: the shown theme wins over the config', { plugins: [primer] }, async ($, on) => {
   const h = await themed($, on, {})

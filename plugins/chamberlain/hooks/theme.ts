@@ -69,5 +69,5 @@ export async function lookOf($: EngineInterface): Promise<{ state: LookState; va
   if (picked !== 'custom:claudzilla') return { state: 'other', value: picked }
   if (typeof name !== 'string') return { state: 'ours', value: picked }
   const label = labelOfName(name)
-  return { state: 'ours', value: label === undefined || label === 'claudzilla' ? name : `claudzilla · ${label}` }
+  return { state: 'ours', value: label ?? name }
 }

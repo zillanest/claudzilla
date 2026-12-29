@@ -151,5 +151,5 @@ test('command: a pick made late in the built-in list reaches the theme row', { p
   await h.clock.advance(3000)
   expect(await row()).toBe('dark')
   await h.run('primer-shown', 'custom:claudzilla')
-  expect(await row()).toBe('claudzilla · Dark')
+  expect(await row()).toBe('Dark')
 })
