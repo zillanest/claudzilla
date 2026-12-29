@@ -101,15 +101,52 @@ const USER = { '/cfg/themes/zed.json': '{"base":"light","overrides":{"claude":"#
 test('popup: the list is claudzilla, Dark, Light, then user files by name, and a broken file is invalid', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, USER)
   await h.open()
-  expect(await h.labels()).toEqual(['claudzilla', 'Dark', 'Light', 'bad.json', 'list.json', 'zed.json'])
-  expect((await h.rows()).filter(p => p.dimColor).map(p => p.label.slice(2))).toEqual(['bad.json', 'list.json'])
+  expect(await h.labels()).toEqual(['claudzilla', 'Dark', 'Light', 'bad', 'list', 'zed'])
+  expect((await h.rows()).filter(p => p.dimColor).map(p => p.label.slice(2))).toEqual(['bad', 'list'])
   expect((await h.rows()).map(p => p.label[0])).toEqual(['✓', ' ', ' ', ' ', ' ', ' '])
+})
+test('popup: files are listed by name, a built-in label taking (yours), and an invalid name is left out', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, Object.fromEntries(['zed', 'dark', 'dark (yours)', 'bad\u0007'].map(stem => [`/cfg/themes/${stem}.json`, '{}'])))
+  await h.open()
+  expect(await h.labels()).toEqual(['claudzilla', 'Dark', 'Light', 'dark (yours) (yours)', 'dark (yours)', 'zed'])
+})
+test('popup: the copy carries the theme palette, and no palette key without one', { plugins: [primer] }, async ($, on) => {
+  const theme = { base: 'light', overrides: { claude: '#222222' }, palette: { shared: { label: '#112233' } } }
+  const h = await setup($, on, { '/cfg/themes/zed.json': JSON.stringify(theme), '/cfg/themes/plain.json': '{}' })
+  await h.open()
+  await h.move('zed')
+  expect(h.files[FILE]).toBe(`${JSON.stringify({ name: 'claudzilla · zed', ...theme }, null, 2)}\n`)
+  await h.move('plain')
+  expect(Object.keys(JSON.parse(h.files[FILE]!))).toEqual(['name', 'base', 'overrides'])
+})
+for (const [old, label] of [['mine', 'mine'], ['dark', 'dark (yours)']] as const) {
+  test(`popup: an old copy named ${old}.json reads and marks ${label}`, { plugins: [primer] }, async ($, on) => {
+    const h = await setup($, on, { [FILE]: `{"name":"claudzilla · ${old}.json"}`, [`/cfg/themes/${old}.json`]: '{}' })
+    await h.open()
+    expect(((await h.ui.find({ key: 'body' }))?.props as any).props.views.theme.value).toBe(`claudzilla · ${label}`)
+    expect((await h.rows()).map(p => p.label).filter(l => l.startsWith('✓'))).toEqual([`✓ ${label}`])
+  })
+}
+test('popup: a copy whose file is gone still reads by its name', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, { [FILE]: '{"name":"claudzilla · sunset"}' })
+  await h.open()
+  expect(((await h.ui.find({ key: 'body' }))?.props as any).props.views.theme.value).toBe('claudzilla · sunset')
+})
+test('popup: Esc restores by name after the tried theme was edited', { plugins: [primer] }, async ($, on) => {
+  const before = '{"name":"claudzilla · zed","base":"dark"}'
+  const h = await setup($, on, { [FILE]: before, '/cfg/themes/zed.json': '{}' })
+  await h.open()
+  await h.move('zed')
+  h.files[FILE] = '{"name":"claudzilla · zed","base":"light"}'
+  await h.undo()
+  await h.settle()
+  expect(h.files[FILE]).toBe(before)
 })
 test('popup: ruling 9, an invalid row previews nothing and cannot be kept', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, USER)
   await h.open()
-  await h.move('bad.json')
-  await h.press('pick:bad.json')
+  await h.move('bad')
+  await h.press('pick:bad')
   expect(h.writes).toEqual([])
   expect(await h.isOpen()).toBe(true)
 })
@@ -255,6 +292,15 @@ test('popup: Esc restores nothing when another session moved the file', async ()
   expect(h.files[FILE]).toBe('{"name":"claudzilla · Light"}')
   expect(h.writes).toHaveLength(1)
 })
+test('popup: Esc writes nothing when the copy is named Dark by then', async () => {
+  const h = direct()
+  await h.open()
+  await h.move('Light')
+  h.files[FILE] = '{"name":"claudzilla · Dark"}'
+  await h.close('person')
+  expect(h.files[FILE]).toBe('{"name":"claudzilla · Dark"}')
+  expect(h.writes).toHaveLength(1)
+})
 test('popup: a second Esc closes Settings', async () => {
   const h = direct()
   await h.open()
@@ -346,7 +392,7 @@ test('popup: a long file name is cut to one row, and its key keeps the whole nam
   const name = `${'x'.repeat(40)}.json`
   const h = await setup($, on, { [`/cfg/themes/${name}`]: '{}' })
   await h.open()
-  const row = (await h.ui.findAll({ type: 'Button' })).find(b => b.key === `pick:${name}`)!
+  const row = (await h.ui.findAll({ type: 'Button' })).find(b => b.key === `pick:${name.slice(0, -5)}`)!
   expect((row.props as any).label).toBe(`  ${'x'.repeat(21)}…`)
 })
 test('popup: Enter keeps the look and sends no restore', { plugins: [primer] }, async ($, on) => {
@@ -443,9 +489,9 @@ test('popup: Alt+S with the pop-up open restores the old look', { plugins: [prim
 test('popup: a linked user theme is listed and picked by its target', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, { '/cfg/themes/linked.json': '{"base":"light"}' })
   await h.open()
-  expect(await h.labels()).toContain('linked.json')
-  await h.move('linked.json')
-  expect(JSON.parse(h.files[FILE]!)).toEqual({ name: 'claudzilla · linked.json', base: 'light', overrides: {} })
+  expect(await h.labels()).toContain('linked')
+  await h.move('linked')
+  expect(JSON.parse(h.files[FILE]!)).toEqual({ name: 'claudzilla · linked', base: 'light', overrides: {} })
 })
 test('popup: a focus move resets the wheel offset', { plugins: [primer] }, async ($, on) => {
   const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`/cfg/themes/u${String(i).padStart(2, '0')}.json`, '{}']))
@@ -454,7 +500,7 @@ test('popup: a focus move resets the wheel offset', { plugins: [primer] }, async
   expect((await h.labels())[0]).toBe('claudzilla')
   await $.ui.scroll({ component: 'Pane', requestId: 'chamberlain', offset: 0, by: 5, bodyRows: 40, contentRows: 40, origin: { kind: 'person' }, pointer: { column: 8, row: 8 } } as any)
   await h.ui.redraw()
-  expect((await h.labels())[0]).toBe('u02.json')
+  expect((await h.labels())[0]).toBe('u02')
   await h.move('Dark')
   await h.ui.redraw()
   expect((await h.labels())[0]).toBe('claudzilla')
@@ -549,7 +595,7 @@ test('popup: a short pane shows the title and the selected row', { plugins: [pri
   await h.open()
   await h.move('Light')
   await h.ui.redraw()
-  expect(await h.labels()).toEqual(['Dark', 'Light', 'bad.json'])
+  expect(await h.labels()).toEqual(['Dark', 'Light', 'bad'])
   expect(await h.ui.find({ key: 'popup-title' })).toBeDefined()
 })
 test('popup: a pane under 5 rows toasts once and shows no list', { plugins: [primer] }, async ($, on) => {
@@ -615,7 +661,7 @@ test('arrows: they stop at both ends and skip a theme file that cannot be read',
   await press('left')
   expect(h.writes).toEqual([])
   for (let i = 0; i < 5; i++) await press('right')
-  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light', 'claudzilla · zed.json'])
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light', 'claudzilla · zed'])
   await press('left')
   expect(h.picked().at(-1)).toBe('claudzilla · Light')
 })
@@ -629,7 +675,7 @@ test('arrows: three presses in one frame count as three, and only the last theme
   const h = await setup($, on, { '/cfg/themes/zed.json': '{"base":"light"}' })
   await h.ui.post({ edits: [1, 1, 1].map((value, i) => ({ seq: i + 1, path: 'theme', value })) })
   await h.settle()
-  expect(h.picked()).toEqual(['claudzilla · zed.json'])
+  expect(h.picked()).toEqual(['claudzilla · zed'])
 })
 test('arrows: presses during a running write each count, and the write after it takes only the newest', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, { '/cfg/themes/zed.json': '{"base":"light"}' })
@@ -642,7 +688,7 @@ test('arrows: presses during a running write each count, and the write after it 
   await h.release()
   await Promise.all(pressed)
   await h.settle()
-  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · zed.json'])
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · zed'])
 })
 test('arrows: the list opened right after a press waits for its write, so closing keeps the switch', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
