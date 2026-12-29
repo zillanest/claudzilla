@@ -84,6 +84,7 @@ Claude is a tool you direct. You set the goal, Claude does the work, and you che
 - **Point at the file or paste the error.** Type `@` and a path to reference a file. Paste the exact error text.
 - **Give one task at a time.** Finish it, or run `/clear`, before you start an unrelated one.
 - **Answer its decisions.** When a reply ends with options and a recommendation, type `go` to accept, or name your choice, such as `1B`. See *Read a reply* (`/claudzilla replies`).
+- **Write in your own language.** Claude's replies, questions and short-term notes follow the language you write in. Code, commits, pull requests and docs stay in the project's language. Labels such as `**Next:**` and claudzilla's own menus stay in English. To get another language, name it.
 - **Stop it when it drifts.** Press **Esc** to stop Claude mid-action. It keeps the context, so you can redirect it. To undo its changes, see *Stop and undo* (`/claudzilla undo`).
 
 Prompts, before and after:

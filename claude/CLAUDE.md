@@ -16,6 +16,14 @@ Non-coding question: Ponytail off; Caveman + `response-format.md` stay on.
 - Caveman "no follow-up offers" → the `response-format.md` `Next:` line still goes out; it is not an offer.
 - Caveman "no unrequested examples" → the `response-format.md` Example trigger still applies; that example counts as asked.
 
+## Language
+
+- Written for the user (replies, notices, questions, panel text) → the language they write in. Judge by their own messages, `- User:` lines quoted in a handoff note or summary included, never by the English around them. A short answer such as `go` or `1B` doesn't change it.
+- Notes in `.claude/notes/` are for the user too: write first line, headings and bullets in their language, even when the facts, the old note or the sample headings are English.
+- Others or agents read it (code, commits, PRs, docs, specs, plans, memory, agent briefs) → the repo's language, else English. Outside message → the recipient's language.
+- Fixed labels, heading words and table refs from `response-format.md` or a hook (such as `**Next:**`, `**Picks:**`, `**Why:**`, `Decision`, `Findings`, `say "go" and I'll`, `Nothing pending.`), names, paths, commands → never translated.
+- User names a language → it wins for what they named.
+
 ## RTK - Rust Token Killer
 
 @~/.claude/RTK.md
