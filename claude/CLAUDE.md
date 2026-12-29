@@ -83,7 +83,9 @@ Asked to save, change or read a note ("note this"; not release or handoff notes)
 
 ## claudzilla guide
 
-claudzilla question (rules, guard, plugins, keys, config) → read only the matching section of `GUIDE.md` at the clone root: `"$(dirname "$(readlink -f ~/.claude/CLAUDE.md)")/../GUIDE.md"`, sections marked `<!-- topic: x -->`.
+claudzilla question (rules, guard, plugins, keys, themes, config) → read only the matching section of `GUIDE.md` at the clone root: `"$(dirname "$(readlink -f ~/.claude/CLAUDE.md)")/../GUIDE.md"`, sections marked `<!-- topic: x -->`.
+
+Make, change or share a Claude Code or claudzilla theme, or claudzilla's colours → a claudzilla theme file, per *Make a theme* in the guide's `customize` section. Not `plugin-authoring`, not a mod: mod themes never colour the terminal. User names the desktop or mobile app → mod.
 
 claudzilla part misbehaves (hook, guard, plugin, status line) → its trace first: `ls -t "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/claudzilla-trace/"`, files `<session-id>.<part>.jsonl`, this session's id in `$CLAUDE_CODE_SESSION_ID`. Then offer `/claudzilla report`.
 
