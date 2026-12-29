@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { DEFAULTS, mergePalette, readPalette } from '../hooks/palette'
+import { DEFAULTS, fileOfName, labelOf, labelOfName, mergePalette, nameOfText, readPalette, readTheme, themeText } from '../hooks/palette'
 import { TABLE_FIT, TABLE_LINE, applyPalette } from '../hooks/kit'
 
 test('no palette gives the defaults', () => {
@@ -106,12 +106,12 @@ test('claude and promptBorder set hud.model and hud.cwdLow', async () => {
   expect([hud.model, hud.cwdLow]).toEqual(['#010203', '#040506'])
   expect((await readPalette(host('custom:mine', { 'themes/mine.json': custom('dark', { claude: 'rgb(1,2,3)' }) }))).palette.hud.model).toBe('#7fb6d9')
 })
-test("palettes/<name>.json wins over the theme's own colours", async () => {
-  const files = { 'themes/mine.json': custom('dark', { claude: '#010203' }), 'palettes/mine.json': { hud: { model: '#0a0b0c' } } }
+test("the theme's palette wins over its own colours", async () => {
+  const files = { 'themes/mine.json': { ...custom('dark', { claude: '#010203' }), palette: { hud: { model: '#0a0b0c' } } } }
   expect((await readPalette(host('custom:mine', files))).palette.hud.model).toBe('#0a0b0c')
 })
 test('ignored names each file', async () => {
-  const files = { 'themes/mine.json': custom('dark'), 'palettes/mine.json': { shared: { lit: 'gold' } }, 'claudzilla.json': { palette: { shared: { label: 'gold' } } } }
+  const files = { 'themes/mine.json': { ...custom('dark'), palette: { shared: { lit: 'gold' } } }, 'claudzilla.json': { palette: { shared: { label: 'gold' } } } }
   expect((await readPalette(host('custom:mine', files))).ignored).toEqual([{ file: 'mine.json', keys: ['shared.lit'] }, { file: 'claudzilla.json', keys: ['palette.shared.label'] }])
 })
 test('theme returns only hex overrides', async () => {
@@ -136,7 +136,6 @@ test('odd files fall back to the layer below', async () => {
   const mine = { 'themes/mine.json': custom('light') }
   for (const file of ['{ nope', '[]', 'null', '""', '5']) {
     expect((await readPalette(host('custom:mine', { ...SHIPPED, 'themes/mine.json': file }))).palette).toEqual(DEFAULTS)
-    expect((await readPalette(host('custom:mine', { ...SHIPPED, ...mine, 'palettes/mine.json': file }))).palette.shared.label).toBe('#6a4fb0')
     expect((await readPalette(host('light', { 'palettes/light.json': file }))).palette).toEqual(DEFAULTS)
     expect((await readPalette(host('light', { ...SHIPPED, 'claudzilla.json': file }))).palette.shared.label).toBe('#6a4fb0')
   }
@@ -176,13 +175,13 @@ test('the file name picks the look only while /theme holds custom:claudzilla', a
   expect(await seen('custom:claudzilla', { 'themes/claudzilla.json': { ...dark, name: 'claudzilla · Light' } })).toEqual(['light', '#ffffff'])
 })
 test("claudzilla · mine.json picks the user's file and its palette", async () => {
-  const files = { 'themes/claudzilla.json': { ...dark, name: 'claudzilla · mine.json' }, 'themes/mine.json': custom('dark'), 'palettes/mine.json': { shared: { background: '#123456' } } }
+  const files = { 'themes/claudzilla.json': { ...dark, name: 'claudzilla · mine.json', palette: { shared: { background: '#123456' } } }, 'themes/mine.json': custom('dark') }
   const r = await readPalette(host('custom:claudzilla', { ...SHIPPED, ...files }))
   expect([r.pick, r.palette.shared.background]).toEqual(['custom:mine', '#123456'])
 })
-test('the claudzilla look has its background, and palettes/claudzilla.json wins', async () => {
+test('the claudzilla look has its background, and its palette wins', async () => {
   const theme = { 'themes/claudzilla.json': custom('dark') }
-  expect([await bg('custom:claudzilla', theme), await bg('custom:claudzilla', { ...theme, 'palettes/claudzilla.json': { shared: { background: '#101010' } } })]).toEqual([CLAUDZILLA_BG, '#101010'])
+  expect([await bg('custom:claudzilla', theme), await bg('custom:claudzilla', { 'themes/claudzilla.json': { ...custom('dark'), palette: { shared: { background: '#101010' } } } })]).toEqual([CLAUDZILLA_BG, '#101010'])
 })
 test('ANSI themes and custom themes based on one are transparent', async () => {
   expect([await bg('dark-ansi'), await bg('light-ansi'), await bg('custom:mine', { 'themes/mine.json': custom('light-ansi') })]).toEqual(['transparent', 'transparent', 'transparent'])
@@ -196,4 +195,77 @@ test('readPalette survives a broken theme file', async () => {
 })
 test('readPalette uses the stored shown value, not the config', async () => {
   expect((await readPalette(host('dark', SHIPPED, 'light'))).pick).toBe('light')
+})
+
+const BLANK = { base: 'dark', overrides: {} }
+
+test('labelOf names a file, and leaves out an invalid one', () => {
+  expect(['dark.json', 'Light.json', 'mine.json', 'dark (yours).json', 'sunset (yours).json'].map(labelOf))
+    .toEqual(['dark (yours)', 'Light (yours)', 'mine', 'dark (yours) (yours)', 'sunset (yours)'])
+  for (const file of ['mine.json.json', 'a:b.json', 'a..b.json', 'a\\b.json', 'bad\u0007.json', '.json', 'claudzilla.json', 'mine'])
+    expect(labelOf(file)).toBeUndefined()
+})
+test('fileOfName reads a copy name, old ones too', () => {
+  expect(['sunset', 'dark (yours)', 'dark (yours) (yours)', 'mine.json', 'dark.json'].map(n => fileOfName(`claudzilla · ${n}`)))
+    .toEqual(['sunset.json', 'dark.json', 'dark (yours).json', 'mine.json', 'dark.json'])
+  for (const name of ['claudzilla', ...['Dark', 'Light', '../x', 'a/b', 'a:b', 'claudzilla (yours)', 'claudzilla.json'].map(n => `claudzilla · ${n}`)])
+    expect(fileOfName(name)).toBeUndefined()
+})
+test('a label written to a copy reads back as its file', () => {
+  for (const file of ['mine.json', 'dark.json', 'dark (yours).json', 'sunset (yours).json', 'Light.json'])
+    expect(fileOfName(nameOfText(themeText(labelOf(file)!, BLANK))!)).toBe(file)
+})
+test('themeText writes name, base, overrides, then a palette only when there is one', () => {
+  expect(themeText('Dark', BLANK)).toBe('{\n  "name": "claudzilla · Dark",\n  "base": "dark",\n  "overrides": {}\n}\n')
+  expect(Object.keys(JSON.parse(themeText('claudzilla', { ...BLANK, palette: {} })))).toEqual(['name', 'base', 'overrides', 'palette'])
+  expect(nameOfText(themeText('claudzilla', BLANK))).toBe('claudzilla')
+})
+test('readTheme takes a table only, and fills what is missing', () => {
+  for (const raw of ['x', [], null]) expect(readTheme(raw)).toBeUndefined()
+  expect([readTheme({}), readTheme({ base: 5, palette: 'x' })]).toEqual([BLANK, BLANK])
+})
+test('nameOfText and labelOfName read a copy', () => {
+  expect([nameOfText('{"name":"claudzilla · sunset"}'), nameOfText('nope'), nameOfText('null')]).toEqual(['claudzilla · sunset', undefined, undefined])
+  expect(['claudzilla', 'claudzilla · Dark', 'claudzilla · sunset', 'claudzilla · mine.json', 'claudzilla · dark.json', 'claudzilla · ../x'].map(labelOfName))
+    .toEqual(['claudzilla', 'Dark', 'sunset', 'mine', 'dark (yours)', undefined])
+})
+
+const copy = (name: string, more: Record<string, unknown> = {}) => ({ 'themes/claudzilla.json': { name, ...BLANK, ...more } })
+const LABEL = { shared: { label: '#112233' } }
+const listed = (files: Record<string, unknown>) => readPalette(host('custom:claudzilla', { ...SHIPPED, ...files }))
+
+test('a list pick reads the copy, not the theme file, so a deleted file keeps its colours', async () => {
+  const r = await listed(copy('claudzilla · sunset', { palette: LABEL }))
+  expect([r.pick, r.palette.shared.label]).toEqual(['custom:sunset', '#112233'])
+  expect(reads.filter(path => path.endsWith('sunset.json'))).toEqual([])
+})
+test("the theme's palette beats light.json, claudzilla.json beats both", async () => {
+  const files = copy('claudzilla · sunset', { base: 'light', palette: LABEL })
+  expect((await listed(files)).palette.shared.label).toBe('#112233')
+  expect((await listed({ ...files, 'claudzilla.json': { palette: { shared: { label: '#445566' } } } })).palette.shared.label).toBe('#445566')
+})
+test('a /theme pick reads the palette in its theme file, not palettes/', async () => {
+  const files = { 'themes/mine.json': { ...BLANK, palette: LABEL }, 'palettes/mine.json': { shared: { label: '#445566' } } }
+  expect((await readPalette(host('custom:mine', files))).palette.shared.label).toBe('#112233')
+})
+test('an ignored key of a list pick names the theme file, and the shipped look its theme', async () => {
+  const palette = { shared: { lit: 'gold' } }
+  expect((await listed(copy('claudzilla · sunset', { palette }))).ignored).toEqual([{ file: 'sunset.json', keys: ['shared.lit'] }])
+  expect((await listed(copy('claudzilla', { palette }))).ignored).toEqual([{ file: 'claudzilla theme', keys: ['shared.lit'] }])
+})
+test('old copies and built-ins give their pick', async () => {
+  const seen = async (name: string) => {
+    const r = await listed({ ...copy(name), 'themes/mine.json': BLANK })
+    return [r.pick, r.palette.shared.label]
+  }
+  expect(await seen('claudzilla · mine.json')).toEqual(['custom:mine', '#a396d2'])
+  expect(await seen('claudzilla · dark.json')).toEqual(['custom:dark', '#a396d2'])
+  expect(await seen('claudzilla · Dark')).toEqual(['dark', '#c4a494'])
+})
+test('an invalid copy name gives the defaults', async () => {
+  expect((await listed(copy('claudzilla · ../x', { palette: LABEL }))).palette).toEqual(DEFAULTS)
+  expect(reads).toEqual(['/cfg/themes/claudzilla.json', '/cfg/claudzilla.json'])
+})
+test('a copy of an ANSI theme stays transparent', async () => {
+  expect((await listed(copy('claudzilla · term', { base: 'light-ansi' }))).palette.shared.background).toBe('transparent')
 })

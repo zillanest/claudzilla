@@ -6278,8 +6278,8 @@ test('more than 5 ignored paths: toast names 5, then +N more, cut by code point'
   expect(toasts).toEqual([`claudzilla.json: ignored ${p}a, ${p}b, ${p}c, ${p}d, ${p}${'😀'.repeat(24)}… +2 more`])
 })
 
-test('a bad key in a palette file names that file', async ($, on) => {
-  const files = { '/home/me/themes/mine.json': { base: 'dark' }, '/home/me/palettes/mine.json': { hud: { modl: '#112233' } } }
+test('a bad key in a theme file names that file', async ($, on) => {
+  const files = { '/home/me/themes/mine.json': { base: 'dark', palette: { hud: { modl: '#112233' } } } }
   const toasts = paletteHost(on, JSON.stringify({ palette: { shared: { lable: '#112233' } } }), '', undefined, files)
   on('config.list', () => ({ value: [{ key: 'theme', value: 'custom:mine' }] }) as any)
   await paletteStart($)
