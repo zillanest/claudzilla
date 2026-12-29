@@ -2687,6 +2687,7 @@ export const register: Register = on => {
   // The width the newest closing line drew at.
   let chatColumns = 80
   const isShort = (id: string) => textRows(scans.get(transcriptPath)?.textWidths.get(id) ?? [], Math.max(chatColumns - 2, 1)) <= SHORT_TURN_ROWS
+  const hasTldr = (id: string) => !!tldrOf(scans.get(transcriptPath)?.answers.get(id.slice(0, ID_PREFIX)) ?? '')
   const foldTurn = (id: string, shut: () => void) => {
     foldedTurns.add(id)
     foldedOnce.add(id)
@@ -2709,7 +2710,7 @@ export const register: Register = on => {
       const edge = turns.filter(id => hasCard(id) && (foldable(id) || isOldTurn(id))).at(-foldAfterTurns)
       if (!edge || turns.at(-1) !== line) return
       const isOn = (id: string) => [id, turnCard.get(id) ?? '', ...(turnRows.get(id) ?? []).flatMap(row => [row, ...sectionIds.get(row.slice(0, ID_PREFIX)) ?? []])].some(row => shown.has(row))
-      const old = turns.slice(0, turns.indexOf(edge)).filter(id => (foldable(id) || isOldTurn(id)) && !foldedOnce.has(id) && !isShort(id) && !isOn(id))
+      const old = turns.slice(0, turns.indexOf(edge)).filter(id => (foldable(id) || isOldTurn(id)) && !foldedOnce.has(id) && !isShort(id) && hasTldr(id) && !isOn(id))
       for (const id of old) foldTurn(id, shut)
       if (old.length) redraw()
     })
