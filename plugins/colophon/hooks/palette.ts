@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-// Fixed accent colours; the theme's palette files and claudzilla.json's palette key override them. Copied byte for byte into margin, folio,
+// Fixed accent colours; the shipped palettes, the theme's palette and claudzilla.json's palette key override them. Copied byte for byte into margin, folio,
 // primer, ballot, herald, chamberlain and colophon (each plugin is cached on its own); tests/copies.test.sh checks it.
 export const DEFAULTS = {
   shared: {
@@ -48,11 +48,57 @@ export function mergePalette(raw: unknown, base: Palette = DEFAULTS, at = 'palet
   return { palette, ignored }
 }
 
+export type ThemeFile = { base: string; overrides: Record<string, unknown>; palette?: Record<string, unknown> }
+
+const PREFIX = 'claudzilla · '
+// A file stem that would read as a built-in label.
+const TAKEN = /^(claudzilla|dark|light)( \(yours\))*$/i
+const isStem = (stem: string) => stem !== '' && !/\.json|\.\.|[/\\:\u0000-\u001f\u007f-\u009f]/.test(stem)
+
+export function labelOf(file: string): string | undefined {
+  const stem = file.endsWith('.json') ? file.slice(0, -5) : ''
+  if (!isStem(stem) || file === 'claudzilla.json') return undefined
+  return TAKEN.test(stem) ? `${stem} (yours)` : stem
+}
+
+export function fileOfName(name: string): string | undefined {
+  if (!name.startsWith(PREFIX)) return undefined
+  const label = name.slice(PREFIX.length)
+  if (label === 'Dark' || label === 'Light') return undefined
+  // Old copies are named by the file.
+  const stem = label.endsWith('.json') ? label.slice(0, -5) : TAKEN.test(label) ? label.replace(/ \(yours\)$/, '') : label
+  return labelOf(`${stem}.json`) === undefined ? undefined : `${stem}.json`
+}
+
+export function labelOfName(name: string): string | undefined {
+  if (name === 'claudzilla') return name
+  if (name === `${PREFIX}Dark` || name === `${PREFIX}Light`) return name.slice(PREFIX.length)
+  const file = fileOfName(name)
+  return file === undefined ? undefined : labelOf(file)
+}
+
+export function readTheme(raw: unknown): ThemeFile | undefined {
+  if (!isTable(raw)) return undefined
+  return { base: typeof raw.base === 'string' ? raw.base : 'dark', overrides: isTable(raw.overrides) ? raw.overrides : {}, ...(isTable(raw.palette) && { palette: raw.palette }) }
+}
+
+export const themeText = (label: string, { base, overrides, palette }: ThemeFile) =>
+  `${JSON.stringify({ name: label === 'claudzilla' ? label : `${PREFIX}${label}`, base, overrides, palette }, null, 2)}\n`
+
+export function nameOfText(text: string): string | undefined {
+  try {
+    const name = (JSON.parse(text) as { name?: unknown } | null)?.name
+    return typeof name === 'string' ? name : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export const SWITCH_COMMANDS = ['theme', 'config', 'reload-plugins']
 // The new theme is readable about 0.1 s after /theme returns; the second read covers a slow computer.
 export const SWITCH_WAITS = [300, 1500]
 
-// The picked theme's palette files, then claudzilla.json. User-level only: a project file must not recolour the shared status line.
+// The shipped palette, the picked theme's, then claudzilla.json. User-level only: a project file must not recolour the shared status line.
 // theme holds a custom theme's own #rrggbb colours; pick is what /theme holds for this look.
 export async function readPalette($: EngineInterface): Promise<{ palette: Palette; ignored: { file: string; keys: string[] }[]; theme: Record<string, string>; pick: string }> {
   const dir = (await $.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)) || `${(await $.env.get('HOME').catch(() => undefined)) ?? ''}/.claude`
@@ -61,11 +107,24 @@ export async function readPalette($: EngineInterface): Promise<{ palette: Palett
   const shown = (await $.state.get({ plugin: 'primer', key: 'shown' } as const).catch(() => undefined))?.value
   const picked = String(shown ?? (await $.config.list().then(rows => rows.find(row => row.key === 'theme')?.value).catch(() => undefined)))
   let pick = picked
+  let own: ThemeFile | undefined
+  let source = ''
+  let shipped = false
   // claudzilla's own theme file holds any pick, named in it.
   if (picked === 'custom:claudzilla') {
     const active = await json('themes/claudzilla.json').catch(() => undefined)
-    const held = isTable(active) ? /^claudzilla · (.+)$/.exec(String(active.name))?.[1] : undefined
-    if (held) pick = held === 'Dark' ? 'dark' : held === 'Light' ? 'light' : `custom:${held.replace(/\.json$/, '')}`
+    own = readTheme(active)
+    const name = String((active as { name?: unknown } | null | undefined)?.name)
+    if (!name.startsWith(PREFIX)) [shipped, source] = [true, 'claudzilla theme']
+    else if (name === `${PREFIX}Dark` || name === `${PREFIX}Light`) [pick, own] = [name.slice(PREFIX.length).toLowerCase(), undefined]
+    else {
+      const file = fileOfName(name)
+      if (file) [pick, source] = [`custom:${file.slice(0, -5)}`, file]
+      else own = undefined
+    }
+  } else {
+    const stem = /^custom:((?!.*\.\.)[^/\\:]+)$/.exec(picked)?.[1]
+    if (stem) [own, source] = [readTheme(await json(`themes/${stem}.json`).catch(() => undefined)), `${stem}.json`]
   }
   let palette = DEFAULTS
   const ignored: { file: string; keys: string[] }[] = []
@@ -74,21 +133,19 @@ export async function readPalette($: EngineInterface): Promise<{ palette: Palett
     palette = merged.palette
     if (merged.ignored.length) ignored.push({ file, keys: merged.ignored })
   }
-  const file = async (name: string) => layer(await json(`palettes/${name}.json`).catch(() => undefined), `${name}.json`)
-  const name = /^custom:((?!.*\.\.)[^/\\:]+)$/.exec(pick)?.[1]
-  const own = name && (await json(`themes/${name}.json`).catch(() => undefined))
+  const file = async (name: 'dark' | 'light') => layer(await json(`palettes/${name}.json`).catch(() => undefined), `${name}.json`)
   let theme: Record<string, string> = {}
-  if (isTable(own)) {
-    if (String(own.base).startsWith('light')) await file('light')
-    if (isTable(own.overrides)) theme = Object.fromEntries(Object.entries(own.overrides).filter((row): row is [string, string] => typeof row[1] === 'string' && HEX.test(row[1])))
+  if (own) {
+    if (own.base.startsWith('light')) await file('light')
+    theme = Object.fromEntries(Object.entries(own.overrides).filter((row): row is [string, string] => typeof row[1] === 'string' && HEX.test(row[1])))
     palette = mergePalette({ hud: { model: theme.claude ?? palette.hud.model, cwdLow: theme.promptBorder ?? palette.hud.cwdLow } }, palette).palette
-    if (name === 'claudzilla') layer({ shared: { background: CLAUDZILLA_BG } }, 'palette.ts')
-    if (name !== 'dark' && name !== 'light') await file(name!)
+    if (shipped) layer({ shared: { background: CLAUDZILLA_BG } }, 'palette.ts')
+    layer(own.palette, source)
   } else if (pick.startsWith('dark')) await file('dark')
   else if (pick.startsWith('light')) await file('light')
   const user = await json('claudzilla.json').catch(() => undefined)
   layer(isTable(user) ? user.palette : undefined, 'claudzilla.json', 'palette')
   // An ANSI look keeps the terminal's own colours, over any file.
-  if (ANSI.test(pick) || (isTable(own) && ANSI.test(String(own.base)))) palette = mergePalette({ shared: { background: 'transparent' } }, palette).palette
+  if (ANSI.test(pick) || (own && ANSI.test(own.base))) palette = mergePalette({ shared: { background: 'transparent' } }, palette).palette
   return { palette, ignored, theme, pick }
 }
