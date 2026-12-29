@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, readPalette } from './palette'
+import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, fileOfName, labelOf, mergePalette, nameOfText, readPalette, readTheme, themeText } from './palette'
 import { osc, refusal } from './theme'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
@@ -744,6 +744,99 @@ const raiseLook = async ($: EngineInterface) => {
   const look = (await $.state.get({ plugin: 'primer', key: 'look' } as const)).value ?? 0
   await $.state.set({ plugin: 'primer', key: 'look' } as const, look + 1)
 }
+type CopyIo = {
+  env: (name: 'CLAUDE_CONFIG_DIR' | 'HOME') => Promise<string | undefined>
+  stat: EngineInterface['fs']['stat']
+  read: (path: string) => Promise<string>
+  write: (path: string, text: string) => Promise<unknown>
+  run: EngineInterface['process']['run']
+}
+const configDir = async (env: CopyIo['env']) => (await env('CLAUDE_CONFIG_DIR').catch(() => undefined)) || `${(await env('HOME').catch(() => undefined)) ?? ''}/.claude`
+
+const putCopy = async (io: CopyIo, text: string, still?: string) => {
+  const dir = await configDir(io.env)
+  const file = `${dir}/themes/claudzilla.json`
+  const stat = await io.stat(file, { resolve: true }).catch(() => undefined)
+  // The clone root is three levels above the linked claudzilla-update.sh, which primer always links: hooks, claude, root.
+  const guard = await io.run(['realpath', `${dir}/hooks/claudzilla-update.sh`]).catch(() => undefined)
+  const clone = guard?.exitCode === 0 ? guard.stdout.trim().split('/').slice(0, -3).join('/') : ''
+  if (!stat || !clone) return { refused: 'run ./install.sh' }
+  const refused = refusal(stat, clone)
+  if (refused) return { refused }
+  // Profiles can share the folder, so each write has its own temp name.
+  const tmp = `${dir}/themes/.claudzilla.json.${Math.random().toString(36).slice(2)}`
+  const drop = () => io.run(['rm', '-f', tmp]).catch(() => undefined)
+  try {
+    await io.write(tmp, text)
+    // Read last, so a pick made since the caller's read is kept.
+    if (still !== undefined && (await io.read(file).catch(() => undefined)) !== still) {
+      await drop()
+      return { moved: true as const }
+    }
+    if ((await io.run(['mv', '-f', tmp, file])).exitCode === 0) return { saved: true as const }
+  } catch {}
+  await drop()
+  return { refused: `Could not write ${file}.` }
+}
+// One write at a time, so a pick and the follower never overlap.
+let copying: Promise<unknown> = Promise.resolve()
+function writeCopy(io: CopyIo, text: string, still?: string): Promise<{ refused: string } | { saved: true } | { moved: true }> {
+  const job = copying.then(() => putCopy(io, text, still))
+  copying = job.catch(() => undefined)
+  return job
+}
+
+// A file's name in a toast: no control bytes, and a bounded length.
+const toastName = (name: string) => {
+  const cps = [...name.replace(/[\x00-\x1f\x7f-\x9f]/g, '')]
+  return cps.length > 40 ? `${cps.slice(0, 39).join('')}…` : cps.join('')
+}
+const themeOf = (text: string) => {
+  try {
+    return readTheme(JSON.parse(text))
+  } catch {
+    return undefined
+  }
+}
+// What the last tick saw, so an unchanged pair is not read again.
+let copySeen: string | undefined
+let copyFile: string | undefined
+let fileSeen: string | undefined
+const signature = (stat: { mtimeMs: number; size?: number }) => `${stat.mtimeMs} ${stat.size}`
+// The picked theme's file, edited by hand, reaches the copy that every session reads.
+async function followCopy($: EngineInterface, copy: { mtimeMs: number; size?: number }): Promise<void> {
+  if (!interactive || kept !== 'custom:claudzilla') return
+  const dir = await configDir(name => (name === 'HOME' ? $.env.get('HOME') : $.env.get('CLAUDE_CONFIG_DIR')))
+  const path = `${dir}/themes/claudzilla.json`
+  if (signature(copy) !== copySeen) {
+    copyFile = fileOfName(nameOfText(await $.fs.read(path)) ?? '')
+    copySeen = signature(copy)
+    fileSeen = undefined
+  }
+  const file = copyFile
+  if (file === undefined) return
+  const stat = await $.fs.stat(`${dir}/themes/${file}`).catch(() => undefined)
+  if (!stat || signature(stat) === fileSeen) return
+  fileSeen = signature(stat)
+  const was = await $.fs.read(path)
+  const theme = themeOf(await $.fs.read(`${dir}/themes/${file}`))
+  // Another name means another session picked since the read above.
+  if (fileOfName(nameOfText(was) ?? '') !== file || !theme || JSON.stringify(themeOf(was)) === JSON.stringify(theme)) return
+  const { ignored } = mergePalette(theme.palette, DEFAULTS, '')
+  const result = await writeCopy({
+    env: name => (name === 'HOME' ? $.env.get('HOME') : $.env.get('CLAUDE_CONFIG_DIR')),
+    stat: (target, options) => $.fs.stat(target, options),
+    read: target => $.fs.read(target),
+    write: (target, text) => $.fs.write(target, text),
+    run: argv => $.process.run(argv),
+  }, themeText(labelOf(file)!, theme), was)
+  if ('refused' in result) $.ui.toast(result.refused)
+  else if ('saved' in result && ignored.length) {
+    const more = ignored.length > 5 ? ` +${ignored.length - 5} more` : ''
+    $.ui.toast(`${toastName(file)}: ignored ${ignored.slice(0, 5).map(toastName).join(', ')}${more}`)
+  }
+}
+
 let watcher: ReturnType<EngineInterface['clock']['every']> | undefined
 let seenMtime: number | undefined
 let ticking = false
@@ -754,15 +847,18 @@ const watchTheme = async ($: EngineInterface) => {
   try {
     // /clear, /resume and /branch drop the stored value, and no hook is sure to run.
     if (kept && (await $.state.get({ plugin: 'primer', key: 'shown' } as const)).value === undefined) await $.state.set({ plugin: 'primer', key: 'shown' } as const, kept)
-    const dir = (await $.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)) || `${(await $.env.get('HOME').catch(() => undefined)) ?? ''}/.claude`
-    const mtime = (await $.fs.stat(`${dir}/themes/claudzilla.json`).catch(() => undefined))?.mtimeMs
-    if (mtime === undefined) return
+    const dir = await configDir(name => (name === 'HOME' ? $.env.get('HOME') : $.env.get('CLAUDE_CONFIG_DIR')))
+    const copy = await $.fs.stat(`${dir}/themes/claudzilla.json`).catch(() => undefined)
+    if (copy?.mtimeMs === undefined) return
     const was = seenMtime
-    seenMtime = mtime
-    if (was === undefined || was === mtime || kept !== 'custom:claudzilla') return
-    // Primer's own state.set hooks skip its write of look, so it refreshes here.
-    await refreshPalette($).catch(() => undefined)
-    await raiseLook($)
+    seenMtime = copy.mtimeMs
+    if (was !== undefined && was !== copy.mtimeMs && kept === 'custom:claudzilla') {
+      // Primer's own state.set hooks skip its write of look, so it refreshes here.
+      await refreshPalette($).catch(() => undefined)
+      await raiseLook($)
+    }
+    // After the store above, so the next tick sees the follower's write and repaints.
+    await followCopy($, copy)
   } catch {} finally {
     ticking = false
   }
@@ -802,26 +898,14 @@ export const register: Register = on => {
     }
 
     const setTheme = async (text: string) => {
-      const dir = (await built.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)) || `${(await built.env.get('HOME').catch(() => undefined)) ?? ''}/.claude`
-      const file = `${dir}/themes/claudzilla.json`
-      const stat = await built.fs.stat(file, { resolve: true }).catch(() => undefined)
-      // The clone root is three levels above the linked claudzilla-update.sh, which primer always links: hooks, claude, root.
-      const guard = await built.process.run(['realpath', `${dir}/hooks/claudzilla-update.sh`]).catch(() => undefined)
-      const clone = guard?.exitCode === 0 ? guard.stdout.trim().split('/').slice(0, -3).join('/') : ''
-      if (!stat || !clone) return { refused: 'run ./install.sh' }
-      const refused = refusal(stat, clone)
-      if (refused) return { refused }
-      // Profiles can share the folder, so each write has its own temp name.
-      const tmp = `${dir}/themes/.claudzilla.json.${Math.random().toString(36).slice(2)}`
-      let moved = false
-      try {
-        await built.fs.write(tmp, text)
-        moved = (await built.process.run(['mv', '-f', tmp, file])).exitCode === 0
-      } catch {}
-      if (!moved) {
-        await built.process.run(['rm', '-f', tmp]).catch(() => undefined)
-        return { refused: `Could not write ${file}.` }
-      }
+      const result = await writeCopy({
+        env: name => (name === 'HOME' ? built.env.get('HOME') : built.env.get('CLAUDE_CONFIG_DIR')),
+        stat: (target, options) => built.fs.stat(target, options),
+        read: target => built.fs.read(target),
+        write: (target, value) => built.fs.write(target, value),
+        run: argv => built.process.run(argv),
+      }, text)
+      if ('refused' in result) return result
       // The file is saved, so a failed signal is no refusal.
       try {
         const look = (await built.state.get({ plugin: 'primer', key: 'look' } as const)).value ?? 0
@@ -858,6 +942,7 @@ export const register: Register = on => {
     await paintWith(argv => $.process.run(argv), background)
     watcher?.cancel()
     watcher = interactive ? $.clock.every(1000, () => void watchTheme($)) : undefined
+    if (interactive) void watchTheme($)
     await $.command.register({ name: 'claudzilla', description: 'The claudzilla guide, one section at a time', argumentHint: '[topic | theme | tour | report [what happened] | compact | doctor [fix] | handoff [ask] | experimental [id on|off] | cost [session-id | all [--since d] [--until d] [--project p]]]', immediate: true })
     await $.command.register({ name: 'claudzilla-guide', description: 'Open the claudzilla guide, or a topic in it', argumentHint: '[topic]', immediate: true })
     await $.command.register({ name: 'claudzilla-worlds', description: 'Open the Worlds part of the guide', immediate: true })
