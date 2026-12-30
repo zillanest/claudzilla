@@ -212,6 +212,11 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    // the first draw comes before session.start, which waits for every other plugin
+    if (!interactive) {
+      interactive = true
+      $.clock.after(0, () => gather($))
+    }
     const shown = await read($, view)
     const done = await read($, printed)
     if (e.props.text !== null) {
