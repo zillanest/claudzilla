@@ -946,7 +946,6 @@ export const register: Register = on => {
     await $.command.register({ name: 'claudzilla-guide', description: 'Open the claudzilla guide, or a topic in it', argumentHint: '[topic]', immediate: true })
     await $.command.register({ name: 'claudzilla-worlds', description: 'Open the Worlds part of the guide', immediate: true })
     await $.command.register({ name: 'claudzilla-handoff', description: 'Start fresh with a note from this session', argumentHint: '[ask]', immediate: true })
-    await $.tool.register(COMPACT_SPEC).catch(() => undefined)
     try {
       // A probe session must not use up the toast meant for the next real one.
       if (e.isInteractive && !(await $.env.get('CLAUDZILLA_PROBE').catch(() => undefined)) && (await $.store.get('tourToast')) !== true) {
@@ -955,7 +954,9 @@ export const register: Register = on => {
       }
     } catch {}
 
-    return next(e)
+    // Registering takes about 100 ms: the other plugins start meanwhile.
+    const [started] = await Promise.all([next(e), $.tool.register(COMPACT_SPEC).catch(() => undefined)])
+    return started
   })
 
   on('prompt.submit', async ($, e, next) => {
