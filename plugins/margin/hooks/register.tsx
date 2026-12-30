@@ -1383,13 +1383,14 @@ export const register: Register = (on, options) => {
     const notes = (await $.store.keys().catch(() => [])).filter(key => key.startsWith('midTurn:'))
     await Promise.all(notes.slice(0, -MID_TURN_SESSIONS).map(key => $.store.delete(key).catch(() => undefined)))
     await pruneLinks($)
-    if (isIntentOn) await $.tool.register(INTENT_SPEC).catch(() => undefined)
     // Opens as the last session left it; never asked yet, open. Below 144 columns (110 once asked) it waits for room.
     if (e.isInteractive && (await $.store.get('open').catch(() => undefined)) !== false) await $.ui.open(await paneArgs($)).catch(() => undefined)
     // A reload or resume with the tab open: read now, not at the next prompt. After the open: before it, no pane to read for.
     $.clock.after(0, () => readOverview($))
 
-    return next(e)
+    // Registering takes about 100 ms: the other plugins start meanwhile.
+    const [started] = await Promise.all([next(e), isIntentOn ? $.tool.register(INTENT_SPEC).catch(() => undefined) : undefined])
+    return started
   })
 
   // An unload (reload, crash) is no one closing it.
