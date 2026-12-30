@@ -138,6 +138,14 @@ test('the first draw has nothing; after the gather it draws the line', async ($,
   expect(w.runs.find(a => a[0] === 'git')).toContain('--no-optional-locks')
 })
 
+test('the first draw starts a gather, with no wait for the session start', async ($, on) => {
+  const w = world(on)
+  expect(await draw($, w)).toBe('')
+  await w.clock.settle()
+  expect(gits(w)).toBe(1)
+  expect(await draw($, w)).toContain('~/proj')
+})
+
 test('a -p run writes no state file and runs no git', async ($, on) => {
   const w = world(on)
   await begin($, w, { ...start, surface: null as any, isInteractive: false })
