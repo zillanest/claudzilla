@@ -111,7 +111,8 @@ export async function listen({ identity, port, clock, accept, note }) {
   server.on('secureConnection', (socket) => {
     socket.on('error', () => {})
     const key = at(socket)
-    const der = socket.getPeerCertificate(true)?.raw
+    // Not getPeerCertificate: it leaks memory before Node 24.12.0 (CVE-2025-59464)
+    const der = socket.getPeerX509Certificate()?.raw
     if (!der) {
       note('none', 'refused: no certificate')
       return socket.destroy()
@@ -181,7 +182,7 @@ export function send(peer, frames, { identity, clock, note = () => {}, onFrame =
     })
     socket.once('secureConnect', () => {
       cancel?.()
-      const der = socket.getPeerCertificate(true)?.raw
+      const der = socket.getPeerX509Certificate()?.raw
       if (!der || fingerprint(der) !== peer.fp) {
         note(peer.fp, 'refused: certificate does not match')
         return socket.destroy()

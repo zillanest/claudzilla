@@ -1325,6 +1325,7 @@ check_eq "tls: a sender-side End cancels the redial" '[true,false]' "$(res endCa
 check_eq "tls: a session gone during the dial sends nothing" '["offline",0]' "$(res leftWhileDialing)"
 check_eq "tls: a closing helper starts no dial" '[0]' "$(res closingBeforeDial)"
 check_eq "tls: a frame for another exposure closes and changes nothing" '[true,"pending"]' "$(res foreignExposure)"
+check_eq "tls: neither side calls getPeerCertificate, which leaks before Node 24.12" '"waiting"' "$(sv "const N = await import(T + '/net.mjs'); N.tls.TLSSocket.prototype.getPeerCertificate = () => { throw new Error('leaks') }; const p = await N.pair(); out(await p.send('hi')); await p.close()" 2>/dev/null)"
 check_eq "tls: an IPv4-mapped address is the same address" '["10.0.0.1","10.0.0.1"]' "$(js "const t = await import(new URL('transport.mjs', 'file://' + process.env.HELPER)); out(['::ffff:10.0.0.1', '10.0.0.1'].map(t.plainAddress))")"
 check "tls: no message text in the log" not grep -qE 'hello there|secret|line' "$LOG"
 
