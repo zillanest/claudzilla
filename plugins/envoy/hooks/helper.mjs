@@ -750,7 +750,12 @@ function start() {
 async function main() {
   const command = process.argv[2]
   // The mod reads the path from here, so the folder rules stay in one place
-  if (command === 'control') return console.log(paths().control)
+  if (command === 'control') {
+    const p = paths()
+    // Checked before the mod reads it: another user can plant a control.json in /tmp
+    ownDir(p.runtime)
+    return console.log(p.control)
+  }
   if (command === 'start') return start()
   if (command !== 'serve') {
     console.error('usage: helper.mjs start|serve|control')
