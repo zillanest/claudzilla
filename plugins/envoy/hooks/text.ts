@@ -1,8 +1,9 @@
 const ANSI = /\u001b(?:\[[0-?]*[ -\/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[ -\/]*[0-~])/g
 // All that draws nothing, the marks that turn text around included
 const HIDDEN = /[\p{Default_Ignorable_Code_Point}\u2800\ufff9-\ufffb]/gu
-// A message body keeps the blanks that text art draws with, and the variation selector and the joiner right after an emoji
-const BODY_HIDDEN = /(?!(?<=\p{Emoji})\ufe0f|(?<=\p{Emoji}\ufe0f?)\u200d)\p{Default_Ignorable_Code_Point}/gu
+// A message body keeps the blanks that text art draws with, and the variation selector and the joiner right after an emoji.
+// Digits, # and * count as emoji too, so theirs stays only in a keycap.
+const BODY_HIDDEN = /(?!(?<=(?![0-9#*])\p{Emoji})\ufe0f|(?<=[0-9#*])\ufe0f(?=\u20e3)|(?<=(?![0-9#*])\p{Emoji}\ufe0f?)\u200d)[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/gu
 const BREAKS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
 // As BREAKS, but a message body keeps its tabs and newlines
 const BODY_CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
