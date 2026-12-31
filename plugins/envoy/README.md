@@ -74,7 +74,7 @@ The first message from a machine to your exposed session opens Claude Code's que
 | **Accept** | every later message from any session on that machine reaches Claude in this session without asking. Claude can act on it, and can answer with details of your project without asking you first |
 | **Block** | every message from that machine to this session is dropped |
 
-Decline comes first, so a stray Enter never accepts. Esc counts as Decline, and so does typing some other answer. A window left unanswered for five minutes counts as Decline too.
+Decline comes first, so a stray Enter never accepts. A number key answers at once, so after **Accept** a second window asks again, with the choices Decline, Back and Accept, and only **Accept** there accepts. **Back** shows the first window again. **Accept** sits in another place in each window, so a repeated number key never accepts. Esc counts as Decline, and so does typing some other answer. A window left unanswered for five minutes counts as Decline too.
 
 The sender can also take a request back, by pressing **End** or by closing every session that wrote it. The window stays open. **Accept** or **Decline** then only says that the request was withdrawn.
 

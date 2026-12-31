@@ -727,17 +727,142 @@ test('a changed fingerprint adds its warning, and names and text are cleaned and
   expect(lines[5]).toBe(RISK_LINE)
 })
 
-for (const [label, route] of [['Accept', '/accept'], ['Block', '/block'], ['Decline', '/decline'], ['accept', '/decline'], ['yes, Accept', '/decline']] as const) {
+// Accept in the first window, then in the second
+const accept = async (w: { asked: Asked[] }, clock: { advance: (ms: number) => Promise<unknown> }, at = 0) => {
+  w.asked[at]!.answer('Accept')
+  await clock.advance(1)
+  w.asked[at + 1]!.answer('Accept')
+  await clock.advance(1)
+}
+
+const choose = async (w: { asked: Asked[] }, clock: { advance: (ms: number) => Promise<unknown> }, label: string) => {
+  if (label === 'Accept') return accept(w, clock)
+  w.asked[0]!.answer(label)
+  await clock.advance(1)
+}
+
+test('Accept asks once more, Decline first, naming the machine', async ($, on) => {
+  const { w, clock } = await asked($, on, modal(5))
+  w.asked[0]!.answer('Accept')
+  await clock.advance(1)
+  expect(trust(w)).toEqual([])
+  expect(w.asked[1]).toMatchObject({ header: 'LAN message', options: ['Decline', 'Back', 'Accept'], question: 'Accept box [ab12cd34ab12cd34]? Its messages will reach Claude without asking.\nFingerprint: ab12cd34ab12cd34' })
+  expect(w.asked[1]!.options.indexOf('Accept')).not.toBe(w.asked[0]!.options.indexOf('Accept'))
+})
+
+test('a repeated 2 only goes back and forth, and accepts nothing', async ($, on) => {
+  const { w, clock } = await asked($, on, modal(5))
+  for (let i = 0; i < 6; i++) {
+    w.asked[i]!.answer(w.asked[i]!.options[1]!)
+    await clock.advance(1)
+  }
+  expect(w.asked).toHaveLength(7)
+  expect(w.asked[6]!.question).toBe(w.asked[0]!.question)
+  expect(trust(w)).toEqual([])
+})
+
+for (const [outcome, said] of [['timeout', 'timed out'], ['withdrawn', 'withdrew']] as const) {
+  test(`Back on a request closed by ${outcome} does not ask it again`, async ($, on) => {
+    const { w, clock } = await asked($, on, modal(5))
+    w.asked[0]!.answer('Accept')
+    await clock.advance(1)
+    w.events.push(closed(6, outcome))
+    await clock.advance(1_000)
+    w.asked[1]!.answer('Back')
+    await clock.advance(1)
+    expect(w.asked).toHaveLength(2)
+    expect(trust(w)).toEqual([])
+    expect(w.toasts).toEqual([expect.stringContaining(said)])
+  })
+
+  test(`a request closed by ${outcome} in the window Back returned to is not accepted`, async ($, on) => {
+    const { w, clock } = await asked($, on, modal(5))
+    w.asked[0]!.answer('Accept')
+    await clock.advance(1)
+    w.asked[1]!.answer('Back')
+    await clock.advance(1)
+    w.events.push(closed(6, outcome))
+    await clock.advance(1_000)
+    w.asked[2]!.answer('Accept')
+    await clock.advance(1)
+    expect(w.asked).toHaveLength(3)
+    expect(trust(w)).toEqual([])
+    expect(w.toasts).toEqual([expect.stringContaining(said)])
+  })
+}
+
+test('a newer request during the window Back returned to waits its turn', async ($, on) => {
+  const { w, clock } = await asked($, on, modal(5))
+  w.asked[0]!.answer('Accept')
+  await clock.advance(1)
+  w.asked[1]!.answer('Back')
+  await clock.advance(1)
+  w.events.push(closed(6, 'withdrawn'), modal(7, { request: 2, preview: 'again' }))
+  await clock.advance(1_000)
+  expect(w.asked).toHaveLength(3)
+  w.asked[2]!.answer('Accept')
+  await clock.advance(1)
+  expect(w.asked).toHaveLength(4)
+  expect(w.asked[3]!.question).toContain('again')
+})
+
+for (const second of ['Decline', 'Block', 'accept', undefined]) {
+  test(`the second window declines on ${second ?? 'a dismissal'}`, async ($, on) => {
+    const { w, clock } = await asked($, on, modal(5))
+    w.asked[0]!.answer('Accept')
+    await clock.advance(1)
+    if (second) w.asked[1]!.answer(second)
+    else w.asked[1]!.dismiss()
+    await clock.advance(1)
+    expect(trust(w).map(p => p.route)).toEqual(['/decline'])
+  })
+}
+
+for (const [outcome, said] of [['timeout', 'timed out'], ['withdrawn', 'withdrew']] as const) {
+  test(`a request closed by ${outcome} during the second window is not accepted`, async ($, on) => {
+    const { w, clock } = await asked($, on, modal(5))
+    w.asked[0]!.answer('Accept')
+    await clock.advance(1)
+    w.events.push(closed(6, outcome))
+    await clock.advance(1_000)
+    w.asked[1]!.answer('Accept')
+    await clock.advance(1)
+    expect(trust(w)).toEqual([])
+    expect(w.toasts).toEqual([expect.stringContaining(said)])
+  })
+}
+
+test('a check-in during the second window does not reopen the request', async ($, on) => {
+  const { w, clock } = await asked($, on, modal(5))
+  const { seq: _, type: __, ...held } = modal(0)
+  w.asked[0]!.answer('Accept')
+  await clock.advance(1)
+  w.modal = held
+  await clock.advance(30_000)
+  w.modal = null
+  w.asked[1]!.answer('Accept')
+  await clock.advance(1)
+  expect(w.asked).toHaveLength(2)
+})
+
+for (const [label, route] of [['Block', '/block'], ['Decline', '/decline'], ['accept', '/decline'], ['yes, Accept', '/decline']] as const) {
   test(`the answer ${label} posts ${route}`, async ($, on) => {
     const { w, clock } = await asked($, on, modal(5))
     w.asked[0]!.answer(label)
     await clock.advance(1)
     expect(trust(w)).toHaveLength(1)
     expect(trust(w)[0]).toMatchObject({ route, body: { session: 's1', peer: FROM } })
-    const said = { '/accept': ['Messages from box now reach Claude. Run /envoy list to end that.'], '/block': ['box is blocked.'], '/decline': [] }
+    const said = { '/block': ['box is blocked.'], '/decline': [] }
     expect(w.toasts).toEqual(said[route])
   })
 }
+
+test('both Accepts post /accept', async ($, on) => {
+  const { w, clock } = await asked($, on, modal(5))
+  await accept(w, clock)
+  expect(trust(w)).toMatchObject([{ route: '/accept', body: { session: 's1', peer: FROM } }])
+  expect(w.toasts).toEqual(['Messages from box now reach Claude. Run /envoy list to end that.'])
+})
 
 test('a dismissed dialog declines', async ($, on) => {
   const { w, clock } = await asked($, on, modal(5))
@@ -749,8 +874,7 @@ test('a dismissed dialog declines', async ($, on) => {
 test('a failed accept says it was not accepted', async ($, on) => {
   const { w, clock } = await asked($, on, modal(5))
   w.refuse = '/accept'
-  w.asked[0]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock)
   expect(w.toasts).toEqual(['box was not accepted: envoy did not answer.'])
 })
 
@@ -774,8 +898,7 @@ test('the next request waits for the old dialog, one at a time', async ($, on) =
   w.asked[0]!.answer('Accept')
   await clock.advance(1)
   expect(w.asked).toHaveLength(2)
-  w.asked[1]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock, 1)
   expect(trust(w)).toHaveLength(1)
   expect(trust(w)[0]!.body.peer).toBe(other)
 })
@@ -799,8 +922,7 @@ test('a check-in with a modal opens it once, after a reload', async ($, on) => {
 test('an accept after the session stopped being exposed is not claimed', async ($, on) => {
   const { w, clock } = await asked($, on, modal(5))
   await envoy($, 'hide')
-  w.asked[0]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock)
   expect(trust(w)).toEqual([])
   expect(w.toasts).toEqual(['box was not accepted: this session is no longer exposed.'])
 })
@@ -815,8 +937,7 @@ for (const state of ['declined', null]) {
   test(`an accept that leaves the record ${state} is not claimed`, async ($, on) => {
     const { w, clock } = await asked($, on, modal(5))
     w.state = state
-    w.asked[0]!.answer('Accept')
-    await clock.advance(1)
+    await accept(w, clock)
     expect(w.toasts).toEqual(['box was not accepted: the request you answered is no longer open.'])
   })
 }
@@ -833,16 +954,15 @@ test('a new request from the same peer while the answer is posting is kept', asy
   const { w, clock } = await asked($, on, modal(5))
   let release = () => {}
   w.held['/accept'] = new Promise<void>(r => { release = r })
-  w.asked[0]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock)
   w.events.push(closed(6, 'accepted'), modal(7, { preview: 'again', request: 2 }))
   await clock.advance(1_000)
   await clock.advance(1)
-  expect(w.asked).toHaveLength(1)
+  expect(w.asked).toHaveLength(2)
   release()
   await clock.advance(1)
-  expect(w.asked).toHaveLength(2)
-  expect(w.asked[1]!.question).toContain('again')
+  expect(w.asked).toHaveLength(3)
+  expect(w.asked[2]!.question).toContain('again')
 })
 
 test('a check-in while the answer is posting does not reopen the request', async ($, on) => {
@@ -850,14 +970,13 @@ test('a check-in while the answer is posting does not reopen the request', async
   const { seq: _, type: __, ...stale } = modal(0)
   let release = () => {}
   w.held['/accept'] = new Promise<void>(r => { release = r })
-  w.asked[0]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock)
   w.modal = stale
   await clock.advance(30_000)
   w.modal = null
   release()
   await clock.advance(1)
-  expect(w.asked).toHaveLength(1)
+  expect(w.asked).toHaveLength(2)
 })
 
 test('an event that cannot be handled says so, and is not read again', async ($, on) => {
@@ -923,8 +1042,7 @@ test('invisible characters are stripped, except the two emoji need, in bodies', 
 for (const [label, route] of [['Accept', '/accept'], ['Decline', '/decline']] as const) {
   test(`${route} names the request that was on screen`, async ($, on) => {
     const { w, clock } = await asked($, on, modal(5, { request: 7 }))
-    w.asked[0]!.answer(label)
-    await clock.advance(1)
+    await choose(w, clock, label)
     expect(trust(w)[0]).toMatchObject({ route, body: { peer: FROM, request: 7 } })
   })
 }
@@ -936,16 +1054,14 @@ test('the same peer with another request is asked again, behind the old dialog',
   await clock.advance(1)
   expect(w.asked).toHaveLength(1)
   w.state = 'pending'
-  w.asked[0]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock)
   expect(w.toasts).toEqual(['box was not accepted: the request you answered is no longer open.'])
-  expect(w.asked).toHaveLength(2)
-  expect(w.asked[1]!.question).toContain('three')
+  expect(w.asked).toHaveLength(3)
+  expect(w.asked[2]!.question).toContain('three')
   w.state = undefined
-  w.asked[1]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock, 2)
   expect(trust(w).map(p => p.body.request)).toEqual([1, 3])
-  expect(w.asked).toHaveLength(2)
+  expect(w.asked).toHaveLength(4)
 })
 
 test('a check-in with a newer request while an answer is posting is kept', async ($, on) => {
@@ -953,13 +1069,12 @@ test('a check-in with a newer request while an answer is posting is kept', async
   const { seq: _, type: __, ...newer } = modal(0, { request: 2 })
   let release = () => {}
   w.held['/accept'] = new Promise<void>(r => { release = r })
-  w.asked[0]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock)
   w.modal = newer
   await clock.advance(30_000)
   release()
   await clock.advance(1)
-  expect(w.asked).toHaveLength(2)
+  expect(w.asked).toHaveLength(3)
 })
 
 const reply = (seq: number, text: string, peer = FROM) => ({ seq, type: 'reply', peer, machine: 'box', fp: FP, from: { name: 'build' }, id: `m${seq}`, text })
@@ -1054,8 +1169,7 @@ for (const [name, spoil] of [['accepted', (_: any) => {}], ['not accepted', (w: 
   test(`the toast for a request ${name} stays 10 s`, async ($, on) => {
     const { w, clock } = await asked($, on, modal(5))
     spoil(w)
-    w.asked[0]!.answer('Accept')
-    await clock.advance(1)
+    await accept(w, clock)
     expect(w.long).toEqual(w.toasts)
     expect(w.long).toHaveLength(1)
   })
@@ -1071,8 +1185,7 @@ test('the toasts for a timeout and for a hidden session stay 10 s', async ($, on
   await clock.advance(1_000)
   await clock.advance(1)
   await envoy($, 'hide')
-  w.asked[1]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock, 1)
   expect(w.long).toHaveLength(2)
   expect(w.long).toEqual(w.toasts)
 })
@@ -1323,8 +1436,7 @@ test('an Accept after an End in the dialog does not blame this session for the n
   await envoy($, 'list')
   const ui = await $.ui.mount(PLACED(w.placed[0]!))
   await ui.press({ key: `end:${FROM}` })
-  w.asked[0]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock)
   w.toasts.length = 0
   w.events = [{ seq: 6, type: 'notice', peer: FROM, state: 'ended' }]
   await clock.advance(1_000)
@@ -1448,8 +1560,7 @@ for (const [name, ended] of [['a waiting peer', 'pending'], ['a peer the helper 
     w.state = ended
     await ui.press({ key: `end:${FROM}` })
     w.state = undefined
-    w.asked[0]!.answer('Accept')
-    await clock.advance(1)
+    await accept(w, clock)
     w.events = [deliver(6, 'hello')]
     await clock.advance(1_000)
     expect(w.posted).toHaveLength(1)
@@ -1579,7 +1690,7 @@ for (const [label, route, said] of [
   test(`${label} with a lost answer does not claim a result`, async ($, on) => {
     const { w, clock } = await asked($, on, modal(5))
     w.dropRoute = route
-    w.asked[0]!.answer(label)
+    await choose(w, clock, label)
     for (let i = 0; i < 4; i++) await clock.advance(1_000)
     expect(w.toasts).toEqual([said])
     expect(w.dropped).toBe(3)
@@ -1589,8 +1700,7 @@ for (const [label, route, said] of [
 test('Accept is asked again after one lost answer', async ($, on) => {
   const { w, clock } = await asked($, on, modal(5))
   w.dropRoute = '/accept'
-  w.asked[0]!.answer('Accept')
-  await clock.advance(1)
+  await accept(w, clock)
   w.dropRoute = ''
   await clock.advance(1_000)
   expect(w.toasts).toEqual(['Messages from box now reach Claude. Run /envoy list to end that.'])
@@ -1629,7 +1739,7 @@ for (const [label, said] of [['Accept', 'box was not accepted: envoy stopped.'],
   test(`${label} with the helper gone does not say messages may arrive`, async ($, on) => {
     const { w, clock } = await asked($, on, modal(5))
     w.running = false
-    w.asked[0]!.answer(label)
+    await choose(w, clock, label)
     await clock.advance(1)
     expect(w.toasts).toEqual([said])
   })
