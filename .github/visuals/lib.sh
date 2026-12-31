@@ -1,7 +1,8 @@
 # Capture helpers for shoot.sh: drive Claude Code in tmux, render frames, build GIFs.
 # Sourced; the tmux session name is $SHOT.
 V="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FG='#d4d4d4' BG='#0d1117'
+# The claudzilla theme's shared.text, shared.background and shared.bold (plugins/*/hooks/palette.ts); tmux captures leave them out.
+FG='#bbbbbb' BG='#000000' BOLD='#dddddd'
 SHOT=${SHOT:-shot}
 # Under $HOME: a snap Firefox cannot read /tmp.
 WORK=$(mktemp -d "$HOME/claudzilla-visuals.XXXXXX")
@@ -23,8 +24,9 @@ start() {
     git -C "$dir" -c user.name=demo -c user.email=demo@example.com commit -qm "feat: add token check" || return 1
   tm kill-session -t "$SHOT" 2>/dev/null
   COLS=$2 ROWS=$3
+  # No envoy in the demo: the user's helper would show its notices in the shots.
   tm new-session -d -s "$SHOT" -x "$COLS" -y "$ROWS" -c "$dir" \
-    "env CLAUDZILLA_PROBE=1 CLAUDE_CODE_NO_FLICKER=1 COLORTERM=truecolor TZ=UTC claude --dangerously-skip-permissions --settings '{\"autoMemoryDirectory\":\"$WORK/memory\"}'" \; \
+    "env CLAUDZILLA_PROBE=1 CLAUDE_CODE_NO_FLICKER=1 COLORTERM=truecolor TZ=UTC claude --dangerously-skip-permissions --settings '{\"autoMemoryDirectory\":\"$WORK/memory\",\"enabledPlugins\":{\"envoy@claudzilla\":false}}'" \; \
     set -g status off \; set -g focus-events on \; set -g mouse on || return 1
   # A failed run keeps $WORK: it holds the failed grabs and shoot.sh's claudzilla.json backup.
   trap 'rc=$?; hud_restore || rc=1; finish; [ "$rc" = 0 ] && rm -rf "$WORK" || echo "kept $WORK" >&2' EXIT
@@ -113,7 +115,7 @@ render() {
   local html=${1%.ansi}.html m ms args=()
   ms=$(masks) || return 1
   while IFS= read -r m; do args+=(--mask "$m"); done <<< "$ms"
-  python3 -I "$V/ansi2html.py" "$1" "$html" "$FG" "$BG" "${args[@]}" || return 1
+  python3 -I "$V/ansi2html.py" "$1" "$html" "$FG" "$BG" --bold "$BOLD" "${args[@]}" || return 1
   ! leaks "$html" || return 1
   mkdir -p "$WORK/prof"
   timeout 90 firefox --headless --no-remote --profile "$WORK/prof" --window-size=2000,1400 \

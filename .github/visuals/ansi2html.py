@@ -40,7 +40,7 @@ def mask(text, strs):
     return "".join(out)
 
 
-def convert(text, fg0, bg0):
+def convert(text, fg0, bg0, bold0=None):
     out, st = [], {}
     for part in re.split(r"(\x1b\[[0-9;:]*m)", text):
         if not part.startswith("\x1b["):
@@ -49,6 +49,8 @@ def convert(text, fg0, bg0):
                 fg, bg = st.get("fg"), st.get("bg")
                 if st.get("rev"):
                     fg, bg = bg or bg0, fg or fg0
+                elif st.get("b"):
+                    fg = fg or bold0
                 if fg: css.append("color:" + fg)
                 if bg: css.append("background:" + bg)
                 if st.get("b"): css.append("font-weight:bold")
@@ -92,10 +94,11 @@ def convert(text, fg0, bg0):
 if __name__ == "__main__":
     src, dst, fg, bg = sys.argv[1:5]
     rest = sys.argv[5:]
+    bold = next((rest[i + 1] for i in range(0, len(rest), 2) if rest[i] == "--bold"), None)
     strs = [rest[i + 1] for i in range(0, len(rest), 2) if rest[i] == "--mask" and rest[i + 1]]
     # OSC 8 hyperlinks: keep the link text, drop the wrapper.
     text = re.sub(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)", "", open(src, encoding="utf-8").read())
-    body = convert(mask(text, strs), fg, bg)
+    body = convert(mask(text, strs), fg, bg, bold)
     page = f"""<!doctype html><meta charset="utf-8"><style>
 html,body{{margin:0;background:{bg}}}
 pre{{margin:0;padding:22px 26px;color:{fg};background:{bg};font:14px/18px 'MesloLGS NF','Adwaita Mono','Noto Sans Math',monospace;display:inline-block}}

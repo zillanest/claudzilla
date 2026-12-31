@@ -9,7 +9,7 @@ SPEEDS="$REPO/.github/visuals/speeds.txt"
 # shellcheck source=lib.sh
 . "$REPO/.github/visuals/lib.sh"
 DEMO="$HOME/acme-api"
-SHOTS="statusline statusline-compact statusline-minimal ballot margin edits primer chamberlain run fix guard verify"
+SHOTS="statusline statusline-compact statusline-minimal ballot margin tabs edits primer chamberlain run decision guard verify"
 
 # ask PROMPT SECS: send PROMPT, wait until its turn ends: a "✻ Sautéed for 21s · done 5:03 am" line
 # not on screen before (a long reply scrolls the prompt itself away).
@@ -68,12 +68,15 @@ conf_save() {
   else touch "$WORK/claudzilla.json.none"; fi
 }
 # conf_defaults: experimental features and guard rules as a new user has them; the status line layout stays the user's.
+# envoy stays as it is: off stops the user's running helper.
 conf_defaults() {
   conf_save || return 1
   [ ! -e "$CONF" ] || python3 -I - "$CONF" <<'PY'
 import json, sys
 conf = json.load(open(sys.argv[1]))
-for k in ("experimental", "rulesGuard"): conf.pop(k, None)
+envoy = {k: v for k, v in conf.pop("experimental", {}).items() if k == "envoy"}
+if envoy: conf["experimental"] = envoy
+conf.pop("rulesGuard", None)
 json.dump(conf, open(sys.argv[1], "w"), indent=2)
 PY
 }
@@ -109,10 +112,10 @@ statusline_still() {
   [ "$ok" = 0 ] && { [ "$2" = minimal ] || has "$d" 'systematic-debugging'; } || return 1
   [ "$(sed 's/\x1b\[[0-9;:]*m//g' "$d/0001.ansi" | grep -o 'ctx.*' )" != \
     "$(sed 's/\x1b\[[0-9;:]*m//g' "$(ls "$d"/*.ansi | tail -1)" | grep -o 'ctx.*')" ] || return 1
-  # The ballot card draws once the reply ends: the still is the last frame before it. Minimal draws no skill.
+  # The ballot card draws once the reply ends: the still is the last frame before it with context counted. Minimal draws no skill.
   local pick x
   pick=$(for x in "$d"/*.ansi; do
-    sed 's/\x1b\[[0-9;:]*m//g' "$x" | grep -qE '↓ [0-9]+ more|│ *[0-9]+: ' && continue
+    sed 's/\x1b\[[0-9;:]*m//g' "$x" | grep -qE '↓ [0-9]+ more|│ *[0-9]+: |ctx[ ▰▱]* 0%' && continue
     { [ "$2" = minimal ] || grep -qF 'systematic-debugging' "$x"; } && echo "$x"
   done | tail -1)
   [ -n "$pick" ] && still "$pick" "$A/$1.png"
@@ -144,9 +147,9 @@ shot_ballot() {
 }
 
 # One session: the Overview fills during a fix (GIF), a cited path opens in the Explorer tab (GIF),
-# then the Explorer tree and the Git, History, Usage, Notes and Memory tabs (stills, the pane alone).
+# then the Usage, Notes and Memory tabs (stills, the pane alone).
 shot_margin() {
-  local d="$WORK/overview" l="$WORK/filelink" f ok at
+  local d="$WORK/overview" l="$WORK/filelink" f ok at x
   rm -rf "$d" "$l"
   # 50 rows: at 42 the prompt row scrolls off before the subagent row reads done, so no frame holds both.
   start "$DEMO" 130 50 && margin_want on || return 1
@@ -158,13 +161,16 @@ shot_margin() {
   wait_for ' for [0-9hms ]+ · done ' 240 && wait_for '✓ done' 10; ok=$?
   sleep 2; touch "$d/stop"; wait "$f"
   [ "$ok" = 0 ] && has "$d" 'sketching a route…' && has "$d" '●' || return 1
+  # The clip opens the README: start it at the prompt, not on an empty screen.
+  for x in "$d"/*.ansi; do sed 's/\x1b\[[0-9;:]*m//g' "$x" | grep -F '│ make isValid' >/dev/null && break; rm -f "$x"; done
   clip overview "$d" || return 1
   # The same turn's chat side once its subagent is done: folio's rail, the fold and the named agent row.
+  # The first such frame: a later one can catch the next reply half drawn.
   local fr plain top end c
   fr=$(for x in "$d"/*.ansi; do
     plain=$(sed 's/\x1b\[[0-9;:]*m//g' "$x")
     grep -qF '│ make isValid' <<< "$plain" && grep -qE 'done +[a-z]+(-[a-z]+)+ \(' <<< "$plain" && echo "$x"
-  done | tail -1)
+  done | head -1)
   [ -n "$fr" ] || return 1
   plain=$(sed 's/\x1b\[[0-9;:]*m//g' "$fr")
   top=$(($(grep -nF '│ make isValid' <<< "$plain" | head -1 | cut -d: -f1) - 1))
@@ -183,33 +189,77 @@ shot_margin() {
   sleep 2; touch "$l/stop"; wait "$f"
   [ "$ok" = 0 ] && clip filelink "$l" || return 1
 
-  # The pane alone, right of its border and above the prompt box: the Explorer tree, then the Git and History tabs.
-  local c end
-  c=$(dock_col); end=$(($(tm capture-pane -t "$SHOT" -p | grep -n '^─\{20,\}' | head -1 | cut -d: -f1) - 2))
-  [ -n "$c" ] && [ "$end" -gt 0 ] || return 1
-  # The path bar's root opens the folder page; its auth row expands in place.
-  # A long path shows … for its root instead of the name.
-  click $(pane_at 'acme-api' "$c" || pane_at '…' "$c") && wait_for '(▸|▾) . auth' 5 &&
-    # Opening the file expanded auth already; expand it only if it shows closed. Rows: mark, icon, name.
-    { tm capture-pane -t "$SHOT" -p | grep -qE '▾ . auth' || click $(pane_at 'auth' "$c"); } && wait_for 'token.test.js' 5 &&
-    sleep 1 && grab "$WORK/explorer.ansi" 0 "$end" && cols "$WORK/explorer.ansi" $((c + 1)) &&
-    still "$WORK/explorer.ansi" "$A/explorer.png" || return 1
-  click $(locate $'\ue702') && wait_for 'COMMITS' 8 && sleep 1 && grab "$WORK/git.ansi" 0 "$end" &&
-    cols "$WORK/git.ansi" $((c + 1)) && still "$WORK/git.ansi" "$A/git.png" || return 1
-  click $(locate $'\uea82') && sleep 2 && grab "$WORK/history.ansi" 0 "$end" &&
-    cols "$WORK/history.ansi" $((c + 1)) && still "$WORK/history.ansi" "$A/history.png" || return 1
   # alt+u: the Usage tab once its read lands; while loading the window size shows as ░░.
-  tm send-keys -t "$SHOT" M-u && wait_for 'used of [^░ ]' 20 && wait_for 'Breakdown' 20 && sleep 2 &&
-    grab "$WORK/usage.ansi" 0 "$end" && cols "$WORK/usage.ansi" $((c + 1)) && still "$WORK/usage.ansi" "$A/usage.png" || return 1
+  tm send-keys -t "$SHOT" M-u && wait_for 'used of [^░ ]' 20 && wait_for 'Breakdown' 20 && sleep 2 && pane_card usage 540 || return 1
   # alt+n, alt+m: a seeded Markdown note opens from its card, and seeded memory files show as cards.
   # The memory seeds go in $WORK/memory, every demo session's memory folder (start in lib.sh), and leave with this shot,
   # so later shots never read them.
   mkdir -p "$DEMO/.claude/notes" "$WORK/memory" && cp "$V/demo-notes/"* "$DEMO/.claude/notes/" && cp "$V/demo-memory/"* "$WORK/memory/" &&
-    tm send-keys -t "$SHOT" M-n && wait_for 'release-checklist' 10 && click $(pane_at 'release-checklist' "$c") && wait_for 'rotate the signing key' 10 && sleep 1.5 && grab "$WORK/notes.ansi" 0 "$end" &&
-    cols "$WORK/notes.ansi" $((c + 1)) && still "$WORK/notes.ansi" "$A/notes.png" &&
-    tm send-keys -t "$SHOT" M-m && wait_for 'user-role' 10 && sleep 1.5 && grab "$WORK/memory.ansi" 0 "$end" &&
-    cols "$WORK/memory.ansi" $((c + 1)) && still "$WORK/memory.ansi" "$A/memory.png"
+    tm send-keys -t "$SHOT" M-n && wait_for 'release-checklist' 10 && click $(pane_at 'release-checklist' "$c") && wait_for 'rotate the signing key' 10 && sleep 1.5 && pane_card notes 540 &&
+    tm send-keys -t "$SHOT" M-m && wait_for 'user-role' 10 && sleep 1.5 && pane_card memory 430
   local rc=$?; rm -rf "$WORK/memory"; return $rc
+}
+
+# pane_card NAME HEIGHT: the docked pane alone, right of its border and above the prompt box, cut to HEIGHT px,
+# because two pictures in one row of the README's table need the same height.
+pane_card() {
+  local c end
+  c=$(dock_col); end=$(($(tm capture-pane -t "$SHOT" -p | grep -n '^─\{20,\}' | head -1 | cut -d: -f1) - 2))
+  [ -n "$c" ] && [ "$end" -gt 0 ] && grab "$WORK/$1.ansi" 0 "$end" && cols "$WORK/$1.ansi" $((c + 1)) &&
+    still "$WORK/$1.ansi" "$WORK/$1.png" && ffmpeg -v error -y -i "$WORK/$1.png" -vf "crop=iw:$2:0:0" "$A/$1.png"
+}
+
+demo_git() { git -C "$DEMO" -c user.name=demo -c user.email=demo@example.com "$@"; }
+# demo_commit WHEN SUBJECT: commits everything in the demo repo, dated WHEN.
+demo_commit() {
+  local d; d=$(date -d "$1" +%s) && demo_git add -A &&
+    GIT_AUTHOR_DATE="@$d" GIT_COMMITTER_DATE="@$d" demo_git commit -qm "$2"
+}
+# busy_repo: branches, a worktree, a remote, seven commits and three changed files, so the tabs have something to show.
+busy_repo() {
+  mkdir -p "$DEMO/routes" "$DEMO/lib"
+  # start commits now: date that first commit before the others.
+  local d; d=$(date -d '4 days ago' +%s) && GIT_COMMITTER_DATE="@$d" demo_git commit -q --amend --no-edit --date "@$d" || return 1
+  echo "export const login = (req) => req.user;" > "$DEMO/routes/login.js"; demo_commit '3 days ago' "feat: add login route" || return 1
+  echo "export const limit = 60;" > "$DEMO/lib/rate.js"; demo_commit '2 days ago' "feat: limit login attempts" || return 1
+  demo_git branch -q fix/login-timeout && demo_git branch -q docs/api-guide || return 1
+  echo "export const limit = 30;" > "$DEMO/lib/rate.js"; demo_commit '26 hours ago' "fix: halve the attempt limit" || return 1
+  echo "# acme-api" > "$DEMO/README.md"; demo_commit '5 hours ago' "docs: start the readme" || return 1
+  git init -q --bare "$WORK/remote.git" && demo_git remote add origin "$WORK/remote.git" &&
+    demo_git push -q -u origin master fix/login-timeout && demo_git switch -q -c feat/refresh-tokens || return 1
+  echo "export const refresh = (t) => ({ ...t, exp: t.exp + 3600 });" > "$DEMO/auth/refresh.js"; demo_commit '40 minutes ago' "feat: add refresh tokens" || return 1
+  echo "export const TTL = 3600;" >> "$DEMO/auth/refresh.js"; demo_commit '12 minutes ago' "refactor: name the token lifetime" || return 1
+  demo_git worktree add -q "$WORK/acme-api-timeout" fix/login-timeout || return 1
+  printf 'export const TTL = 7200;\nexport const LEEWAY = 5;\n' >> "$DEMO/auth/refresh.js"
+  echo "export const limit = 20;" > "$DEMO/lib/rate.js"
+  echo "import { refresh } from './refresh.js';" > "$DEMO/auth/refresh.test.js"; demo_git add auth/refresh.test.js
+}
+
+# gone TEXT SECS: poll the pane until TEXT leaves it; 1 on timeout.
+gone() {
+  local end=$((SECONDS + $2))
+  while tm capture-pane -t "$SHOT" -p | grep -F -- "$1" >/dev/null; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.5; done
+}
+
+# The Explorer, Git and History tabs in a busy repo, after six short prompts.
+shot_tabs() {
+  local q c
+  # A failed try leaves its remote and worktree behind.
+  rm -rf "$WORK/remote.git" "$WORK/acme-api-timeout"
+  start "$DEMO" 130 42 && margin_want on && busy_repo || return 1
+  c=$(dock_col); [ -n "$c" ] || return 1
+  tm send-keys -t "$SHOT" M-e && wait_for '▸ .* auth ' 10 && click $(pane_at ' auth ' "$c") && wait_for 'refresh.test.js' 8 &&
+    sleep 1.5 && pane_card explorer 430 || return 1
+  for q in "what does this repo do? one line, no tools" "list the auth files, names only" \
+    "is a token valid in its expiry second? one line" "what does refresh() return? one line" \
+    "name one risk in lib/rate.js, one line" "suggest a branch name for a logout route"; do
+    # Not ask: two short turns in one minute can end with the same done line.
+    say "$q" && wait_for 'esc to interrupt' 10 && gone 'esc to interrupt' 60 && sleep 1 || return 1
+  done
+  click $(locate $'\uea82') && wait_for 'prompts this session' 8 && sleep 1.5 && pane_card history 430 || return 1
+  # The branch in the tab's header opens the branch tree.
+  click $(locate $'\ue702') && wait_for 'COMMITS' 8 && sleep 2 && click $(pane_at 'feat/refresh' "$c") &&
+    wait_for 'worktrees' 8 && sleep 1.5 && pane_card git 430
 }
 
 # folio's edit rows: two edits fold into one row; a click opens its tree of files.
@@ -261,15 +311,28 @@ EOF
 
 # The Primer pane alone, wide enough for its topics beside the text: Get started, then Worlds.
 shot_primer() {
-  local ok at end
+  local ok at at2 end was
   start "$DEMO" 200 42 && margin_want off || return 1
   tm send-keys -t "$SHOT" M-i   # alt+i: the guide, as /claudzilla opens it
   wait_for 'GET STARTED' 20 && wait_for 'WORK WITH CLAUDE' 2 && sleep 1.5 || ok=1
+  # A narrow saved dock stacks the topics above the text: widen it until they sit beside.
+  # The guide opens focused, so ctrl+x left moves its border.
+  was=$(dock_col)
+  for _ in 1 2 3 4 5 6; do
+    tm capture-pane -t "$SHOT" -p | grep -E 'GET STARTED .*│' >/dev/null && break
+    tm send-keys -t "$SHOT" C-x Left; sleep 0.5
+  done
+  wait_for 'GET STARTED .*│' 2 || ok=1
   # Right of the pane's border, down to just above the prompt box's top rule.
   at=$(dock_col); end=$(($(tm capture-pane -t "$SHOT" -p | grep -n '^─\{20,\}' | head -1 | cut -d: -f1) - 2))
   [ "${ok:-0}" = 0 ] && [ -n "$at" ] && [ "$end" -gt 0 ] && grab "$WORK/primer.ansi" 0 "$end" &&
     tm send-keys -t "$SHOT" M-w &&   # alt+w: the same pane on its Worlds part
     wait_for 'Long ago' 20 && sleep 1.5 && grab "$WORK/worlds.ansi" 0 "$end"; ok=$?
+  # Back to the user's width: finish restores it only when their panel was open.
+  for _ in 1 2 3 4 5 6; do
+    at2=$(dock_col); [ -n "$was" ] && [ -n "$at2" ] && [ "$at2" -lt "$was" ] || break
+    tm send-keys -t "$SHOT" C-x Right; sleep 0.5
+  done
   # Close it: the dock must be free for finish to bring the panel back. alt+i toggles, so only while it shows.
   tm capture-pane -t "$SHOT" -p | grep -qE 'GET STARTED|Long ago' && tm send-keys -t "$SHOT" M-i
   sleep 1
@@ -313,26 +376,18 @@ shot_run() {
   [ "$ok" = 0 ] && has "$d" '✔ accepts' && clip run "$d"
 }
 
-# The README's debugging flow, three stills: the answer, its Decision, and the fix after "go".
-shot_fix() {
-  local top dec end
+# A debugging answer's Decision.
+shot_decision() {
+  local dec end
   # Tall, so the whole answer and its Decision fit on screen at once.
   start "$DEMO" 110 90 && margin_want off || return 1
   # Asks for options: with one sane fix the rules write no Decision.
   ask "why does the auth test fail? weigh the fix options" 200 && wait_for 'Recommend' 5 && sleep 2 || return 1
-  top=$(card 'why does the auth test fail? weigh the fix options')
   dec=$(tm capture-pane -t "$SHOT" -p | grep -n 'Decision' | head -1 | cut -d: -f1)
   # Down to just above the turn's done line: no ballot card under it.
   end=$(($(row ' · done ') - 1))
-  [ -n "$top" ] && [ -n "$dec" ] && [ "$dec" -gt $((top + 2)) ] && [ "$end" -gt "$dec" ] || return 1
-  # The answer stops above the divider that opens the Decision.
-  grab "$WORK/answer.ansi" "$top" $((dec - 4)) && grab "$WORK/decision.ansi" $((dec - 1)) "$end" || return 1
-  ask "go" 240 && sleep 2 || return 1
-  # Down to the turn's done line: the usage banner under it stays out.
-  top=$(card 'go'); end=$(row ' · done ')
-  [ -n "$top" ] && [ -n "$end" ] && [ "$end" -gt "$top" ] || return 1
-  grab "$WORK/fix.ansi" "$top" "$end" &&
-    still "$WORK/answer.ansi" "$A/answer.png" && still "$WORK/decision.ansi" "$A/decision.png" && still "$WORK/fix.ansi" "$A/fix.png"
+  [ -n "$dec" ] && [ "$end" -gt "$dec" ] || return 1
+  grab "$WORK/decision.ansi" $((dec - 1)) "$end" && still "$WORK/decision.ansi" "$A/decision.png"
 }
 
 # turn_still NAME PROMPT REGEX: one real turn on a tall screen, from its prompt down to just above its done line;

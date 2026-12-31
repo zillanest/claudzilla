@@ -24,5 +24,6 @@ done < "$SRC"
 
 set +f
 for f in "$A"/*; do
+  case $f in *.svg) continue ;; esac # drawn by hand, so no source can make it stale
   grep -q "^${f##*/}:" "$SRC" || echo "${f##*/}: not in $SRC"
 done
