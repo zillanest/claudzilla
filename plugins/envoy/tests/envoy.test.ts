@@ -13,7 +13,7 @@ const OWN_LINE = "This machine's fingerprint: 1a2b3c4d5e6f7a8b"
 const EMPTY = { exposer: [] as object[], sender: [] as object[] }
 
 // Session `s1` beside a fake helper: `running` turns true on `start`, `posts` holds every route called
-const world = (on: On, { running = false, store = {} as Record<string, unknown>, inbound = undefined as string | undefined, peers = [] as object[], convs = EMPTY, place = true, node = true, slow = false, hold = undefined as Promise<void> | undefined, config = '{"experimental":{"envoy":true}}' } = {}) => {
+const world = (on: On, { running = false, store = {} as Record<string, unknown>, inbound = undefined as string | undefined, peers = [] as object[], convs = EMPTY, place = true, node = true, noControl = false, slow = false, hold = undefined as Promise<void> | undefined, config = '{"experimental":{"envoy":true}}' } = {}) => {
   const w = { config, version: 'v2', dropId: false, idFails: 0, state: undefined as string | null | undefined, held: {} as Record<string, Promise<void>>, modal: null as object | null, asked: [] as Asked[], events: [] as any[], posted: [] as { argv: readonly string[]; env?: any; stdin?: string }[], postExit: 0, gate: undefined as Promise<void> | undefined, running, down: 0, unauthorized: false, refuse: '', noName: false, noId: false, session: 's1', forget: false, exposure: null as string | null, convs, store: new Map(Object.entries(store)), posts: [] as { route: string; body: any; headers: any }[], runs: [] as string[][], dropRoute: '', dropped: 0, status: 403, fault: '', wrote: undefined as Promise<void> | undefined, sent: 'waiting', nextExposure: 'e1', sentPeer: PEER, toasts: [] as string[], long: [] as string[], placed: [] as string[], tools: [] as any[], commands: [] as string[] }
   const clock = mock.clock(on, { now: 1000 })
   on('store.get', (_, e) => ({ value: w.store.get(e.key) }))
@@ -35,7 +35,7 @@ const world = (on: On, { running = false, store = {} as Record<string, unknown>,
     }
     w.runs.push([...e.argv])
     if (e.argv[2] === 'start' && !slow) w.running = true
-    return { value: { exitCode: 0, stdout: `${CONTROL}\nv2\n`, stderr: '' } }
+    return { value: { exitCode: 0, stdout: e.argv[2] === 'start' ? '/s/helper.log\n' : noControl ? '' : `${CONTROL}\nv2\n`, stderr: '' } }
   })
   on('fs.read', (_, e) => {
     if (e.path === CONTROL && w.running) return { value: JSON.stringify({ port: 7, token: 'TOKEN', pid: 1 }) }
@@ -346,6 +346,15 @@ test('on without node says Node.js is needed', async ($, on) => {
   const { w } = world(on, { node: false })
   await start($)
   expect(await envoy($, 'on')).toContain('Node.js')
+  expect(w.store.get('switch')).toBeUndefined()
+})
+
+for (const [why, noControl] of [['does not start', false], ['has a refused runtime folder', true]] as const) test(`a helper that ${why} names its log`, async ($, on) => {
+  const { w, clock } = world(on, { slow: true, noControl })
+  await start($)
+  const said = envoy($, 'on')
+  for (let i = 0; i < 20; i++) await clock.advance(500)
+  expect(await said).toBe('The envoy helper did not start. See /s/helper.log, then run /envoy on again.')
   expect(w.store.get('switch')).toBeUndefined()
 })
 

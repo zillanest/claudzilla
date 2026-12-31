@@ -194,6 +194,10 @@ CLAUDZILLA_ENVOY_HOME="$TMP/int" node "$HELPER" serve >/dev/null 2>&1 & p1=$!
 wait_for "$TMP/int/runtime/control.json"; kill -INT "$p1"; wait "$p1"; check_eq "cli: SIGINT exits 0" 0 "$?"
 
 # --- start ---
+mkdir -p "$TMP/planted" && ln -s "$TMP" "$TMP/planted/runtime"
+check_eq "start: a refused runtime folder still names the log" "0 $TMP/planted/state/helper.log" "$(out=$(CLAUDZILLA_ENVOY_HOME="$TMP/planted" node "$HELPER" start); echo "$? $out")"
+wait_for "$TMP/planted/state/helper.log"
+check "start: and the log holds why" grep -q 'unsafe folder' "$TMP/planted/state/helper.log"
 S="$TMP/start"
 startpid() { node -e "console.log(require('$S/runtime/control.json').pid)" 2>/dev/null; }
 trap 'p=$(startpid); [ -n "$p" ] && kill "$p" 2>/dev/null; rm -rf "$TMP"' EXIT
@@ -204,7 +208,7 @@ check "start: control spawns nothing" [ ! -e "$S/runtime/control.json" ]
 check_eq "control: makes the runtime folder first, 700" 700 "$(node -e "console.log((require('fs').statSync('$S/runtime').mode & 0o777).toString(8))" 2>/dev/null)"
 check_eq "control: names no path in a folder that is not ours" ":1" "$(CLAUDZILLA_ENVOY_HOME="$TMP/sym" node "$HELPER" control 2>/dev/null; echo ":$?")"
 out=$(CLAUDZILLA_ENVOY_HOME="$S" ENVOY_LEAK=sk-test node "$HELPER" start); rc=$?
-check_eq "start: exits 0 with the control path" "0 $S/runtime/control.json" "$rc $out"
+check_eq "start: exits 0 with the log path" "0 $S/state/helper.log" "$rc $out"
 check "start: serve is up" wait_for "$S/runtime/control.json"
 spid=$(startpid)
 check "start: serve outlives start" kill -0 "$spid"

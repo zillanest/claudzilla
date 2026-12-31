@@ -801,7 +801,8 @@ function start() {
   ownDir(p.state)
   const out = openSync(p.log, 'a', 0o600)
   spawn(process.execPath, [fileURLToPath(import.meta.url), 'serve'], { detached: true, stdio: ['ignore', out, out], env: helperEnv(process.env) }).unref()
-  console.log(p.control)
+  // The mod names this log if no helper answers
+  console.log(p.log)
 }
 
 async function main() {
