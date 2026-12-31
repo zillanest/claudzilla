@@ -975,7 +975,7 @@ cd ~/claudzilla && git pull && ./install.sh
 
 #### Add or remove parts
 
-Run `~/claudzilla/install.sh --add margin` to add a part, or `--remove margin` to take it out. The [README](https://github.com/zillanest/claudzilla/blob/main/README.md#install) lists the other flags, such as `--full`, `--custom` and `--yes`. The parts are `hud` (the status line), `rtk`, `caveman`, `ponytail`, `folio`, `margin`, `ballot`, `chamberlain` (the settings pane), `herald`, `byline`, `ledger` and `envoy`.
+Run `~/claudzilla/install.sh --add margin` to add a part, or `--remove margin` to take it out. The [README](https://github.com/zillanest/claudzilla/blob/main/README.md#reference) lists the other flags, such as `--full`, `--custom` and `--yes`. The parts are `hud` (the status line), `rtk`, `caveman`, `ponytail`, `folio`, `margin`, `ballot`, `chamberlain` (the settings pane), `herald`, `byline`, `ledger` and `envoy`.
 
 #### Uninstall
 

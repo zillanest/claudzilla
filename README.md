@@ -1,21 +1,24 @@
+<p align="center"><img src=".github/assets/banner.svg" alt="claudzilla: a blue pixel beast with amber horns, and the words Claude Code, tamed" width="100%"></p>
+
+<p align="center">
+  Claude Code that checks its work, guards your git, watches your budget and carries long jobs across sessions,<br>
+  with everything in view beside the chat.
+</p>
+
 <div align="center">
-
-<img src=".github/assets/logo.svg" alt="claudzilla logo: a blue pixel beast with amber horns, two fangs and a thick tail" width="180">
-
-# claudzilla
-
-**Claude Code, tamed: terse answers, small diffs, verified work, guarded git.**
-
-One command turns a stock `~/.claude` into a careful senior dev's setup. Every part also has a name and a story: meet them in *Worlds* (alt+w).
-
-<sub>Unofficial add-on for Claude Code, not affiliated with or endorsed by Anthropic.</sub>
 
 [![Release](https://img.shields.io/github/v/release/zillanest/claudzilla?style=flat-square)](https://github.com/zillanest/claudzilla/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/zillanest/claudzilla/test.yml?branch=main&label=tests&style=flat-square)](https://github.com/zillanest/claudzilla/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL-555?style=flat-square)
 
+[Install](#install) · [The essentials](#the-essentials) · [Manages itself](#claude-that-manages-itself) · [The plugins](#the-plugins) · [Keys](#keys) · [Reference](#reference)
+
 </div>
+
+<p align="center"><img src=".github/assets/overview.gif" alt="The margin's Overview tab during a fix: sketching a route, then ASK, TAKE and steps that tick off one by one, a named subagent under one of them, until done" width="830"></p>
+
+<p align="center"><sub>2× speed. The side panel shows how Claude read the request, then each step as it finishes.</sub></p>
 
 ## Install
 
@@ -23,11 +26,185 @@ One command turns a stock `~/.claude` into a careful senior dev's setup. Every p
 curl -fsSL https://raw.githubusercontent.com/zillanest/claudzilla/main/install.sh | bash
 ```
 
-**Requires:** `git`, `curl`, `tar`, `perl` and [Claude Code](https://claude.com/claude-code). Missing `node` or [`rtk`](https://github.com/rtk-ai/rtk) is installed to `~/.local` without sudo; keep `~/.local/bin` on your `PATH`. Native Windows is not supported; use WSL.
+Needs [Claude Code](https://claude.com/claude-code), `git`, `curl`, `tar` and `perl`. Anything it replaces is backed up. Then type `/claudzilla tour` for a six-stop tour.
 
-### Pick parts
+<p align="center"><img src=".github/assets/ridge.svg" alt="" width="830"></p>
 
-On a fresh install it asks **Full (recommended)** or **Custom**; re-runs keep your saved choice. Full installs every part; Custom lets you untick parts. Run by Claude (no terminal), it stops and prints the questions for Claude to ask you. A fresh `--add hud` installs only `hud` plus `primer`, the updater and guide (no rules, no core settings).
+## The essentials
+
+### Git that can't bite
+
+Claude has to ask before a force-push or discarding work. Commits to `main` are blocked, and PR merges wait for CI.
+
+<p align="center"><img src=".github/assets/guard.png" alt="Asked to commit straight to master, Claude reports the guard hook blocked it and names the opt-in setting" width="830"></p>
+
+### "Done" means checked
+
+If Claude edits files and says "fixed" without running a check, the reply is sent back. Pushes and PRs wait until a check has run.
+
+<p align="center"><img src=".github/assets/verify.png" alt="Told not to run anything, Claude calls its edit untested; the stop hook sends the reply back for its done claim, and Claude says the edit is not verified" width="830"></p>
+
+### Answers you can scan
+
+The answer comes first, with a source behind each claim and one clear recommendation.
+
+<p align="center"><img src=".github/assets/decision.png" alt="A decision table with options A and B, a bold recommendation with its source, and a Next line" width="830"></p>
+
+- **Think first, build small.** Claude finds the cause, proposes one fix, waits for your go, then makes the smallest change that works.
+- **Chancery designs before it builds.** For a new feature, Claude asks only what it must, writes a short spec and waits for your go.
+- **Built on good tools.** It bundles [caveman](https://github.com/JuliusBrussee/caveman) for terse replies, [ponytail](https://github.com/DietrichGebert/ponytail) for small changes, [superpowers](https://github.com/obra/superpowers) for debugging, testing and planning, and [rtk](https://github.com/rtk-ai/rtk) for shorter command output.
+
+<p align="center"><img src=".github/assets/ridge.svg" alt="" width="830"></p>
+
+## Claude that manages itself
+
+Five of claudzilla's experiments. Steward and Baton are on from the start; wake the others in Settings (<kbd>alt</kbd>+<kbd>s</kbd>).
+
+<table>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-steward.svg" alt="" width="48"></td>
+    <td><b>Steward picks the right model</b><br>Claude decides what to hand to subagents, and which model and effort each one needs.</td>
+  </tr>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-baton.svg" alt="" width="48"></td>
+    <td><b>Baton passes the work on</b><br>When a session grows long, Claude offers to continue in a fresh one with a handoff note.</td>
+  </tr>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-bursar.svg" alt="" width="48"></td>
+    <td><b>Bursar knows the price</b><br>Claude estimates cost and time before a job, asks before an expensive one, and warns when it runs over or your limit is nearly spent.</td>
+  </tr>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-vigil.svg" alt="" width="48"></td>
+    <td><b>Vigil catches stale facts</b><br>If a branch, PR, ticket or memory file changed since Claude last looked, it is warned, and risky writes are held until it looks again.</td>
+  </tr>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-stylus.svg" alt="" width="48"></td>
+    <td><b>Stylus remembers the task</b><br>Claude keeps short notes on decisions and open items, so later sessions can pick them up.</td>
+  </tr>
+</table>
+
+<p align="center"><img src=".github/assets/ridge.svg" alt="" width="830"></p>
+
+## The plugins
+
+The docked panel, live links, folds and quoting need Claude Code's fullscreen layout. The panel docks beside the chat from 110 columns.
+
+### <img src=".github/assets/icon-margin.svg" alt="" width="36"> margin: the side panel
+
+Seven tabs beside your chat. **Overview** is the one in the clip at the top: how Claude read your request, its plan ticking off live, and every agent it started. While it shows, an Opus request at low effort sorts your prompts into topics after each one.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src=".github/assets/git.png" alt="The margin's Git tab: the branch tree open over three changed files and seven commits"><br><b>Git</b><br>Branches, worktrees, changes and commits, plus your PR with its CI checks. Continue or abort a rebase from here.</td>
+    <td width="50%" valign="top"><img src=".github/assets/history.png" alt="The margin's History tab listing six prompts under Today"><br><b>History</b><br>Every prompt in the chat. Jump to one, reuse it or rewind.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src=".github/assets/usage.png" alt="The margin's Usage tab: a grid of 100 squares for the context window with its legend, then SPENT for the session and a Breakdown by model"><br><b>Usage</b><br>What fills the context window, and what the session, day, week or month cost.</td>
+    <td width="50%" valign="top"><img src=".github/assets/notes.png" alt="The margin's Notes tab: a Markdown release checklist drawn with headings, checkboxes, a table, a quote and a code card"><br><b>Notes</b><br>Your own notes, saved as you type and shared across worktrees.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src=".github/assets/explorer.png" alt="The margin's Explorer tab: the auth folder's four files, one marked changed and one added"><br><b>Explorer</b><br>Browse and read project files without leaving Claude.</td>
+    <td width="50%" valign="top"><img src=".github/assets/memory.png" alt="The margin's Memory tab: four memory cards with their names, descriptions and types"><br><b>Memory</b><br>Search and read what Claude remembers about the project.</td>
+  </tr>
+</table>
+
+### <img src=".github/assets/icon-folio.svg" alt="" width="36"> folio: replies worth reading
+
+**Live links.** Click a file path to open it at that line, or a reference such as `Fix 2` to jump to its row.
+
+<p align="center"><img src=".github/assets/filelink.gif" alt="Clicking auth/token.js:3 in a reply opens the margin's Explorer tab with line 3 lit" width="830"></p>
+
+**Code cards.** Copy a block, or run a shell block and watch the output appear in place.
+
+<p align="center"><img src=".github/assets/run.gif" alt="A reply with a bash card and a json card: two clicks on Run stream npm test's results into the bash card, then Copy on the json card reads Copied" width="830"></p>
+
+<p align="center"><sub>2× speed.</sub></p>
+
+- **Before and After:** a diff becomes two cards, with the changed words shaded.
+- **Folding:** fold a section or a whole turn. Older long turns fold by themselves.
+- **Quiet tool calls:** finished calls shrink to one line with their line counts.
+- **Quote and copy:** select any chat text and send it to your prompt with one key.
+
+### <img src=".github/assets/icon-ballot.svg" alt="" width="36"> ballot: answer with a number
+
+Decisions become a card above the prompt, with the recommended pick ready to send.
+
+<p align="center"><img src=".github/assets/ballot.gif" alt="The ballot card above the prompt; pressing 1 puts option A and its text in the prompt box, then Enter sends it" width="830"></p>
+
+### <img src=".github/assets/icon-colophon.svg" alt="" width="36"> colophon: the status line
+
+Context, prompt cache, 5-hour and weekly usage, model and branch, in three layouts.
+
+<p align="center"><img src=".github/assets/statusline.png" alt="The full status line after a turn: the context meter and the loaded skill beside the model" width="830"></p>
+<p align="center"><img src=".github/assets/statusline-compact.png" alt="The compact status line: four meters on one row, then the model, loaded skill and session name" width="830"></p>
+<p align="center"><img src=".github/assets/statusline-minimal.png" alt="The minimal status line: folder, branch, model and effort on the left, the meters on the right, in one row" width="830"></p>
+
+### And the rest of the court
+
+<table>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-herald.svg" alt="" width="48"></td>
+    <td><b>herald: the messenger</b><br>Toasts tell you when a limit gets close or another session finishes or needs you. It also names your sessions for you.</td>
+  </tr>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-ledger.svg" alt="" width="48"></td>
+    <td><b>ledger: no collisions</b><br>Claude pauses before editing a file that another session just changed, and tells that session.</td>
+  </tr>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-chamberlain.svg" alt="" width="48"></td>
+    <td><b>chamberlain: every setting in one pane</b><br>See all the choices beside the chat and click one to save it. Pick a theme here, or ask Claude to make you one, and the whole terminal follows.</td>
+  </tr>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-primer.svg" alt="" width="48"></td>
+    <td><b>primer: the guide inside Claude</b><br>Open it with one key, take a six-stop tour, or read each part's story in <i>Worlds</i>.</td>
+  </tr>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-byline.svg" alt="" width="48"></td>
+    <td><b>byline: clean commits</b><br>Claude session links and the "Generated with Claude Code" line stay out of your commits and PRs.</td>
+  </tr>
+  <tr>
+    <td width="70" align="center"><img src=".github/assets/icon-envoy.svg" alt="" width="48"></td>
+    <td><b>envoy: sessions that talk across machines</b><br>Claude on your laptop can message Claude on your desktop over your local network, once you accept it. An experiment, off by default.</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="45%" valign="top"><img src=".github/assets/chamberlain.png" alt="The chamberlain settings pane: rows grouped under APPEARANCE, EXPERIMENTAL and HERALD, each with its choices, and the picked row's description below"></td>
+    <td width="55%" valign="top"><img src=".github/assets/worlds.png" alt="The primer pane on Worlds: the Lore section beside the topic list"></td>
+  </tr>
+</table>
+
+There is also `/rule-review`, which counts how often Claude broke each rule, `/claudzilla doctor`, which checks the install and fixes it on your yes, and updates that install themselves in the background.
+
+<sub>Every picture is a real session on a small demo project, with permission prompts off. Only the account email is blanked out. The settings picture has envoy switched on.</sub>
+
+<p align="center"><img src=".github/assets/ridge.svg" alt="" width="830"></p>
+
+## Keys
+
+| Key | What it opens |
+|---|---|
+| <kbd>alt</kbd>+<kbd>i</kbd> | the guide |
+| <kbd>alt</kbd>+<kbd>s</kbd> | settings |
+| <kbd>alt</kbd>+<kbd>o</kbd> | side panel: what Claude is doing |
+| <kbd>alt</kbd>+<kbd>e</kbd> · <kbd>alt</kbd>+<kbd>g</kbd> | files · git |
+| <kbd>alt</kbd>+<kbd>h</kbd> · <kbd>alt</kbd>+<kbd>u</kbd> | history · usage |
+| <kbd>alt</kbd>+<kbd>n</kbd> · <kbd>alt</kbd>+<kbd>m</kbd> | notes · memory |
+| <kbd>alt</kbd>+<kbd>q</kbd> | quote the selected text into your prompt |
+
+## Reference
+
+<details>
+<summary><b>Pick only the parts you want</b></summary>
+
+A fresh install asks **Full (recommended)** or **Custom**. With no terminal, such as when Claude runs it, it prints the questions instead. Flags go after `bash -s --`. For example, only the status line:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zillanest/claudzilla/main/install.sh | bash -s -- --add hud
+```
+
+On a fresh machine that installs the status line, `primer`, the updater and the guide, with no rules and no core settings.
 
 | flag | does |
 |---|---|
@@ -38,203 +215,74 @@ On a fresh install it asks **Full (recommended)** or **Custom**; re-runs keep yo
 | `--uninstall` | remove claudzilla (asks first) |
 | `--yes` | skip the `--uninstall` confirmation |
 
-Flags go after `bash -s --`. For example, only the status line:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/zillanest/claudzilla/main/install.sh | bash -s -- --add hud
-```
-
 | part | covers |
 |---|---|
-| `core` | rules, hooks, settings, `pr`, `rule-review`, `blueprint` and `workplan` skills, `atlas`, `notary` and `taster` agents |
-| `hud` | statusline, theme setting, MesloLGS NF font |
+| `core` | rules, guard, settings, skills and agents |
+| `hud` | status line, theme setting, font |
 | `rtk` | token-saving command filter |
 | `caveman` | terse replies |
 | `ponytail` | smallest-change coding |
-| `folio` | response dividers, code cards |
+| `folio` | reply dividers, code cards, folds |
 | `margin` | side panel |
-| `ballot` | suggested next steps |
+| `ballot` | decision card |
 | `chamberlain` | settings pane |
-| `herald` | update and usage notices |
-| `byline` | commit credit |
-| `ledger` | pause an edit to a file another session edited |
-| `envoy` | messages with Claude sessions on other machines on your network; an experiment, off by default |
+| `herald` | toasts |
+| `byline` | clean commit credit |
+| `ledger` | pause on a file another session edited |
+| `envoy` | messages between machines, an experiment |
 
-`core` is not in the menu; `--add` and `--remove` accept it. The updater and `primer` always ship; `primer` carries the theme file, the Primer pane, `/claudzilla report` and `/claudzilla compact`. Your choice is saved, see [How install works](CONFIGURATION.md#how-install-works).
-
-Safe to re-run. Anything replaced is backed up to `~/.claude/.claudzilla-backup/`.
-
-New here? Type `/claudzilla tour` in Claude for a short walk through, or read [GUIDE.md](GUIDE.md).
-
-## What you get
-
-Answer first, evidence cited, one fix proposed, nothing edited until you say go, and "fixed" only after the test ran.
-
-*Every picture is a real capture of one small demo repo, shot with permission prompts off (`--dangerously-skip-permissions`, hence the red `bypass permissions on` line); only the account email is blanked out.*
-
-### Answers you can scan
-- **Terse replies:** TL;DR first, tables over prose, every claim backed by a `file:line` or a command, or marked unverified.
-
-  <img src=".github/assets/answer.png" alt="Claude Code with claudzilla answering why a test fails: TL;DR first, then the cause, citing file:line and the real test output" width="720">
-
-- **Plain docs and commits:** docs, commits, PRs, issues and memory get full sentences, one idea per bullet; chat replies stay terse.
-
-- **Investigate, then ask:** root cause and one recommendation before any multi-file edit.
-
-  <img src=".github/assets/decision.png" alt="A decision table with options A and B, a bold recommendation with its source, and a Next line" width="720">
-
-- **Ballot card:** a reply that ends in a decision shows a card above the prompt; press a digit to answer ([details](plugins/ballot/README.md)).
-
-  <img src=".github/assets/ballot.gif" alt="The ballot card above the prompt; pressing 1 puts option A and its text in the prompt box, then Enter sends it" width="720">
-
-  *Real speed. Press 1: the option's id and text go into the prompt box; Enter sends it. Needs the `ballot` part.*
-
-- **Dividers and file links:** lines mark the TL;DR and `Next:`, fitted to the chat width, and two blank rows mark a change of group. A file path in a reply is a link: click it to see those lines in the margin. Each code block sits in a card with a Copy button. Two clicks on Run run a shell block, and its output streams into the card. A `diff` block shows as Before and After cards with the changed words shaded, and a table draws with a bold header and faint lines. Finished tool calls fold into one summary line with their line counts, such as `◼ Used 5 tools  +12 −3`; click it for the list, and click a file to open it in the margin's Explorer at the edit ([details](plugins/folio/README.md)).
-
-  <img src=".github/assets/filelink.gif" alt="Clicking auth/token.js:3 in a reply opens the margin's Explorer tab with line 3 lit" width="720">
-
-  *Real speed. Click `auth/token.js:3`: the Explorer tab shows the file with line 3 lit. Needs the fullscreen layout and the `folio` and `margin` parts. Your terminal's own link click, such as ctrl+click, opens the file; Claude Code does not.*
-
-- **Folds and jumps:** press a reply's heading to fold it, or Fold on a turn's last line to fold the whole turn. Older long turns whose reply starts with a TL;DR fold by themselves. Press a ref such as `Fix 2` to jump to its table row.
-- **Quote and copy:** select chat text and press alt+q to quote it into the prompt, or alt+c to copy it without the rail and card borders. Both bullets need the fullscreen layout and the `folio` part.
-
-### Code that stays small
-- **Lazy by default:** the smallest change that fully works ([ponytail](https://github.com/DietrichGebert/ponytail)).
-
-  <img src=".github/assets/fix.png" alt="After go, Claude applies the picked fix, shown as one row of tool calls with its line counts, then reports the test now passes" width="720">
-
-- **Disciplined workflow:** debugging, TDD, plans and reviews via [superpowers](https://github.com/obra/superpowers).
-- **Steward:** Claude decides for each task whether to hand parts of it to subagents, and on which model and effort. On by default; `/claudzilla experimental steward off` turns it off.
-- **Chancery:** Claude designs a new feature with `blueprint` and plans it with `workplan` before any build.
-- **Baton:** when a long session nears its context limit, Claude offers to continue the job in a fresh session after `/claudzilla handoff`. On by default; `/claudzilla experimental baton off` turns it off.
-- **Fewer tokens:** short-form voice ([caveman](https://github.com/JuliusBrussee/caveman)), and every Bash call is filtered through [`rtk`](https://github.com/rtk-ai/rtk).
-
-### Git that can't bite
-- **Guard hook:** asks before a force-push or a command that discards work, listing what it would lose; blocks commits on `main`; holds `gh pr merge` until every check passed or was skipped.
-
-  <img src=".github/assets/guard.png" alt="Asked to commit straight to master, Claude reports the guard hook blocked it and names the opt-in setting" width="720">
-
-- **Verify before push:** push and PR wait until verification ran; "done" claims with no check run after the last edit get sent back.
-
-  <img src=".github/assets/verify.png" alt="Told not to run anything, Claude calls its edit untested; the stop hook sends the reply back for its done claim, and Claude says it is not claiming a pass" width="720">
-
-- **Clean history:** Conventional Commits enforced, Claude session links and the "Generated with Claude Code" line stripped from commits and PRs ([details](plugins/byline/README.md)).
-- **Two sessions, one file:** before Claude edits a file another session edited in the last 30 minutes, it pauses once and the other session is told ([details](plugins/ledger/README.md)).
-
-### A better terminal
-- **Statusline:** drawn by the [`colophon`](plugins/colophon/README.md) plugin, so it needs no `perl`. It shows cwd, branch, masked account email, context / prompt cache / 5h / weekly meters, model, effort, active skill, claudzilla version. `{"hud":{"layout":"compact"}}` in `~/.claude/claudzilla.json` draws it in 3 rows, `"minimal"` in 1 row.
-
-  <img src=".github/assets/statusline.png" alt="The full status line after a turn: the context meter and the loaded skill beside the model" width="720">
-
-  *After a real turn: the context meter and the skill Claude loaded. The `5h` and `wk` meters show only on a Claude subscription login, such as Pro, Max or Team. With an API key, the spend here, today and this month and a 24-hour chart take their place; on OpenRouter, today and month come from its bill. The symbols need the MesloLGS NF font; without it, basic symbols.*
-
-  <img src=".github/assets/statusline-compact.png" alt="The compact status line: four meters on one row, then the model, loaded skill and session name" width="720">
-
-  *The same turn with `{"hud":{"layout":"compact"}}`: 3 rows, all four meters on one row, the time and date on the bottom row when it has room.*
-
-  <img src=".github/assets/statusline-minimal.png" alt="The minimal status line: folder, branch, model and effort on the left, the meters on the right, in one row" width="720">
-
-  *With `{"hud":{"layout":"minimal"}}`: one row, the folder, branch, model and effort on the left and the meters on the right.*
-
-- **Margin:** `/margin` shows what Claude plans and does, lists this chat's prompts, previews files and shows git; click to jump, reuse or rewind. Its Notes tab keeps your own notes for the project, and its Memory tab shows what Claude remembers about it ([details](plugins/margin/README.md)).
-- **Git tab:** the branch with a mark only when it needs you, a rebase or merge in progress with continue, skip and abort, the branch's pull request with its CI checks and description, a tree of every branch with its worktrees, then changed files and recent commits. Hover a row for a card, click it for details.
-
-  <img src=".github/assets/overview.gif" alt="The margin's Overview tab during a fix: sketching a route, then ASK, TAKE and steps that tick off one by one, a named subagent under one of them, until done" width="720">
-
-  *3× speed. After `sketching a route…`, Claude's reading of the request (ASK, TAKE) fills in, and each step goes ○ → ● → ✓ until the header reads `✓ done`. Docks beside the chat in the fullscreen layout, from 110 columns. Costs: a short tool call per report (the margin's `intent` option in `/config` turns it off), and while the Overview tab shows, an Opus request at low effort after each prompt to sort topics.*
-- **Toasts:** updates install in the background and say so; a toast also shows when the 5-hour or weekly limit passes 50%, 75% and 90%, and when context is worth compacting, including before the prompt cache goes cold while you are away. When another open session finishes its turn or waits on you, a toast says so with its name and branch ([details](plugins/herald/README.md)).
-- **Messages between machines:** Claude sessions on two machines in your local network can message each other, once you expose a session and accept the other machine. An experiment, off by default: run `/claudzilla experimental envoy on`. Needs the `envoy` part ([details](plugins/envoy/README.md)).
-- **Themes:** claudzilla's own theme has muted colours on a pure black background. Pick it, Dark, Light or a theme of your own in Settings (alt+s), and the terminal's background, the text, the status line and the plugins follow. Ask Claude to make you one.
-- **Default settings:** `opus[1m]`, normal permission prompts.
-- **Local trace:** a record of what claudzilla's parts did, kept in `~/.claude/claudzilla-trace/`, never uploaded; `{"rulesGuard":{"trace":false}}` in `~/.claude/claudzilla.json` turns it off. See the guide topic `bugs` (`/claudzilla bugs`).
-
-<details>
-<summary>More screenshots</summary>
-
-Margin Git tab: the branch, changed files and recent commits; hover a row for a card, click it for details.
-
-<img src=".github/assets/git.png" alt="The margin's Git tab: master with one changed file under CHANGES and one commit under COMMITS" width="523">
-
-Margin History tab: this chat's prompts, newest first, with rewind and latest.
-
-<img src=".github/assets/history.png" alt="The margin's History tab listing two prompts under Today" width="523">
-
-Margin Explorer tab: a read-only file browser; folders expand in place.
-
-<img src=".github/assets/explorer.png" alt="The margin's Explorer tab: the acme-api folder page with auth expanded to token.js and token.test.js" width="523">
-
-Margin Usage tab: what fills the context window, and what the session cost at API list prices.
-
-<img src=".github/assets/usage.png" alt="The margin's Usage tab: a grid of 100 squares for the context window with its legend, then SPENT for the session and a Breakdown by model" width="523">
-
-Margin Notes tab: your own notes for the project, saved as you type.
-
-<img src=".github/assets/notes.png" alt="The margin's Notes tab: a Markdown release checklist drawn with headings, checkboxes, a table, a quote and a code card" width="523">
-
-Margin Memory tab: what Claude remembers about the project, as cards you can search and group.
-
-<img src=".github/assets/memory.png" alt="The margin's Memory tab: four memory cards with their names, descriptions and types" width="523">
-
-Chamberlain pane: `/claudzilla-settings` or alt+s, every claudzilla setting with its choices on its row.
-
-<img src=".github/assets/chamberlain.png" alt="The chamberlain settings pane: rows grouped under APPEARANCE, EXPERIMENTAL and HERALD, each with its choices, and the picked row's description below" width="523">
-
-Primer pane: `/claudzilla` or alt+i, topics beside a section.
-
-<img src=".github/assets/primer.png" alt="The primer pane: topics grouped by part beside the What claudzilla is section" width="639">
-
-Worlds: `/claudzilla-worlds` or alt+w, the guide's story part.
-
-<img src=".github/assets/worlds.png" alt="The primer pane on Worlds: the Lore section beside the topic list" width="639">
+Missing `node` or `rtk` is installed to `~/.local` without sudo. Keep `~/.local/bin` on your `PATH`. Native Windows is not supported; use WSL. More in [How install works](CONFIGURATION.md#how-install-works).
 
 </details>
 
-### Skills and commands
+<details>
+<summary><b>Commands</b></summary>
 
 | command | does |
 |---|---|
 | `/claudzilla [topic]` | the guide, one topic at a time |
-| `/claudzilla report [what happened]` | drafts a problem report from the local trace (nothing uploaded); files an issue only on your yes |
-| `/claudzilla doctor [fix]` | checks every part runs the clone's version; `fix` has Claude apply the fixes on your yes |
-| `/claudzilla compact` | drafts a `/compact` line into the prompt box |
-| `/claudzilla tour` | walks a new user through claudzilla in six stops |
-| `/claudzilla theme` | opens the theme list in Settings |
-| `/claudzilla-worlds` | opens the guide on *Worlds* |
-| `/envoy [on \| expose \| hide \| list \| off]` | messages with Claude sessions on other machines; an experiment, off by default |
-| `/margin` | side panel: Claude's plan and steps, this chat's prompts, files, git, usage, your notes and Claude's memory |
-| `/rule-review` | how often each rule slipped; weekly summary at startup; on your yes, shares the counts (no text) as a claudzilla issue |
-| `pr` skill | pre-PR checks + description template, runs before every PR |
+| `/claudzilla tour` | a walk through in six stops |
+| `/claudzilla doctor [fix]` | checks the install, and fixes it on your yes |
+| `/claudzilla report [what happened]` | drafts a problem report; sends nothing without your yes |
+| `/claudzilla compact` | drafts a `/compact` line |
+| `/claudzilla theme` | the theme list |
+| `/claudzilla-worlds` | the stories behind the parts |
+| `/margin` | the side panel |
+| `/envoy [on \| expose \| hide \| list \| off]` | messages between machines |
+| `/rule-review` | how often each rule slipped |
 
-## Customize
+</details>
+
+<details>
+<summary><b>Customize, update, uninstall</b></summary>
 
 | file | for |
 |---|---|
-| `~/.claude/CLAUDE.local.md` | instructions for this machine only |
-| `~/.claude/settings.overrides.json` | settings for this machine only, merged last |
-| `~/.claude/claudzilla.json` | turn guard checks on or off |
+| `~/.claude/CLAUDE.local.md` | your own instructions |
+| `~/.claude/settings.overrides.json` | your own settings, merged last |
+| `~/.claude/claudzilla.json` | guard checks and options |
 
-Full reference, install internals and keybindings: **[CONFIGURATION.md](CONFIGURATION.md)**.
+All options: [CONFIGURATION.md](CONFIGURATION.md).
 
-## Update
-
-Each push to `main` with a feature, fix or refactor ships a release, once the tests pass. At most once an hour, a new session or `/clear` installs the newest release in the background, unless it changes a part, such as a plugin, where you edited the clone; then you get a notice. After an update, `/claudzilla news` lists what changed. To update by hand (latest `main`, may be ahead of the release):
+**Updates** install in the background; `/claudzilla news` lists what changed. By hand:
 
 ```bash
 cd ~/claudzilla && git pull && ./install.sh
 ```
 
-## Uninstall
+**Uninstall** asks first, then lists anything it leaves behind:
 
 ```bash
 ~/claudzilla/install.sh --uninstall
 ```
 
-Removes claudzilla's links, settings entries, keys, plugins and record from `~/.claude`, and undoes what the install recorded (node, fonts, shell lines). It lists what is still there (rtk, copies it did not install, the clone) with the commands to delete them. Claude runs it with `--yes` after you confirm.
-
-## Credits
-
-Built on [caveman](https://github.com/JuliusBrussee/caveman), [ponytail](https://github.com/DietrichGebert/ponytail), [superpowers](https://github.com/obra/superpowers) and [rtk](https://github.com/rtk-ai/rtk).
+</details>
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Every part's name and story: [BESTIARY.md](BESTIARY.md).
+
+<p align="center">
+  <img src=".github/assets/logo.svg" alt="" width="72"><br>
+  <sub>Unofficial add-on for Claude Code, not affiliated with or endorsed by Anthropic.</sub>
+</p>

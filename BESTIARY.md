@@ -6,7 +6,7 @@ For Claude Code's own words, such as session, hook or skill, see *Key terms* in 
 
 ## Familiars (plugins)
 
-Each plugin installs as its own part, except `primer`, which always installs. Pick parts with `install.sh --custom` (see [README.md](README.md#pick-parts)).
+Each plugin installs as its own part, except `primer`, which always installs. Pick parts with `install.sh --custom` (see [README.md](README.md#reference)).
 
 | name | what it does |
 |---|---|

@@ -4,9 +4,9 @@ A side pane that opens on its Overview tab, at session start as the last session
 
 <img src="../../.github/assets/overview.gif" alt="The Overview tab during a fix: sketching a route, then ASK, TAKE and steps that tick off one by one, a named subagent under one of them, until done" width="720">
 
-*3× speed. Each step report is a short tool call; while the Overview tab shows, an Opus request at low effort after each prompt sorts topics.*
+*2× speed. Each step report is a short tool call; while the Overview tab shows, an Opus request at low effort after each prompt sorts topics.*
 
-<img src="../../.github/assets/git.png" alt="The Git tab: master with one changed file under CHANGES and one commit under COMMITS" width="430"> <img src="../../.github/assets/explorer.png" alt="The Explorer tab: the acme-api folder page with auth expanded to token.js and token.test.js" width="430">
+<img src="../../.github/assets/git.png" alt="The Git tab: the branch tree open over three changed files and seven commits" width="430"> <img src="../../.github/assets/explorer.png" alt="The Explorer tab: the auth folder's four files, one marked changed and one added" width="430">
 
 <img src="../../.github/assets/notes.png" alt="The Notes tab: a Markdown release checklist drawn with headings, checkboxes, a table, a quote and a code card" width="430"> <img src="../../.github/assets/memory.png" alt="The Memory tab: four memory cards with their names, descriptions and types" width="430">
 
