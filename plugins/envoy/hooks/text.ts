@@ -15,16 +15,17 @@ const oneLine = (text: string) => text.replace(ANSI, '').replace(HIDDEN, '').rep
 // For text another machine wrote, shown to the user on one line
 export const sanitizePreview = (text: string): string => oneLine(text)
 
-// For a name another machine wrote, before it is drawn or read by Claude
+// For a name another machine wrote, before it is drawn or read by Claude.
+// Brackets and long hex runs go, so no name passes for a fingerprint. Folio needs a name, so never empty.
 export function sanitizeName(name: string): string {
   const utf8 = new TextEncoder()
   let out = ''
   // By character, so the byte limit never splits one
-  for (const c of oneLine(name.replace(/›/g, ''))) {
+  for (const c of oneLine(name.replace(/›/g, '')).replace(/[\p{Ps}\p{Pe}]/gu, '').replace(/\p{Hex_Digit}{16,}/gu, '').replace(/ +/g, ' ').trim()) {
     if (utf8.encode(out + c).length > 64) break
     out += c
   }
-  return out.trimEnd()
+  return out.trimEnd() || 'unnamed'
 }
 
 // 16, as a certificate that matches 8 takes minutes to make

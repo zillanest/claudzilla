@@ -92,6 +92,9 @@ test('sanitizeName: newlines, controls and the header mark go', () => {
   expect(sanitizeName('\u001b[31mred\u001b[0m')).toBe('red')
   expect(sanitizeName('a\u202Eb\u2066c\u200Fd')).toBe('abcd')
   expect(sanitizeName('é'.repeat(31) + 'a€z')).toBe('é'.repeat(31) + 'a')
+  for (const fake of ['[1a2b3c4d5e6f7a8b]', '［1a2b3c4d5e6f7a8b］', '【1a2b3c4d5e6f7a8b】', '⟦1a2b3c4d5e6f7a8b⟧', '(1a2b3c4d5e6f7a8b)', '1a2b3c4d5e6f7a8b', '1A2B3C4D(5e6f7a8b)', '１a2b3c4d\u200b5e6f7a8b']) expect(sanitizeName(`desktop ${fake}`)).toBe('desktop')
+  expect(sanitizeName('a [] b \u001b[31mc 1a2b3c4d5e6f7a8')).toBe('a b c 1a2b3c4d5e6f7a8')
+  expect(sanitizeName('(1a2b3c4d5e6f7a8b)')).toBe('unnamed')
 })
 
 for (const config of ['', '{', '{}', '{"experimental":{"envoy":false}}', '{"experimental":{"envoy":"true"}}']) {
@@ -707,6 +710,7 @@ test('the dialog shows who asks, the message and the risk, Decline first', async
   expect(w.asked[0]).toMatchObject({ header: 'LAN message', options: ['Decline', 'Accept', 'Block'] })
   expect(w.asked[0]!.question.split('\n')).toEqual([
     'box [ab12cd34ab12cd34] wants to message this session.',
+    'Fingerprint: ab12cd34ab12cd34',
     '"hello"',
     'Accept lets every later message from box reach Claude without asking.',
     RISK_LINE,
@@ -716,11 +720,11 @@ test('the dialog shows who asks, the message and the risk, Decline first', async
 test('a changed fingerprint adds its warning, and names and text are cleaned and cut', async ($, on) => {
   const { w } = await asked($, on, modal(5, { machine: 'b\u001b[31mo\nx', fpChanged: true, preview: `a\u001b[2J\nb${'x'.repeat(400)}` }))
   const lines = w.asked[0]!.question.split('\n')
-  expect(lines).toHaveLength(5)
+  expect(lines).toHaveLength(6)
   expect(lines[0]).toBe('bo x [ab12cd34ab12cd34] wants to message this session.')
-  expect(lines[1]).toBe(`"a b${'x'.repeat(297)}… (103 more characters)"`)
-  expect(lines[2]).toBe('This name last belonged to a machine with another fingerprint. Accept only if you know why.')
-  expect(lines[4]).toBe(RISK_LINE)
+  expect(lines[2]).toBe(`"a b${'x'.repeat(297)}… (103 more characters)"`)
+  expect(lines[3]).toBe('This name last belonged to a machine with another fingerprint. Accept only if you know why.')
+  expect(lines[5]).toBe(RISK_LINE)
 })
 
 for (const [label, route] of [['Accept', '/accept'], ['Block', '/block'], ['Decline', '/decline'], ['accept', '/decline'], ['yes, Accept', '/decline']] as const) {

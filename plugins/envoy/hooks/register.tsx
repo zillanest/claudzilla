@@ -265,6 +265,7 @@ function question({ machine, fp, fpChanged, preview }: Ask): string {
   const rest = chars.length - PREVIEW_CHARS
   return [
     `${machineTag(machine, fp)} wants to message this session.`,
+    `Fingerprint: ${shortFp(fp)}`,
     `"${chars.slice(0, PREVIEW_CHARS).join('')}${rest > 0 ? `… (${rest} more characters)` : ''}"`,
     ...(fpChanged ? ['This name last belonged to a machine with another fingerprint. Accept only if you know why.'] : []),
     `Accept lets every later message from ${sanitizeName(machine)} reach Claude without asking.`,
