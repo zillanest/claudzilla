@@ -93,9 +93,11 @@ export async function collect($: EngineInterface, chatOf: (sid: string) => Chat,
   const model = await from('model', fail, () => $.session.model())
   if (model) hud.model = shortModel(model)
 
-  const percent = pct(usage?.context.percent)
-  if (percent) hud.ctx = percent
   const used = usage?.context.tokens ?? 0
+  // `context.percent` is of the model's whole window; compaction can start from a smaller one
+  const room = used > 0 ? await from('window', fail, async () => (await $.session.usage({ breakdown: 'summary' })).context.breakdown?.rawMaxTokens) : undefined
+  const percent = pct(room ? (used / room) * 100 : usage?.context.percent)
+  if (percent) hud.ctx = percent
   if (used > 0) hud.ctx_note = tokens(used)
   else if (hud.ctx === '0') hud.ctx_note = '0'
   const hasLimits = limits(hud, usage?.rateLimits ?? [], nowMs)

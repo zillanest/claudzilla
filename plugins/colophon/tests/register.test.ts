@@ -32,9 +32,12 @@ function world(on: On, opts: { command?: string; usage?: unknown; fail?: string[
   on('session.id', () => ({ value: w.sid }))
   on('session.cwd', () => ({ value: '/home/u/proj' }) as any)
   on('session.model', () => ({ value: w.model }) as any)
-  on('session.usage', () => {
+  on('session.usage', (_, e) => {
     if (w.usage === 'fail') throw new Error('boom')
-    return { value: w.usage } as any
+    const usage = w.usage as any
+    if (!usage.context.breakdown || (e as any).breakdown) return { value: usage } as any
+    const { breakdown: _asked, ...context } = usage.context
+    return { value: { ...usage, context } } as any
   })
   on('session.info', () => ({ value: { transcriptPath: '/tr' } }) as any)
   on('fs.read', (_, e: any) => { w.fsCalls++; return (e.path in files ? { value: files[e.path] } : { deny: 'failed: ENOENT' }) as any })
@@ -494,6 +497,13 @@ test('a window past its reset reads 0% and leaves a newer sample of the account 
   expect(await draw($, w)).toMatch(/5h .* 0%/)
   const account = Object.entries(w.files).find(([f]) => f.includes('/hud-acct-'))![1]
   expect(account).toContain('5h\t30\n')
+})
+
+test('the context share is of the window compaction starts from', async ($, on) => {
+  const context = { tokens: 66_375, window: 1_000_000, percent: 7, breakdown: { rawMaxTokens: 400_000 } }
+  const w = world(on, { usage: { startedAt: NOW, context, rateLimits: [] } })
+  await begin($, w)
+  expect(await draw($, w)).toMatch(/ctx \S+ +17% +66k/)
 })
 
 test('a failed usage read does not count the session cost again', async ($, on) => {
