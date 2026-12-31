@@ -334,7 +334,14 @@ async function showDialogs($: EngineInterface) {
       const shown: { ask: Ask; outcome?: string } = { ask }
       dialog = shown
       // Decline is first, so a stray Enter never accepts. A dismissed dialog and typed text decline too.
-      const label = await $.ui.ask(text, { options: ['Decline', 'Accept', 'Block'], header: 'LAN message' }).catch(() => 'Decline')
+      // The engine takes a digit at once, so `Accept` moves in the second window: a repeated `2` only goes back and forth.
+      let label: string
+      do {
+        label = await $.ui.ask(text, { options: ['Decline', 'Accept', 'Block'], header: 'LAN message' }).catch(() => 'Decline')
+        if (label !== 'Accept' || shown.outcome) break
+        const again = await $.ui.ask(`Accept ${machineTag(ask.machine, ask.fp)}? Its messages will reach Claude without asking.\nFingerprint: ${shortFp(ask.fp)}`, { options: ['Decline', 'Back', 'Accept'], header: 'LAN message' }).catch(() => 'Decline')
+        label = again === 'Accept' || again === 'Back' ? again : 'Decline'
+      } while (label === 'Back' && !shown.outcome)
       // Released first, so a new request from this peer can wait behind the answer
       dialog = undefined
       answering = ask
