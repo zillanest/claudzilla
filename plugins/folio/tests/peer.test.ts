@@ -5,7 +5,7 @@ import { cells, stamp } from '../hooks/prompt'
 import { VIEW, click, colored, flat, mainSteps, mountRow, native, nativePrompt, prompt, said, sentRow, textOf, transcript } from './folio-helpers'
 
 const LAN = [
-  'Workshop-PC [c55219e8] › api-login', '', 'one', 'two',
+  'Workshop-PC [c55219e8aa01b2c3] › api-login', '', 'one', 'two',
   'To answer, if one is needed, use lan_send to "x".', '', 'caution',
 ].join('\n')
 const without = (n: number) => LAN.split('\n').filter((_, i) => i !== n).join('\n')

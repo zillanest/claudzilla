@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Conversations } from '../types'
-import { deliveryHeader, deliveryText, RISK_LINE, sanitizeName, sanitizePreview } from './text'
+import { deliveryHeader, deliveryText, RISK_LINE, sanitizeName, sanitizePreview, shortFp } from './text'
 
 const EVERY_MS = 30_000
 const POLL_MS = 1000
@@ -237,7 +237,7 @@ async function notice($: EngineInterface, { peer, state, reason, machine }: Noti
   const convs = await fetchConversations($)
   const known = convs && [...convs.exposer, ...convs.sender].find(c => c.peer === peer)
   // `peer` starts with the other machine's fingerprint
-  const who = machine || known ? machineTag(machine || known!.machine, peer) : `The machine [${peer.slice(0, 8)}]`
+  const who = machine || known ? machineTag(machine || known!.machine, peer) : `The machine [${shortFp(peer)}]`
   const text: Record<string, string> = {
     accepted: `${who} accepted this session.`,
     declined: `${who} declined this session's request.`,
@@ -573,7 +573,7 @@ async function fetchConversations($: EngineInterface): Promise<Conversations | u
 }
 
 // The fingerprint tells two machines of one name apart
-const machineTag = (machine: string, fp: string) => `${sanitizeName(machine)} [${fp.slice(0, 8)}]`
+const machineTag = (machine: string, fp: string) => `${sanitizeName(machine)} [${shortFp(fp)}]`
 const stateNote = (state: string) => {
   const words = STATES[state] ?? state
   return words && ` (${words})`

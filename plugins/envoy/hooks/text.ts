@@ -24,9 +24,12 @@ export function sanitizeName(name: string): string {
   return out.trimEnd()
 }
 
+// 16, as a certificate that matches 8 takes minutes to make
+export const shortFp = (fp: string) => fp.slice(0, 16)
+
 type Sender = { machine: string; fp: string; name: string }
 
-export const deliveryHeader = ({ machine, fp, name }: Sender): string => `${sanitizeName(machine)} [${fp.slice(0, 8)}] › ${sanitizeName(name)}`
+export const deliveryHeader = ({ machine, fp, name }: Sender): string => `${sanitizeName(machine)} [${shortFp(fp)}] › ${sanitizeName(name)}`
 
 export function deliveryText({ body, replyTo, ...from }: Sender & { body: string; replyTo: string }): string {
   return [
