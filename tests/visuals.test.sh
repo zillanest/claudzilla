@@ -12,6 +12,7 @@ H="$(mktemp -d "$HOME/visuals-test.XXXXXX")"; trap 'rm -rf "$T" "$H"' EXIT
 conv() { printf '%b' "$1" > "$T/in.ansi"; shift; python3 -I "$V/ansi2html.py" "$T/in.ansi" "$T/out.html" '#d4d4d4' '#0d1117' "$@"; }
 
 color_ok() { conv '\e[38;2;255;0;0mX\e[0m\n' && grep -q 'color:#ff0000">X<' "$T/out.html"; }
+bold_ok() { conv '\e[1mX\e[0m \e[1;38;2;255;0;0mY\e[0m\n' --bold '#dddddd' && grep -q 'color:#dddddd;font-weight:bold">X<' "$T/out.html" && grep -q 'color:#ff0000;font-weight:bold">Y<' "$T/out.html"; }
 mask_width_ok() { conv 'a me@x.com b\n' --mask me@x.com && grep -q "a $(printf '%8s') b" "$T/out.html" && ! grep -q 'me@x' "$T/out.html"; }
 mask_prefix_ok() { conv 'cut someone@exam\n' --mask someone@example.test && ! grep -q someone "$T/out.html"; }
 mask_split_ok() { conv 'x me@\e[1mx.com\e[0m y\n' --mask me@x.com && ! grep -q 'me@' "$T/out.html"; }
@@ -19,6 +20,7 @@ osc_ok() { conv 'see \e]8;id=a1;https://x.dev\e\\Claude Code\e]8;;\e\\ now\n' &&
 demo_fails_ok() { cp -r "$V/demo" "$T/demo" && ! node "$T/demo/auth/token.test.js" >/dev/null 2>&1; }
 
 check "ansi2html: 24-bit fg becomes a colored span" color_ok
+check "ansi2html: plain bold takes the bold colour"  bold_ok
 check "ansi2html: mask keeps width"                 mask_width_ok
 check "ansi2html: masks a cut-off prefix"           mask_prefix_ok
 check "ansi2html: masks across a style change"      mask_split_ok
