@@ -225,6 +225,10 @@ test('colour-blind themes and custom themes take the background of their kind', 
   const on = (base: string) => bg('custom:mine', { 'themes/mine.json': custom(base) })
   expect([await bg('dark-daltonized'), await bg('light-daltonized'), await on('dark'), await on('light')]).toEqual(['#1c1c1c', '#ffffff', 'transparent', '#ffffff'])
 })
+test('a theme palette of the wrong type is named as ignored', async () => {
+  const r = await readPalette(host('custom:mine', { 'themes/mine.json': { ...custom('dark'), palette: 'x' } }))
+  expect(r.ignored).toEqual([{ file: 'mine.json', keys: ['palette'] }])
+})
 test('readPalette survives a broken theme file', async () => {
   expect(await bg('custom:claudzilla', { 'themes/claudzilla.json': '{' })).toBe('transparent')
 })
@@ -257,7 +261,7 @@ test('themeText writes name, base, overrides, then a palette only when there is 
 })
 test('readTheme takes a table only, and fills what is missing', () => {
   for (const raw of ['x', [], null]) expect(readTheme(raw)).toBeUndefined()
-  expect([readTheme({}), readTheme({ base: 5, palette: 'x' })]).toEqual([BLANK, BLANK])
+  expect([readTheme({}), readTheme({ base: 5, palette: 'x' })]).toEqual([BLANK, { ...BLANK, palette: 'x' }])
 })
 test('nameOfText and labelOfName read a copy', () => {
   expect([nameOfText('{"name":"claudzilla · sunset"}'), nameOfText('nope'), nameOfText('null')]).toEqual(['claudzilla · sunset', undefined, undefined])
