@@ -172,7 +172,7 @@ export async function listen({ identity, port, clock, accept, note }) {
 }
 
 // Dials `peer`, checks its fingerprint, and only then writes. Answers the connection.
-export function send(peer, frames, { identity, clock, note = () => {}, onFrame = () => {}, onClose = () => {} }) {
+export function send(peer, frames, { identity, clock, note = () => {}, onMismatch = () => {}, onFrame = () => {}, onClose = () => {} }) {
   return new Promise((resolve, reject) => {
     const socket = connect({ host: peer.addr, port: peer.port, key: identity.keyPem, cert: identity.certPem, minVersion: 'TLSv1.3', rejectUnauthorized: false, checkServerIdentity: () => undefined })
     const cancel = clock?.after(DEADLINE_MS, () => socket.destroy())
@@ -186,6 +186,7 @@ export function send(peer, frames, { identity, clock, note = () => {}, onFrame =
       const der = socket.getPeerX509Certificate()?.raw
       if (!der || fingerprint(der) !== peer.fp) {
         note(peer.fp, 'refused: certificate does not match')
+        onMismatch()
         return socket.destroy()
       }
       const conn = connection(socket)

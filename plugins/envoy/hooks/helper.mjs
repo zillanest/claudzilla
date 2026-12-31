@@ -92,7 +92,14 @@ export class PeerTable {
   update(ann, address, now) {
     if (this.#isFull(ann.fp, address)) this.live(now)
     if (this.#isFull(ann.fp, address)) return
+    // A fingerprint is public, so another address can't take a live entry over
+    const known = this.#peers.get(ann.fp)
+    if (known && known.address !== address && now - known.seen < PEER_TTL) return
     this.#peers.set(ann.fp, { ...ann, address, seen: now })
+  }
+
+  drop(fp, address) {
+    if (this.#peers.get(fp)?.address === address) this.#peers.delete(fp)
   }
 
   // Counted by address too, since a certificate costs nothing
@@ -462,6 +469,7 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
           identity,
           clock,
           note,
+          onMismatch: () => peers.drop(from, peer.address),
           onFrame: (f) => {
             // A frame speaks only for the exposure this link was dialled for
             if ('exposure' in f && f.exposure !== exposure) return false

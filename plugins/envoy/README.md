@@ -106,6 +106,7 @@ Both are advice to Claude, not a lock. Accept only machines you trust, above all
 - **Waiting for Accept:** at most 20 messages from one machine, and 100 for one exposed session, are held. Past that the oldest is dropped, and only the sender is told.
 - **Connections:** one network address gets at most 8 connections, 5 new requests a minute and 3 requests waiting for Accept in one exposed session. Machines behind one address share that limit.
 - **List:** one network address gets at most 8 machines in the list, and the list holds 256.
+- **A repeated fingerprint:** another machine that announces a public fingerprint first can keep the list entry, and messages to the real machine then read `offline`. A machine that changes its address can take 10 seconds to show again.
 - **Flooding:** someone with several addresses can still fill all 32 connection slots, or the list, and keep new machines out. Accepted conversations stay connected.
 - **Notices:** after 30 notices in a minute about one conversation, the rest aren't shown.
 - **VPN:** a machine whose default route is a VPN may not find the others.
