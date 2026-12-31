@@ -8,7 +8,7 @@ declare module 'claude-code' {
     }
   }
   interface PluginState {
-    primer: { tocTop: number; bodyTop: number; split: number; look: number; shown: string }
+    primer: { tocTop: number; bodyTop: number; split: number; look: number; shown: string; painted: string[] }
   }
 }
 
