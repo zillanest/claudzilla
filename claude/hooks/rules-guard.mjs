@@ -1459,7 +1459,7 @@ function signShellEdits(d) {
     // U+FFFD: bytes that are not UTF-8, which a rewrite would lose.
     if (cur === notes[f] || !mayName(cmd, f) || !cur.trim() || !(was || now) || /\r|^\uFEFF|\uFFFD/.test(cur)) continue;
     // Another session signed it while the command ran.
-    if (was && now !== was && now.includes("*Updated: ")) continue;
+    if (now !== was && now.includes("*Updated: ") && !Object.values(notes).some((n) => lineOf(n) === now)) continue;
     // An append leaves the old line above the new text.
     const [head, ...tail] = now ? [cur] : cur.split(was), text = tail.length ? `${head.trimEnd()}\n${tail.join(was).replace(/^\n/, "")}` : cur;
     try { writeFileSync(join(dir, f), withSessionLine(text, d.session_id)); signed.push(f); } catch { /* a read-only note keeps its line */ }
