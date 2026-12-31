@@ -56,8 +56,8 @@ test("margin's tables take folio's layout: gap 3 to 6, no bar", () => {
 })
 
 const CLAUDZILLA_BG = '#000000'
-const DARK = { shared: { label: '#c4a494', background: '#1c1c1c' } }
-const LIGHT = { shared: { label: '#6a4fb0', background: '#ffffff' } }
+const DARK = { shared: { label: '#c4a494', background: '#1c1c1c', text: '#cccccc', bold: '#e7e7e7' } }
+const LIGHT = { shared: { label: '#6a4fb0', background: '#ffffff', text: '#333333', bold: '#000000' } }
 const SHIPPED = { 'palettes/dark.json': DARK, 'palettes/light.json': LIGHT }
 // A config folder of these files (a string is its raw text) with this theme picked.
 const reads: string[] = []
@@ -124,7 +124,7 @@ test('a custom theme named light skips its own-name layer', async () => {
 })
 test('custom:claudzilla keeps the defaults', async () => {
   const files = { ...SHIPPED, 'themes/claudzilla.json': custom('dark', { claude: '#7fb6d9', promptBorder: '#4a6b8a' }) }
-  expect((await readPalette(host('custom:claudzilla', files))).palette).toEqual({ ...DEFAULTS, shared: { ...DEFAULTS.shared, background: CLAUDZILLA_BG } })
+  expect((await readPalette(host('custom:claudzilla', files))).palette).toEqual({ ...DEFAULTS, shared: { ...DEFAULTS.shared, background: CLAUDZILLA_BG, text: '#cccccc', bold: '#e7e7e7' } })
 })
 test('a dark-based custom theme with no palette file keeps the default label', async () => {
   expect((await readPalette(host('custom:mine', { ...SHIPPED, 'themes/mine.json': custom('dark') }))).palette.shared.label).toBe('#a396d2')
@@ -165,6 +165,16 @@ test('shared.background takes #rrggbb or transparent, and nothing else', () => {
   expect(mergePalette({ shared: { label: 'transparent' } }).ignored).toEqual(['palette.shared.label'])
 })
 
+test('shared.text and shared.bold take #rrggbb or transparent, and each shipped look sets them', async () => {
+  expect(mergePalette({ shared: { text: 'transparent', bold: 'red' } }).ignored).toEqual(['palette.shared.bold'])
+  const ink = async (theme: string, files: Record<string, unknown> = {}) => {
+    const { text, bold } = (await readPalette(host(theme, { ...SHIPPED, ...files }))).palette.shared
+    return [text, bold]
+  }
+  expect([await ink('dark'), await ink('light'), await ink('custom:mine', { 'themes/mine.json': custom('light') })]).toEqual([['#cccccc', '#e7e7e7'], ['#333333', '#000000'], ['#333333', '#000000']])
+  expect(await ink('custom:mine', { 'themes/mine.json': custom('dark') })).toEqual(['transparent', 'transparent'])
+})
+
 test('the file name picks the look only while /theme holds custom:claudzilla', async () => {
   const seen = async (theme: string, files: Record<string, unknown>) => {
     const r = await readPalette(host(theme, { ...SHIPPED, ...files }))
@@ -186,6 +196,22 @@ test('the claudzilla look has its background, and its palette wins', async () =>
 test('ANSI themes and custom themes based on one are transparent', async () => {
   expect([await bg('dark-ansi'), await bg('light-ansi'), await bg('custom:mine', { 'themes/mine.json': custom('light-ansi') })]).toEqual(['transparent', 'transparent', 'transparent'])
 })
+test('text and bold fit the layer that set the background or the text', async () => {
+  const ink = async (theme: string, shared: Record<string, string>, base = 'light') => {
+    const own = theme === 'custom:mine'
+    const { background, text, bold } = (await readPalette(host(theme, { ...SHIPPED, 'themes/mine.json': { ...custom(base), palette: { shared: own ? shared : {} } }, 'claudzilla.json': { palette: { shared: own ? {} : shared } } }))).palette.shared
+    return [background, text, bold].join(' ')
+  }
+  expect(await ink('custom:mine', { text: '#5b4636' })).toBe('#ffffff #5b4636 transparent')
+  expect(await ink('custom:mine', { background: '#fdf6e3' })).toBe('#fdf6e3 #333333 #000000')
+  expect(await ink('custom:mine', { background: '#101010' }, 'dark')).toBe('#101010 transparent transparent')
+  expect(await ink('light', { background: '#1e1e2e' })).toBe('#1e1e2e #cccccc #e7e7e7')
+  expect(await ink('light', { background: '#1e1e2e', bold: '#ffcc00' })).toBe('#1e1e2e #cccccc #ffcc00')
+  expect(await ink('dark', { background: '#fdf6e3' })).toBe('#fdf6e3 #333333 #000000')
+  expect(await ink('dark', { background: '#fdf6e3', text: 'transparent' })).toBe('#fdf6e3 transparent transparent')
+  expect(await ink('light', { background: 'transparent' })).toBe('transparent #333333 #000000')
+})
+
 test('colour-blind themes and custom themes take the background of their kind', async () => {
   const on = (base: string) => bg('custom:mine', { 'themes/mine.json': custom(base) })
   expect([await bg('dark-daltonized'), await bg('light-daltonized'), await on('dark'), await on('light')]).toEqual(['#1c1c1c', '#ffffff', 'transparent', '#ffffff'])

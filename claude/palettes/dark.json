@@ -1,5 +1,5 @@
 {
-  "shared": { "label": "#c4a494", "faint": "#857c76", "idle": "#8a7a70", "lit": "#3d322b", "background": "#1c1c1c", "tableLine": "#4a4440" },
+  "shared": { "label": "#c4a494", "faint": "#857c76", "idle": "#8a7a70", "lit": "#3d322b", "background": "#1c1c1c", "text": "#cccccc", "bold": "#e7e7e7", "tableLine": "#4a4440" },
   "hud": {
     "rampLow": "#7f4d38", "rampHigh": "#f0b596", "rampHot": "#ff6b57", "track": "#4a423d", "note": "#7d746e", "cwdLow": "#888888", "cwdHigh": "#d0c8c4",
     "divider": "#4a4440", "model": "#d77757", "skill": "#e0b09a", "clock": "#b3a69e", "session": "#c0a898"

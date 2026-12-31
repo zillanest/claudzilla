@@ -192,7 +192,7 @@ async function writeLook($: EngineInterface, list: List, text: string) {
     return
   }
   list.last = text
-  await $.primer.paint((await readPalette($)).palette.shared.background)
+  await $.primer.paint((await readPalette($)).palette.shared)
 }
 
 const queueLook = ($: EngineInterface, job: () => unknown) => (looks = looks.then(job).catch(() => undefined))

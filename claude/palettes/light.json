@@ -1,7 +1,7 @@
 {
   "shared": {
     "label": "#6a4fb0", "faint": "#7f878e", "idle": "#4a6a94", "action": "#2e7a4f", "dirty": "#8a6a1a", "churn": "#4f7550", "muted": "#5f656b", "lit": "#e3ecf6",
-    "prompt": "#a05a14", "flash": "#a9dcb9", "tableLine": "#c9d1d9", "ref": "#7a6420", "file": "#1f766a", "web": "#2460b0", "memory": "#a03f78", "note": "#5a6d10", "pane": "transparent", "background": "#ffffff",
+    "prompt": "#a05a14", "flash": "#a9dcb9", "tableLine": "#c9d1d9", "ref": "#7a6420", "file": "#1f766a", "web": "#2460b0", "memory": "#a03f78", "note": "#5a6d10", "pane": "transparent", "background": "#ffffff", "text": "#333333", "bold": "#000000",
     "agents": { "general": "#b04a30", "reviewer": "#9a3f98", "investigator": "#5f7016", "builder": "#85662f", "other1": "#4a6c84", "other2": "#5358b8" }
   },
   "hud": {

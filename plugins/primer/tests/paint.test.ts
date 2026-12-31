@@ -3,18 +3,21 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
 const CLAUDZILLA_BG = '#000000'
-const SET = '\x1b]11;' + CLAUDZILLA_BG + '\x07'
-const RESET = '\x1b]111\x07'
+const INK = '\x1b]10;#cccccc\x07\x1b]5;0;#e7e7e7\x07'
+const SET = '\x1b]11;' + CLAUDZILLA_BG + '\x07' + INK
+const RESET = '\x1b]111\x07\x1b]110\x07\x1b]105;0\x07'
 const FILE = '/cfg/themes/claudzilla.json'
 
 // Stands in for chamberlain: calls primer from another plugin, and paints at exit on both sides of the other hooks.
 const caller = { name: 'chamberlain', register: (on => {
-  on('command.run', { command: 'paint' }, async ($, e) => (await $.primer.paint(e.args), { text: 'painted' }))
+  // In here, because a plugin's code runs apart from this file.
+  const LOOK = { background: '#000000', text: '#cccccc', bold: '#e7e7e7' }
+  on('command.run', { command: 'paint' }, async ($, e) => (await $.primer.paint({ ...LOOK, background: e.args }), { text: 'painted' }))
   on('command.run', { command: 'set' }, async ($, e) => ({ text: JSON.stringify(await $.primer.setTheme(e.args)) }))
   on('session.end', async ($, e, next) => {
-    await $.primer.paint('#000000')
+    await $.primer.paint(LOOK)
     const out = await next(e)
-    await $.primer.paint('#000000')
+    await $.primer.paint(LOOK)
     return out
   })
 }) as Register }
@@ -29,7 +32,7 @@ function host(on: Parameters<TestBody>[1], stat: object = { isLink: false, realP
   const files = h.files
   Object.assign(files, {
     [FILE]: JSON.stringify({ name: 'claudzilla', base: 'dark', overrides: {} }),
-    '/cfg/palettes/light.json': JSON.stringify({ shared: { background: '#ffffff' } }),
+    '/cfg/palettes/light.json': JSON.stringify({ shared: { background: '#ffffff', text: '#333333', bold: '#000000' } }),
   })
   on('env.get', (_, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }) as any)
   on('config.list', () => { if (h.configFails) { h.configFails--; throw new Error('boom') } return { value: [{ key: 'theme', value: h.theme }] } as any })
@@ -128,7 +131,7 @@ test('paint: a stale paint is dropped', opts, async ($, on) => {
   const fresh = run($, 'paint', '#222222')
   free()
   await Promise.all([old, fresh])
-  expect(h.codes).toEqual(['\x1b]11;#222222\x07'])
+  expect(h.codes).toEqual(['\x1b]11;#222222\x07' + INK])
 })
 
 test('paint: no tty sends nothing and does not throw', opts, async ($, on) => {
@@ -153,7 +156,7 @@ test('paint: a switch command stores shown and paints the new background', opts,
   h.picks = 'light'
   await run($, 'theme')
   expect(h.shown.at(-1)).toBe('light')
-  expect(h.codes.at(-1)).toBe('\x1b]11;#ffffff\x07')
+  expect(h.codes.at(-1)).toBe('\x1b]11;#ffffff\x07\x1b]10;#333333\x07\x1b]5;0;#000000\x07')
   h.picks = 'custom:claudzilla'
   await run($, 'theme')
   expect(h.shown.at(-1)).toBe('custom:claudzilla')

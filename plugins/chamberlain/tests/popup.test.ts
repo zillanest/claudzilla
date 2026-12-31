@@ -7,7 +7,8 @@ import { register } from '../hooks/register'
 import { DESCRIBE, EXPERIMENTAL } from './fixtures'
 
 const FILE = '/cfg/themes/claudzilla.json'
-const CLAUDZILLA_BG = '#000000'
+const CLAUDZILLA_LOOK = '#000000 #cccccc #e7e7e7'
+const LIGHT_LOOK = '#ffffff #333333 #000000'
 // Odd spacing: a restore must put back these bytes, not a rewrite of them.
 const BEFORE = '{ "name":"claudzilla",\n\n  "base": "dark" }\n'
 const ok = (stdout = '', exitCode = 0) => ({ value: { exitCode, stdout, stderr: '' } }) as any
@@ -23,7 +24,7 @@ const primer = { name: 'primer', register: (on => {
       await built.state.set({ plugin: 'primer', key: 'look' } as never, (look + 1) as never)
       return { saved: true as const }
     }
-    const paint = async (background: string) => void (await built.process.run(['paint', background]))
+    const paint = async ({ background, text, bold }: Record<string, string>) => void (await built.process.run(['paint', `${background} ${text} ${bold}`]))
     return { ...built, primer: { setTheme, paint } } as never
   })
   on('command.run', { command: 'primer-shown' }, async ($, e: any) => {
@@ -39,7 +40,7 @@ type $ = Parameters<TestBody>[0]
 async function setup($: $, on: On, more: Record<string, string> = {}, bodyRows = 40) {
   const files: Record<string, string> = {
     [FILE]: BEFORE,
-    '/cfg/palettes/light.json': '{"shared":{"background":"#ffffff"}}',
+    '/cfg/palettes/light.json': '{"shared":{"background":"#ffffff","text":"#333333","bold":"#000000"}}',
     '/cfg/claudzilla-themes/claudzilla.json': JSON.stringify({ name: 'claudzilla', base: 'dark', overrides: { claude: '#111111' } }),
     ...more,
   }
@@ -158,7 +159,7 @@ test('popup: a move previews the pick and paints its background, and the mark st
   await h.move('Light')
   await h.ui.redraw()
   expect(JSON.parse(h.files[FILE]!)).toEqual({ name: 'claudzilla · Light', base: 'light', overrides: { suggestion: '#b24c33' } })
-  expect(h.paints).toEqual(['#ffffff'])
+  expect(h.paints).toEqual([LIGHT_LOOK])
   expect((await h.rows())[0]!.label).toBe('✓ claudzilla')
 })
 test('popup: a move during a running write waits, and only the newest is written', { plugins: [primer] }, async ($, on) => {
@@ -543,7 +544,7 @@ test('popup: a click outside restores the exact old file and paints it', { plugi
   expect(h.files[FILE]).toBe(BEFORE)
   expect(await h.isOpen()).toBe(false)
   expect(h.closed).toEqual([])
-  expect(h.paints.at(-1)).toBe(CLAUDZILLA_BG)
+  expect(h.paints.at(-1)).toBe(CLAUDZILLA_LOOK)
 })
 test('popup: a /config with the theme unchanged keeps the list open', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on)
@@ -769,7 +770,7 @@ test('arrows: right and left on the theme row switch, save and paint at once, an
   expect(await shown()).toBe('Dark')
   await h.ui.key({ key: 'right' })
   await h.settle()
-  expect(h.paints.at(-1)).toBe('#ffffff')
+  expect(h.paints.at(-1)).toBe(LIGHT_LOOK)
   await h.ui.key({ key: 'left' })
   await h.settle()
   expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light', 'claudzilla · Dark'])
