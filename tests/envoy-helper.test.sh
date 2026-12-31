@@ -188,7 +188,9 @@ S="$TMP/start"
 startpid() { node -e "console.log(require('$S/runtime/control.json').pid)" 2>/dev/null; }
 trap 'p=$(startpid); [ -n "$p" ] && kill "$p" 2>/dev/null; rm -rf "$TMP"' EXIT
 check_eq "start: prints the control path" "$S/runtime/control.json" "$(CLAUDZILLA_ENVOY_HOME="$S" node "$HELPER" control)"
-check "start: control spawns nothing" [ ! -e "$S" ]
+check "start: control spawns nothing" [ ! -e "$S/runtime/control.json" ]
+check_eq "control: makes the runtime folder first, 700" 700 "$(node -e "console.log((require('fs').statSync('$S/runtime').mode & 0o777).toString(8))" 2>/dev/null)"
+check_eq "control: names no path in a folder that is not ours" ":1" "$(CLAUDZILLA_ENVOY_HOME="$TMP/sym" node "$HELPER" control 2>/dev/null; echo ":$?")"
 out=$(CLAUDZILLA_ENVOY_HOME="$S" ENVOY_LEAK=sk-test node "$HELPER" start); rc=$?
 check_eq "start: exits 0 with the control path" "0 $S/runtime/control.json" "$rc $out"
 check "start: serve is up" wait_for "$S/runtime/control.json"
