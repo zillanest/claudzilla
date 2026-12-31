@@ -210,6 +210,17 @@ check "uninstall: delegate-nudge link removed" [ ! -L "$HD/.claude/hooks/delegat
 check_eq "uninstall: delegate-nudge settings entries removed" "" "$(grep delegate-nudge "$HD/.claude/settings.json" 2>/dev/null)"
 HD=$(new_home); seedbase "$HD"; mkdir -p "$HD/.claude/hooks"; ln -s "$TMP/own.mjs" "$HD/.claude/hooks/delegate-nudge.mjs"; run_install "$HD"
 check_eq "upgrade: a user's own link at the retired path stays" "$TMP/own.mjs" "$(readlink "$HD/.claude/hooks/delegate-nudge.mjs")"
+# no record to prune by, or a user hook inside claudzilla's old group: the dead entry still goes
+HD=$(new_home); mkdir -p "$HD/.claude"
+node -e 'const fs=require("fs"),run=c=>({type:"command",command:c}),dead="node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/delegate-nudge.mjs\"",off="grep -qs x y || exit 0; exec "+dead;
+fs.writeFileSync(process.argv[1],JSON.stringify({hooks:{PreToolUse:[{matcher:"Mine",hooks:[run("exec "+dead),run("echo mine")]},{matcher:"Gone",hooks:[run(off)]}],Notification:[{hooks:[run(dead)]}],SessionEnd:[{hooks:[run("node ~/mine/delegate-nudge.mjs")]}]}}))' "$HD/.claude/settings.json"
+run_install "$HD"
+check_eq "upgrade: retired hook entries go without a record" "" "$(grep '\.claude}/hooks/delegate-nudge' "$HD/.claude/settings.json")"
+check_eq "upgrade: the user's hooks and groups stay" 'true' "$(node -p 'const h=require(process.argv[1]).hooks,g=h.PreToolUse.filter(e=>e.matcher==="Mine"||e.matcher==="Gone");String(g.length===1&&g[0].hooks.map(x=>x.command).join()==="echo mine"&&!h.Notification&&h.SessionEnd.some(e=>e.hooks[0].command==="node ~/mine/delegate-nudge.mjs"))' "$HD/.claude/settings.json")"
+HD=$(new_home); mkdir -p "$HD/.claude/hooks"; echo x > "$HD/.claude/hooks/delegate-nudge.mjs"
+echo '{"hooks":{"Notification":[{"hooks":[{"type":"command","command":"node \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/delegate-nudge.mjs\""}]}]}}' > "$HD/.claude/settings.json"
+run_install "$HD"
+check "upgrade: the hook of a user's own file at the retired path stays" grep -q delegate-nudge "$HD/.claude/settings.json"
 check "fresh: one unfiltered Bash rules-guard hook" node -e 'const h=require(process.argv[1]).hooks.PreToolUse.filter(e=>e.matcher==="Bash").flatMap(e=>e.hooks).filter(x=>/rules-guard/.test(x.command));process.exit(h.length===1&&!h[0].if?0:1)' "$H/.claude/settings.json"
 check "fresh: rtk hook kept once" [ "$(grep -c 'rtk hook claude' "$H/.claude/settings.json")" -eq 1 ]
 check "fresh: no backup dir" [ ! -e "$H/.claude/.claudzilla-backup" ]
