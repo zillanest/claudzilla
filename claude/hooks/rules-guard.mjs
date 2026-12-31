@@ -801,7 +801,16 @@ function segments(cmd) {
   let scope = "", n = 0;
   const seg = () => scoped([[]], scope)[0], segs = [seg()];
   let word = null, q = null;
-  const end = () => { if (word !== null) segs.at(-1).push(word); word = null; };
+  // Open `case`s: the scope each began in, and whether a pattern comes next.
+  const cases = [];
+  const end = () => {
+    if (word === null) return;
+    const t = segs.at(-1);
+    t.push(word);
+    if (word === "in" && t.at(-3) === "case" && t.slice(0, -3).every((w) => /^(?:then|do|else|\{|!)$/.test(w))) cases.push({ scope, pattern: true });
+    else if (word === "esac" && (t.length === 1 || (t.at(-2) === "in" && cases.at(-1)?.pattern))) cases.pop();
+    word = null;
+  };
   // `…` and $(…) run even inside double quotes; their commands go before the one they sit in.
   const sub = (i) => {
     const close = flat[i] === "`" ? flat.indexOf("`", i + 1) : closeParen(flat, i + 2);
@@ -828,8 +837,11 @@ function segments(cmd) {
     else if (c === "\\" && i + 1 < flat.length) word = (word ?? "") + flat[++i];
     else if ("\n;&|()".includes(c)) {
       end();
+      const k = cases.at(-1);
       if (c === "(") scope += `/${++n}`;
-      else if (c === ")") scope = scope.slice(0, Math.max(scope.lastIndexOf("/"), 0));
+      // A pattern's `)` closes no subshell, unless it pairs a `(` as in `(a)`.
+      else if (c === ")" && !(k?.pattern && ((k.pattern = false), k.scope === scope))) scope = scope.slice(0, Math.max(scope.lastIndexOf("/"), 0));
+      else if (c === ";" && k && ";&".includes(flat[i + 1] || " ")) k.pattern = true;
       segs.push(seg());
     }
     else if (/\s/.test(c)) end();
