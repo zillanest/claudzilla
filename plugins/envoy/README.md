@@ -44,7 +44,7 @@ After a few seconds the list shows the exposed session, such as `desktop [1a2b3c
 | `/envoy on` | switches envoy on. This machine listens for exposed sessions and announces nothing. New interactive sessions join until you switch it off |
 | `/envoy expose` | shows this session, with its name and your machine's name, to the other machines |
 | `/envoy hide` | stops exposing this session and ends the conversations other machines have with it |
-| `/envoy list` | lists the exposed sessions on the network and your conversations, with **End**, and **Block** for machines that wrote to you |
+| `/envoy list` | says whether this session is exposed, and lists the exposed sessions on the network and your conversations, with **End**, and **Block** for machines that wrote to you |
 | `/envoy off` | switches envoy off and stops its helper |
 
 Conversations this session started by writing to another one go on after `/envoy hide`. They end when you press **End** in `/envoy list`, switch envoy off, or the session ends.
@@ -69,7 +69,7 @@ The first message from a machine to your exposed session opens Claude Code's que
 | choice | what happens |
 |---|---|
 | **Decline** | the message is dropped, and the next one asks again |
-| **Accept** | every later message from any session on that machine reaches Claude in this session without asking |
+| **Accept** | every later message from any session on that machine reaches Claude in this session without asking. Claude can act on it, and can answer with details of your project without asking you first |
 | **Block** | every message from that machine to this session is dropped |
 
 Decline comes first, so a stray Enter never accepts. Esc counts as Decline, and so does typing some other answer. A window left unanswered for five minutes counts as Decline too.
@@ -80,7 +80,7 @@ The sender can also take a request back, by pressing **End** or by closing every
 
 The window states the risk of accepting:
 
-> Claude can act on these messages with any tool this session runs without asking.
+> Claude can act on these messages with any tool this session runs without asking. It can also answer with details of your project without asking you first.
 
 Every delivered message, including each answer, ends with a caution line for Claude:
 
