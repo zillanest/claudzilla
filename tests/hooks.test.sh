@@ -3452,6 +3452,11 @@ check_eq "hidden: a change to an edited file past the cap is not taken as our ow
 check_eq "hidden: and the call after that is quiet" 0 "$(vqlines "$(vqpre)")"
 vqnew run.log x.txt; echo bb >> "$VQD/run.log"
 check_eq "log: a changed .log file gives no line" 0 "$(vqlines "$(vqpre)")"
+mkdir -p "$VQD/.claude-b/plugins/store" "$VQD/plugins/store"; vqnew .claude.json chat.jsonl .claude-b/plugins/store/a.json; for f in .claude.json chat.jsonl .claude-b/plugins/store/a.json; do echo bb >> "$VQD/$f"; done
+check_eq "state files: .claude.json, .jsonl and plugin stores give no line" 0 "$(vqlines "$(vqpre)")"
+vqnew plugins/store/a.ts; echo bb >> "$VQD/plugins/store/a.ts"
+check_eq "state files: a project's own plugins/store folder still gives a line" 1 "$(vqlines "$(vqpre)")"
+[ ! -r /proc/mounts ] || { vqpost "cat /proc/mounts"; check_eq "system files: /proc is not tracked" 0 "$(grep -c 'file:/proc' "$STATE/vigil-$SID.json")"; }
 vqnew own.txt; vqpre "sed -i s/a/b/ $VQD/own.txt" >/dev/null; echo bb >> "$VQD/own.txt"; vqpost "sort -o $VQD/own.txt $VQD/own.txt"
 check_eq "own file: a command that names the file it changes gives no line" 0 "$(vqlines "$(vqpre)")"
 echo cc >> "$VQD/own.txt"

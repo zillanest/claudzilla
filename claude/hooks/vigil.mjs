@@ -500,6 +500,8 @@ export function refreshPlan(cmd, cwd, memDir, noteDir) {
   return plan;
 }
 
+// Files the system or Claude Code rewrites all the time.
+const SELF_CHANGING = /^\/(proc|sys|dev)\/|\.(log|jsonl)$|\/\.claude\.json$|\/\.claude[^/]*\/plugins\/store\//;
 const FILE_READERS = new Set(["cat", "head", "tail", "less", "sed", "grep", "rg", "stat", "wc"]);
 const GIT_READS = new Set(["status", "log", "diff", "show", "rev-parse", "rev-list", "for-each-ref", "symbolic-ref", "branch", "merge-base", "describe", "ls-tree", "cat-file", "blame", "shortlog", "name-rev", "worktree"]);
 // Standard names (UTF-8, SHA-256) look like ticket keys.
@@ -616,8 +618,7 @@ function recordBash(s, cmd, cwd, memDir, noteDir, now, branch, running, sid) {
     }
     if (FILE_READERS.has(t[0])) for (const w of words) {
       const p = resolve(cur, home(w));
-      // Logs and this session's own output files grow all the time.
-      if (p.endsWith(".log") || p.includes(sid)) continue;
+      if (SELF_CHANGING.test(p) || p.includes(sid)) continue;
       try {
         if (statSync(p).isFile() && !(memDir && fileIn(memDir, p, ".md")) && !(noteDir && (fileIn(noteDir, p, ".md") || fileIn(noteDir, p, ".txt")))) note(s, `file:${p}`, now, stamp(p, { size: true }));
       } catch { /* not a file */ }
