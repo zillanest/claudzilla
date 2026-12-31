@@ -1398,12 +1398,14 @@ function excludeSpecs(file, specDir) {
 // date, such as 20261227, counts only with the time after it: the user may have typed it.
 const SESSION_LINE = /(?:(?:^|[\r\n]+)(?:---[\r\n]+)?\*Session: (?:[^\n]* · )?(?!20\d{6}\*(?!\\?\s*\*Updated: ))[\da-f]{8}\*[ \t]*\\?(?:\s*\*Updated: [^\n]*)?)+\s*$/;
 const lineOf = (text) => SESSION_LINE.exec(text)?.[0].trim() ?? "";
+// A whole line with typed text below it; a code fence is matched first, so one quoted there stays.
+const OLD_LINE = /(^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?(?:^[ \t]*\2[`~ \t]*\r?$|(?![\s\S])))|^---\r?\n\r?\n\*Session: (?:[^\n]* · )?[\da-f]{8}\*\\\r?\n\*Updated: \d\d:\d\d \d\d-\d\d-\d{4}\*(?=\r?$)(?:\r?\n)*/gm;
 
 // The note's text with this session's line at its end.
 function withSessionLine(text, sid) {
   const name = sessionName(CONFIG_DIR, sid).replace(/[\x00-\x1f*\\]/g, ""), t = new Date(), two = (n) => String(n).padStart(2, "0");
   const when = `${two(t.getHours())}:${two(t.getMinutes())} ${two(t.getDate())}-${two(t.getMonth() + 1)}-${t.getFullYear()}`;
-  return `${text.replace(SESSION_LINE, "").trimEnd()}\n\n---\n\n*Session: ${[name, sid.slice(0, 8)].filter(Boolean).join(" · ")}*\\\n*Updated: ${when}*\n`;
+  return `${text.replace(SESSION_LINE, "").replace(OLD_LINE, (_, fence) => fence ?? "").trimEnd()}\n\n---\n\n*Session: ${[name, sid.slice(0, 8)].filter(Boolean).join(" · ")}*\\\n*Updated: ${when}*\n`;
 }
 
 const namesNotes = (d) => d.tool_name === "Bash" && String(d.tool_input?.command ?? "").includes(NOTE_DIR);

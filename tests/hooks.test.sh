@@ -1281,6 +1281,13 @@ for v in $'\n\n'"$S"$'\\\n'"$U" $'\n\n---\n\n'"$S"$'\n\n'"$U" $'\n\n---\n\n'"$S 
   check_eq "session line: a Write replaces the half copy ${v//$'\n'/|}" "- fact"$'\n\n'"$A" "$(ntool Write "tool_input.content=- fact$v" | field content)"
 done
 check_eq "session line: a Write replaces one at the start of the note" 1 "$(ntool Write "tool_input.content=---"$'\n\n'"$S" | field content | grep -c 'Session:')"
+check_eq "session line: a Write removes one above text typed below it" $'- one\n- two\n- three\n\nmine\n\n'"$A" "$(three $'\nmine\n'; ntool Write "tool_input.content=$(cat "$FN")" | field content)"
+FENCED=$'- x\n\n```md\n---\n\n*Session: claudzilla-old · 01234567*\\\n*Updated: 01:28 27-12-2026*\n```\n\nmine'
+check_eq "session line: a Write keeps one in a code fence" "${FENCED/01:28 27-12-2026/T}"$'\n\n'"$A" "$(ntool Write "tool_input.content=$FENCED" | field content)"
+QUOTED=$'```\n---\n\n*Session: claudzilla-old · 01234567*\\\n*Updated: 01:28 27-12-2026*\n```\n\nmine'
+for v in $'- ```md\n  a\n  ```\n\n' $'```js x```\n\n'; do
+  check_eq "session line: a Write keeps one quoted after ${v%%$'\n'*}" "${v}${QUOTED/01:28 27-12-2026/T}"$'\n\n'"$A" "$(ntool Write "tool_input.content=$v$QUOTED" | field content)"
+done
 # shell <event> [command]: run a shell command between its two hooks, then $DURING as another writer; prints the note it leaves, with the time as T
 shell() {
   local c=${2-perl -pi -e s/two/2/ .claude/notes/plan.md}
