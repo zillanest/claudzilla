@@ -121,9 +121,11 @@ async function startHelper($: EngineInterface): Promise<string | undefined> {
     if (isOutdated(running.data)) told($, OUTDATED)
     return
   }
-  const failed = 'The envoy helper did not start. Run /envoy on to try again.'
+  let failed = 'The envoy helper did not start. Run /envoy on to try again.'
   try {
     const run = await $.process.run(['node', await hookFile($, 'helper.mjs'), 'start'])
+    const log = run.stdout.trim()
+    if (log) failed = `The envoy helper did not start. See ${log}, then run /envoy on again.`
     if (run.exitCode !== 0 && run.exitCode !== 3) return failed
   } catch {
     return NO_NODE
