@@ -2572,6 +2572,16 @@ out=$(hook PreToolUse tool_name=Bash "tool_input.command=ls" "transcript_path=$W
 out=$(hook PreToolUse tool_name=Bash "tool_input.command=ls" "transcript_path=$WARN_T")
 check "bursar warn: no delivered row, the line fires again" has "$out" "$WARN_LINE"
 
+# The engine writes a message's rows only when the message ends, so its later calls can't see the line yet.
+warn_turn 0.8 3 425000 7
+out=$(hook PreToolUse tool_name=Bash "tool_input.command=ls" tool_use_id=tu1 "transcript_path=$WARN_T")
+check "bursar warn: first call of a message gets the line" has "$out" "$WARN_LINE"
+out=$(hook PreToolUse tool_name=Bash "tool_input.command=ls" tool_use_id=tu2 "transcript_path=$WARN_T")
+check "bursar warn: later calls of the same message get no line" lacks "$out" "Over estimate:"
+printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu1","content":"denied"}]}}\n' >> "$WARN_T"
+out=$(hook PreToolUse tool_name=Bash "tool_input.command=ls" tool_use_id=tu3 "transcript_path=$WARN_T")
+check "bursar warn: result written without the line, it fires again" has "$out" "$WARN_LINE"
+
 warn_turn 0.8 3 425000 7
 out=$(hook PreToolUse tool_name=Bash "tool_input.command=ls" "transcript_path=$WARN_T")
 warn_success
