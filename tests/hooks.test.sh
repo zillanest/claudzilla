@@ -1860,26 +1860,21 @@ require('fs').writeFileSync(f, JSON.stringify(s));"
   OUT=$(hook UserPromptSubmit prompt=q2 "transcript_path=${6-$X}")
 }
 closeout 2.5 12 1525000 31; out=$OUT
-check "close: off-estimate line" has "$out" 'Previous estimate off: said ~$2.50, ~12 min; spent $6.10, 31 min (2.4x, 2.6x).'
+check "close: far off the estimate, no line" lacks "$out" "estimate off"
 check "close: row has session" has "$(head -1 "$ELOG")" "\"session\":\"$SID\""
 check "close: row has first" has "$(head -1 "$ELOG")" '"first":{"usd":2.5,"min":12}'
 printf '{"map":{"12":{"min":3.1,"notice":true}}}' > "$CLAUDE_CONFIG_DIR/claudzilla-estimate-map.json"
-closeout 2.5 12 1525000 31; out=$OUT
-check "close: mapped off-estimate line" has "$out" 'Previous estimate off: said ~$2.50, ~3.1 min mapped; spent $6.10, 31 min (2.4x, 10.0x).'
+closeout 2.5 12 1525000 31
 check "close: row keeps raw first" has "$(head -1 "$ELOG")" '"first":{"usd":2.5,"min":12}'
-closeout 2.5 12 1000000 13; out=$OUT
-check "close: near estimate, no line" lacks "$out" "Previous estimate off"
+closeout 2.5 12 1000000 13
 check_eq "close: near estimate, one row" 1 "$(wc -l < "$ELOG" | tr -d " ")"
-closeout 0.3 3 100000 7.2; out=$OUT
-check "close: under notice, no line" lacks "$out" "Previous estimate off"
+closeout 0.3 3 100000 7.2
 check_eq "close: under notice, row logged" 1 "$(wc -l < "$ELOG" | tr -d " ")"
-closeout 2.5 12 1525000 31 claude-foo-1; out=$OUT
-check "close: unpriced model" has "$out" 'spent cost —, 31 min (—, 2.6x).'
-closeout 2.5 12 1525000 31 claude-opus-5-5 "$TMP/nope.jsonl"; out=$OUT
-check "close: missing transcript, no line" lacks "$out" "Previous estimate off"
+closeout 2.5 12 1525000 31 claude-foo-1
+check "close: unpriced model, row has no cost" has "$(head -1 "$ELOG")" '"actual":{"usd":null,"min":31'
+closeout 2.5 12 1525000 31 claude-opus-5-5 "$TMP/nope.jsonl"
 check "close: missing transcript, no row" [ ! -s "$ELOG" ]
-closeout 6 12 100000 13; out=$OUT
-check "close: asking turn, no line" lacks "$out" "Previous estimate off"
+closeout 6 12 100000 13
 check "close: asking turn, no row" [ ! -s "$ELOG" ]
 new_session; rm -f "$ELOG"; rep "{$R}" > "$BT"; bturn < <(big 2.5)
 hook UserPromptSubmit 'prompt=<task-notification>done</task-notification>' "transcript_path=$BT" > /dev/null

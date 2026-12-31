@@ -630,16 +630,12 @@ Condition not met → don't mention compacting.${batonText}`;
 // shortcut: the session's last turn is never closed, so it has no row, when to upgrade: when the scan needs every turn.
 function closeTurn(prev, d) {
   const t = prev.turn;
-  if (!t?.first) return null;
-  // An asking turn costs the question, not the job it asks about: no feedback.
-  if (t.first.usd > (prev.levels?.ask ?? 5) && !t.toolAfter) return null;
+  if (!t?.first) return;
+  // An asking turn costs the question, not the job it asks about: no row.
+  if (t.first.usd > (prev.levels?.ask ?? 5) && !t.toolAfter) return;
   try {
     const to = Date.now(), usd = turnUsd(d.transcript_path, t.ms, to, t.bytes);
     const actual = { usd, min: ((t.stopMs ?? to) - t.ms) / 60000 }, first = t.first;
-    let entry = null;
-    // Read before the append: the rebuild below moves the map this turn was judged on.
-    try { entry = JSON.parse(readFileSync(estimateMapPath(CONFIG_DIR), "utf8")).map?.[String(first.min)] ?? null; } catch { /* no map */ }
-    const mapped = Number.isFinite(entry?.min) && entry.min > 0 && typeof entry.notice === "boolean" ? entry.min : null;
     try { appendFileSync(estimateLogPath(CONFIG_DIR), JSON.stringify({ session: d.session_id, at: new Date(t.ms).toISOString(), first, last: t.last ?? first, actual, rule: BURSAR_RULE }) + "\n"); } catch { /* log unwritable */ }
     // shortcut: rebuilds from the whole log on every closed turn; upgrade by building from the last N rows or rotating the log once it slows prompts.
     try {
@@ -649,11 +645,7 @@ function closeTurn(prev, d) {
       writeFileSync(tmp, JSON.stringify(buildEstimateMap(rows, BURSAR_RULE)));
       renameSync(tmp, file);
     } catch { /* map unwritable */ }
-    const ur = usd === null ? null : usd / first.usd, mr = actual.min / (mapped ?? first.min), notice = prev.levels?.notice ?? 1.65;
-    const off = (r) => r !== null && (r < 0.5 || r > 2);
-    if (!(off(ur) || off(mr)) || !(first.usd >= notice || (usd !== null && usd >= notice))) return null;
-    return `Previous estimate off: said ~$${first.usd.toFixed(2)}, ~${mapped === null ? Math.round(first.min) + " min" : mapped + " min mapped"}; spent ${usd === null ? "cost —" : "$" + usd.toFixed(2)}, ${Math.round(actual.min)} min (${ur === null ? "—" : ur.toFixed(1) + "x"}, ${mr.toFixed(1)}x).`;
-  } catch { return null; }
+  } catch { /* the log never breaks a prompt */ }
 }
 
 function onPrompt(d) {
@@ -685,8 +677,7 @@ function onPrompt(d) {
     lines.push(usageLine(ctx, cachePart(reply, tail, Date.now(), d.transcript_path), acct, rec, fit, cfg.rules.nearLimit, sessionKeyLeft(d.session_id), others));
   }
   if (!machine && isOn("bursar")) {
-    const closed = closeTurn(prev, d);
-    if (closed) lines.push(closed);
+    closeTurn(prev, d);
     let bytes = 0;
     try { bytes = statSync(d.transcript_path).size; } catch { /* not written yet */ }
     const acct = sessionAcct(d.session_id);
