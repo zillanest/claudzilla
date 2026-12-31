@@ -509,6 +509,9 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
       await link.dialing
       // A send since then has reopened it
       if (sender.state(key) !== 'ended') return
+      // A next helper may hold the conversation by now, and this End would close it
+      const holder = closing && read(p.lock)
+      if (holder && holder !== String(process.pid)) return link.conn?.destroy()
       link.conn?.write({ t: 'end', exposure: key.split('/')[1], by: 'sender' })
     }
     await link.conn?.end()
@@ -618,11 +621,13 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
     forget()
     for (const s of sessions.values()) s.cancel()
     sessions.clear()
-    await Promise.all([sync().catch(log), ...[...links.keys()].map(hangUp)])
+    const hungUp = Promise.all([sync().catch(log), ...[...links.keys()].map(hangUp)])
+    // Freed before the links are waited for: a hung dial must not keep the next helper out
     stopAnnounce?.()
     multicast.close?.()
     if (read(p.control)?.includes(token)) rmSync(p.control, { force: true })
     release()
+    await hungUp
     done()
   })()
   const armIdle = () => {
