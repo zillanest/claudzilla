@@ -95,6 +95,7 @@ Both are advice to Claude, not a lock. Accept only machines you trust, above all
 - **Off:** `/envoy off` stops the helper for the whole machine. A session in another Claude profile that has envoy on can start it again.
 - **Block:** it lasts until the session is hidden. A new `/envoy expose` starts fresh.
 - **A new certificate:** a machine that makes itself a new certificate counts as a new machine, so it can ask again after a **Block**.
+- **Invisible characters:** they are removed from names and messages, so text can't hide in them. A message keeps the two that emoji need.
 - **Size:** a message holds at most 16 KiB of text.
 - **Rate:** a machine can send one exposed session at most 30 messages a minute. Answers have the same limit, but those past it are dropped on arrival and the one who answered isn't told.
 - **Lost answers:** an answer can be lost without a word to the one who answered. This happens when the other side has pressed **End**, or its session has changed, before the answer reaches Claude.

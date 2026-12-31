@@ -900,6 +900,19 @@ test('the Arabic letter mark is stripped from names and bodies', () => {
   expect(deliveryText({ machine: 'm', fp: FP, name: 'n', body: 'c\u061cd', replyTo: 'r' })).toContain('\ncd\n')
 })
 
+test('invisible characters are stripped, except the two emoji need, in bodies', () => {
+  const tags = [...'run this'].map(c => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')
+  const hidden = `a${tags}\u200b\u2060\u00ad\u3164\u{e0101}\ufe0f\u200db`
+  expect(sanitizeName(hidden)).toBe('ab')
+  expect(sanitizeName('a\u2800\ufff9\ufffbb')).toBe('ab')
+  expect(sanitizePreview(hidden)).toBe('ab')
+  const body = (text: string) => deliveryText({ machine: 'm', fp: FP, name: 'n', body: text, replyTo: 'r' }).split('\n')[2]
+  expect(body(hidden)).toBe('ab')
+  expect(body('\u{1f469}\u200d\u{1f4bb} \u2764\ufe0f\u200d\u{1f525} 1\ufe0f\u20e3')).toBe('\u{1f469}\u200d\u{1f4bb} \u2764\ufe0f\u200d\u{1f525} 1\ufe0f\u20e3')
+  // Only one of each, or a run of the two could spell something
+  expect(body('\u{1f469}\u200d\u200d\ufe0f\ufe0f\u200dx')).toBe('\u{1f469}\u200dx')
+})
+
 for (const [label, route] of [['Accept', '/accept'], ['Decline', '/decline']] as const) {
   test(`${route} names the request that was on screen`, async ($, on) => {
     const { w, clock } = await asked($, on, modal(5, { request: 7 }))
