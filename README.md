@@ -95,7 +95,7 @@ Answer first, evidence cited, one fix proposed, nothing edited until you say go,
 
   *Real speed. Click `auth/token.js:3`: the Explorer tab shows the file with line 3 lit. Needs the fullscreen layout and the `folio` and `margin` parts. Your terminal's own link click, such as ctrl+click, opens the file; Claude Code does not.*
 
-- **Folds and jumps:** press a reply's heading to fold it, or Fold on a turn's last line to fold the whole turn. Older turns fold by themselves. Press a ref such as `Fix 2` to jump to its table row.
+- **Folds and jumps:** press a reply's heading to fold it, or Fold on a turn's last line to fold the whole turn. Older long turns whose reply starts with a TL;DR fold by themselves. Press a ref such as `Fix 2` to jump to its table row.
 - **Quote and copy:** select chat text and press alt+q to quote it into the prompt, or alt+c to copy it without the rail and card borders. Both bullets need the fullscreen layout and the `folio` part.
 
 ### Code that stays small
@@ -143,7 +143,9 @@ Answer first, evidence cited, one fix proposed, nothing edited until you say go,
 
   *3× speed. After `sketching a route…`, Claude's reading of the request (ASK, TAKE) fills in, and each step goes ○ → ● → ✓ until the header reads `✓ done`. Docks beside the chat in the fullscreen layout, from 110 columns. Costs: a short tool call per report (the margin's `intent` option in `/config` turns it off), and while the Overview tab shows, an Opus request at low effort after each prompt to sort topics.*
 - **Toasts:** updates install in the background and say so; a toast also shows when the 5-hour or weekly limit passes 50%, 75% and 90%, and when context is worth compacting, including before the prompt cache goes cold while you are away. When another open session finishes its turn or waits on you, a toast says so with its name and branch ([details](plugins/herald/README.md)).
-- **Theme + settings:** muted dark truecolor theme, `opus[1m]`, normal permission prompts.
+- **Messages between machines:** Claude sessions on two machines in your local network can message each other, once you expose a session and accept the other machine. An experiment, off by default: run `/claudzilla experimental envoy on`. Needs the `envoy` part ([details](plugins/envoy/README.md)).
+- **Themes:** claudzilla's own theme has muted colours on a pure black background. Pick it, Dark, Light or a theme of your own in Settings (alt+s), and the terminal's background, the text, the status line and the plugins follow. Ask Claude to make you one.
+- **Default settings:** `opus[1m]`, normal permission prompts.
 - **Local trace:** a record of what claudzilla's parts did, kept in `~/.claude/claudzilla-trace/`, never uploaded; `{"rulesGuard":{"trace":false}}` in `~/.claude/claudzilla.json` turns it off. See the guide topic `bugs` (`/claudzilla bugs`).
 
 <details>
@@ -175,7 +177,7 @@ Margin Memory tab: what Claude remembers about the project, as cards you can sea
 
 Chamberlain pane: `/claudzilla-settings` or alt+s, every claudzilla setting with its choices on its row.
 
-<img src=".github/assets/chamberlain.png" alt="The chamberlain settings pane: rows grouped under STATUS LINE, EXPERIMENTAL and HERALD, each with its choices, and the picked row's description below" width="523">
+<img src=".github/assets/chamberlain.png" alt="The chamberlain settings pane: rows grouped under APPEARANCE, EXPERIMENTAL and HERALD, each with its choices, and the picked row's description below" width="523">
 
 Primer pane: `/claudzilla` or alt+i, topics beside a section.
 
@@ -196,7 +198,9 @@ Worlds: `/claudzilla-worlds` or alt+w, the guide's story part.
 | `/claudzilla doctor [fix]` | checks every part runs the clone's version; `fix` has Claude apply the fixes on your yes |
 | `/claudzilla compact` | drafts a `/compact` line into the prompt box |
 | `/claudzilla tour` | walks a new user through claudzilla in six stops |
+| `/claudzilla theme` | opens the theme list in Settings |
 | `/claudzilla-worlds` | opens the guide on *Worlds* |
+| `/envoy [on \| expose \| hide \| list \| off]` | messages with Claude sessions on other machines; an experiment, off by default |
 | `/margin` | side panel: Claude's plan and steps, this chat's prompts, files, git, usage, your notes and Claude's memory |
 | `/rule-review` | how often each rule slipped; weekly summary at startup; on your yes, shares the counts (no text) as a claudzilla issue |
 | `pr` skill | pre-PR checks + description template, runs before every PR |

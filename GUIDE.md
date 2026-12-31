@@ -1001,6 +1001,20 @@ It asks first, then removes claudzilla's links, settings entries, keys and plugi
 
 Headline features of recent versions. Restart Claude after an update to use them.
 
+#### v1.14.0
+
+- **Your own themes:** ask Claude for a theme, such as "make me a warm sunset theme", or pick claudzilla, Dark, Light or your own from the list that `/claudzilla theme` opens. The terminal's background, the text, the status line and the plugins follow the pick (`/claudzilla customize`).
+- **Black background:** claudzilla's own theme now sets a pure black terminal background with soft grey text. Put `{"palette":{"shared":{"background":"transparent"}}}` in `~/.claude/claudzilla.json` to keep your terminal's own (`/claudzilla customize`).
+- **Envoy:** a new experiment, off by default; install the `envoy` part and run `/claudzilla experimental envoy on`. Claude sessions on two machines in your local network can message each other, once you expose a session and accept the other machine (`/claudzilla plugins`).
+- **Messages as cards:** in the fullscreen terminal, a message from another Claude session shows as a card with the sender in its top border (`/claudzilla replies`).
+- **Status line without perl:** the colophon plugin draws the status line as things happen, not every 30 seconds, in the colours of your theme (`/claudzilla hud`).
+- **A logo:** claudzilla has a face of its own, a blue beast with amber horns, on the start card and in the README.
+- **Linked notes:** the note Claude writes for a chat is linked to that chat. It comes first in the Notes tab and opens once by itself (`/claudzilla margin`).
+- **Signed notes:** a `.md` note Claude writes ends with the name of the session that wrote it last and the time, so you can tell sessions apart (`/claudzilla margin`).
+- **Your language:** Claude replies, asks and writes notes in the language you write in. Code, commits and docs keep the repository's language.
+- **Fewer folds:** an older turn folds by itself only when its reply starts with a short answer, and long answers never vanish whole (`/claudzilla replies`).
+- **Chancery for everyone:** its switch is gone, so `chancery: false` no longer does anything, and Claude now plans with the `workplan` skill. You can still type `/superpowers:brainstorming` yourself (`/claudzilla skills`).
+
 #### v1.13.0
 
 - **Fold a reply:** in the fullscreen terminal, press a reply's heading to fold that section, or press Fold on a turn's last line to fold the whole turn (`/claudzilla replies`).
@@ -1026,17 +1040,6 @@ Headline features of recent versions. Restart Claude after an update to use them
 - **Vigil:** a new experiment, off by default; run `/claudzilla experimental vigil on`. Claude is warned when git state or a memory file changed since it last looked. A git write, or a shell write to a memory file, is held until Claude looks again (`/claudzilla labs`).
 - **Bursar near the limit:** with Bursar on, Claude is warned once when a usage window is nearly spent, so it finishes its step and leaves the work ready to resume. The `Usage:` line also counts what your other sessions spend (`/claudzilla labs`).
 - **Stricter guard:** a commit or push that skips git's checks with `--no-verify` now waits for your Yes, and commit or PR text that breaks the writing rules gets a reminder (`/claudzilla guard`).
-
-#### v1.11.0
-
-- **Usage tab:** the margin's fifth tab shows what fills the context window, and what this session, today, this week or this month cost at API list prices, split by cause: agents, chat, cache re-reads and compaction (alt+u, `/claudzilla margin`).
-- **Bursar:** a new experiment, off by default; run `/claudzilla experimental bursar on`. Claude estimates a job's cost and time before it starts, and asks first when the job is costly or would not fit in what is left of your limits. Each prompt carries a `Usage:` line with your 5-hour and weekly use and the dollars left, and the Overview tab shows the estimate as cost and time meters (`/claudzilla labs`).
-- **Settings pane:** chamberlain lists every claudzilla setting with all its choices beside the chat, and a click saves one. Open it with alt+s, the Settings button in the margin rail, or `/claudzilla-settings` (`/claudzilla plugins`).
-- **Session names:** herald names each session after its first task, such as `claudzilla-debug-flaky-test`, and names it again after `/clear`. A handoff keeps the name and adds a number (`/claudzilla plugins`).
-- **Reply rail:** in the fullscreen terminal, folio's rail runs beside the whole reply, so a turn reads as one line from your prompt to its last row. A prompt card of 13 or more lines, such as a handoff note, folds until you click it (`/claudzilla replies`).
-- **taster:** a lean haiku scout checks a change live in a terminal app, a Claude Code plugin or the status line, a web page or an HTTP API, and starts on about 11K tokens instead of 30K (`/claudzilla bestiary`).
-- **Theme renamed:** claudzilla's theme is now `custom:claudzilla`. If you set `custom:mine` in `settings.overrides.json`, change it to `custom:claudzilla`. A theme file you put in the old linked `themes` folder stays in the clone; move it to `~/.claude/themes`.
-- **Chancery on by default:** Claude designs features with the `blueprint` skill instead of `brainstorming`. It asks fewer questions, gives each pick a reason, and keeps each job's papers in one folder (`/claudzilla skills`).
 
 ## Worlds
 
@@ -1088,6 +1091,7 @@ Every part of claudzilla is a creature with a name. Most come from the print sho
   - **Habit:** it says nothing on the network until you type `/envoy on` and `/envoy expose`.
   - **Taming:** it sleeps until `/claudzilla experimental envoy on` wakes it.
   - **Quirk:** only you can open the gate. Claude has no tool that accepts a machine.
+  - **First seen:** v1.14.
 - **folio:** a typesetter who lives in the chat. Before every reply it measures the page and sets the frame to fit, so not one line wraps, and it turns file paths into doors to the margin.
   - **Habit:** it draws every code block as a card with Copy, and a shell block also gets Run. The first click arms Run, the second runs it, and the output streams into the card.
   - **Habit:** in the fullscreen layout, finished tool calls fold into rows such as `◼ Ran (1 command)`, strung along a `│` rail.
@@ -1137,7 +1141,7 @@ Every part of claudzilla is a creature with a name. Most come from the print sho
   - **Taming:** `/claudzilla experimental bursar on` wakes it.
   - **First seen:** v1.11.
 - **steward:** a court officer who stands behind every task. It decides which parts to send off to subagents, and on which model. Tamed in v1.9, it now runs by default.
-  - **Habit:** the third inline search in a turn with no subagent call is refused, so a long lookup goes to a scout such as atlas.
+  - **Habit:** it matches each errand with the smallest beast that can do it well, so a long lookup goes to a scout such as atlas.
   - **Taming:** it still counts as a wild one, so `/claudzilla experimental steward off` puts it back to sleep.
   - **First seen:** v1.8, then called agent routing.
 - **stylus:** asleep by default. A scribe's pen with a point for writing and a flat end for wiping. Awake, Claude keeps short-term notes for the task in `.claude/notes/`, rewrites them as facts change and, when the task ends, wipes them into the trash.

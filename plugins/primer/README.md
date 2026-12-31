@@ -10,6 +10,10 @@ Adds `/claudzilla`: a pane listing the guide's topics, grouped by part, with the
 
 `/claudzilla experimental [id on|off]` switches the feature, then opens the Settings pane on its row. Without an id it opens the Settings pane on the experimental features.
 
+`/claudzilla theme` opens the theme list in the Settings pane. It needs the `chamberlain` plugin; without it, a toast says so.
+
+Primer also gives the terminal the picked theme's background and text colours, and hands the terminal its own back when Claude exits. In a session that shows claudzilla's theme, a change to the picked theme's file reaches the screen within about 2 seconds.
+
 `/claudzilla cost [session-id | all [--since d] [--until d] [--project p]]` reports what this session, one session or all sessions cost, at API list prices.
 
 `/claudzilla report [what happened]` has Claude draft a problem report from the local trace (`claudzilla-report` skill). `/claudzilla compact` has Claude draft a `/compact` line naming what to keep and drop; its `compact_draft` tool puts the line in the prompt box when the turn ends. `/claudzilla handoff` (or `/claudzilla-handoff`) writes a note from this session's transcript with no model call, clears the session, and sends the note as your first prompt. Text after the command, such as `/claudzilla handoff fix the failing test`, is sent under a `## User's ask` heading after the note, so the new session starts on it. If the send fails, it puts `@<note>` and your text in the prompt instead.
