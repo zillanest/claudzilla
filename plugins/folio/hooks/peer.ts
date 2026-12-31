@@ -1,7 +1,7 @@
 // No imports, so tests/peer-shape.test.sh can load this file beside envoy's.
 
 // The first line and the third from the end of the text envoy builds (plugins/envoy/hooks/text.ts).
-const HEADER = /^(.+) \[[0-9a-f]{8}\] › (.+)$/
+const HEADER = /^(.+) \[[0-9a-f]{16}\] › (.+)$/
 const ANSWER = /^To answer, if one is needed, use lan_send to ".*"\.$/
 // The engine's words for Claude around a message with no sender name that starts a turn (Claude Code 2.1.357).
 const FRAME = /^Another Claude session sent a message:\n([\s\S]*?)\n+This came from another Claude session — [^\n]*$/

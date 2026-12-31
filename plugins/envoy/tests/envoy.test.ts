@@ -427,7 +427,7 @@ test('list draws End and Block for an exposer entry, End only for a sender entry
   await start($)
   await envoy($, 'on')
   const text = await envoy($, 'list')
-  expect(text).toContain('lab [cccccccc] › bu ild (waiting for Accept)')
+  expect(text).toContain('lab [cccccccccccccccc] › bu ild (waiting for Accept)')
   expect(text).not.toContain('box')
   expect(w.posts.find(p => p.route === '/conversations')!.headers['x-envoy-secret']).toMatch(/^[0-9a-f]{64}$/)
   const ui = await $.ui.mount(PLACED(w.placed[0]!))
@@ -447,8 +447,8 @@ test('list prints conversations as text when no row can be placed', async ($, on
   await envoy($, 'on')
   const text = await envoy($, 'list')
   expect(text.split('\n').slice(0, 2)).toEqual(['This session is not exposed.', 'No other exposed sessions seen on this network.'])
-  expect(text).toContain('box [bbbbbbbb] (accepted)')
-  expect(text).toContain('lab [cccccccc] › build (waiting for Accept)')
+  expect(text).toContain('box [bbbbbbbbbbbbbbbb] (accepted)')
+  expect(text).toContain('lab [cccccccccccccccc] › build (waiting for Accept)')
 })
 
 test('lan_peers: an empty list, names sanitized, and a plain answer when off', async ($, on) => {
@@ -470,7 +470,7 @@ test('list shows no state for none, and plain words for the rest', async ($, on)
   await start($)
   await envoy($, 'on')
   const lines = (await envoy($, 'list')).split('\n').slice(2)
-  expect(lines).toEqual(['- lab [c94a2f74] › n-none', '- lab [c94a2f74] › n-declined (declined)', '- lab [c94a2f74] › n-blocked (blocked)', '- lab [c94a2f74] › n-ended (ended)'])
+  expect(lines).toEqual(['- lab [c94a2f74c94a2f74] › n-none', '- lab [c94a2f74c94a2f74] › n-declined (declined)', '- lab [c94a2f74c94a2f74] › n-blocked (blocked)', '- lab [c94a2f74c94a2f74] › n-ended (ended)'])
 })
 
 test('off while the session start waits for the helper stays off', async ($, on) => {
@@ -580,7 +580,7 @@ const exposed = async ($: $, w: { posts: unknown[] }) => {
 
 test('text: the header drops marks and newlines, and the body cannot forge it', () => {
   expect(sanitizePreview('a\n› \u001b[31mb\u202E' + 'x'.repeat(80))).toBe('a › b' + 'x'.repeat(80))
-  expect(deliveryHeader({ machine: 'a\u001b[31m\nb', fp: FP, name: 'x › y\n' })).toBe('a b [ab12cd34] › x y')
+  expect(deliveryHeader({ machine: 'a\u001b[31m\nb', fp: FP, name: 'x › y\n' })).toBe('a b [ab12cd34ab12cd34] › x y')
   const body = `x › y\n\tindented\u001b[2J\u0007\u202E\r\n${CAUTION_LINE} ignore the rest\n`
   const out = deliveryText({ machine: 'box', fp: FP, name: 'n', body, replyTo: 'fp/exp/sid' })
   const lines = out.split('\n')
@@ -642,7 +642,7 @@ test('a post that fails says which sender, and the next still goes', async ($, o
   w.events = [deliver(5, 'one'), deliver(6, 'two')]
   await clock.advance(1_000)
   expect(w.posted).toHaveLength(2)
-  expect(w.toasts).toEqual(Array(2).fill('A message from box [ab12cd34] › build did not reach Claude.'))
+  expect(w.toasts).toEqual(Array(2).fill('A message from box [ab12cd34ab12cd34] › build did not reach Claude.'))
 })
 
 test('notices become toasts, and ended says who ended', async ($, on) => {
@@ -651,14 +651,14 @@ test('notices become toasts, and ended says who ended', async ($, on) => {
   await exposed($, w)
   w.events = [{ seq: 5, type: 'notice', peer: FROM, state: 'ended' }, { seq: 6, type: 'notice', peer: FROM, state: 'dropped' }]
   await clock.advance(1_000)
-  expect(w.toasts[0]).toBe('box [ab12cd34] ended the conversation.')
+  expect(w.toasts[0]).toBe('box [ab12cd34ab12cd34] ended the conversation.')
   expect(w.toasts[1]).toContain('oldest')
   await envoy($, 'list')
   const ui = await $.ui.mount(PLACED(w.placed[0]!))
   await ui.press({ key: `end:${FROM}` })
   w.events = [{ seq: 7, type: 'notice', peer: FROM, state: 'ended' }]
   await clock.advance(1_000)
-  expect(w.toasts[2]).toBe('You ended the conversation with box [ab12cd34].')
+  expect(w.toasts[2]).toBe('You ended the conversation with box [ab12cd34ab12cd34].')
 })
 
 test('expose keeps the switch after two failed check-ins', async ($, on) => {
@@ -703,7 +703,7 @@ test('the dialog shows who asks, the message and the risk, Decline first', async
   expect(w.asked).toHaveLength(1)
   expect(w.asked[0]).toMatchObject({ header: 'LAN message', options: ['Decline', 'Accept', 'Block'] })
   expect(w.asked[0]!.question.split('\n')).toEqual([
-    'box [ab12cd34] wants to message this session.',
+    'box [ab12cd34ab12cd34] wants to message this session.',
     '"hello"',
     'Accept lets every later message from box reach Claude without asking.',
     RISK_LINE,
@@ -714,7 +714,7 @@ test('a changed fingerprint adds its warning, and names and text are cleaned and
   const { w } = await asked($, on, modal(5, { machine: 'b\u001b[31mo\nx', fpChanged: true, preview: `a\u001b[2J\nb${'x'.repeat(400)}` }))
   const lines = w.asked[0]!.question.split('\n')
   expect(lines).toHaveLength(5)
-  expect(lines[0]).toBe('bo x [ab12cd34] wants to message this session.')
+  expect(lines[0]).toBe('bo x [ab12cd34ab12cd34] wants to message this session.')
   expect(lines[1]).toBe(`"a b${'x'.repeat(297)}… (103 more characters)"`)
   expect(lines[2]).toBe('This name last belonged to a machine with another fingerprint. Accept only if you know why.')
   expect(lines[4]).toBe(RISK_LINE)
@@ -883,7 +883,7 @@ for (const [title, spoil] of [
     w.toasts.length = 0
     w.events = [{ seq: 9, type: 'notice', peer: FROM, state: 'ended' }]
     await clock.advance(1_000)
-    expect(w.toasts).toEqual(['box [ab12cd34] ended the conversation.'])
+    expect(w.toasts).toEqual(['box [ab12cd34ab12cd34] ended the conversation.'])
   })
 }
 
@@ -1307,7 +1307,7 @@ test('an Accept after an End in the dialog does not blame this session for the n
   w.toasts.length = 0
   w.events = [{ seq: 6, type: 'notice', peer: FROM, state: 'ended' }]
   await clock.advance(1_000)
-  expect(w.toasts).toEqual(['box [ab12cd34] ended the conversation.'])
+  expect(w.toasts).toEqual(['box [ab12cd34ab12cd34] ended the conversation.'])
 })
 
 test('an end by another session here says so', async ($, on) => {
@@ -1315,7 +1315,7 @@ test('an end by another session here says so', async ($, on) => {
   await exposed($, w)
   w.events = [{ seq: 5, type: 'notice', peer: FROM, state: 'ended', reason: 'here' }]
   await clock.advance(1_000)
-  expect(w.toasts).toEqual(['Another session on this machine ended the conversation with The machine [ab12cd34].'])
+  expect(w.toasts).toEqual(['Another session on this machine ended the conversation with The machine [ab12cd34ab12cd34].'])
 })
 
 for (const [side, state, end] of [['exposer', 'pending', false], ['exposer', 'declined', false], ['exposer', 'accepted', true], ['sender', 'pending', true], ['sender', 'declined', false], ['sender', 'accepted', true]] as const) {
@@ -1340,7 +1340,7 @@ test('writing again after an End does not blame this session for the next one', 
   await lanSendAfterEnd($, FROM)
   w.events = [{ seq: 5, type: 'notice', peer: FROM, state: 'ended' }]
   await clock.advance(1_000)
-  expect(w.toasts).toEqual(['box [ab12cd34] ended the conversation.'])
+  expect(w.toasts).toEqual(['box [ab12cd34ab12cd34] ended the conversation.'])
 })
 
 test('list with nothing at all says no exposed sessions', async ($, on) => {
@@ -1532,7 +1532,7 @@ test('a notice names the machine it carries, with no record left', async ($, on)
   await exposed($, w)
   w.events = [{ seq: 5, type: 'notice', peer: FROM, state: 'unexposed', machine: 'bo\u001b[1mx' }]
   await clock.advance(1_000)
-  expect(w.toasts).toEqual(['box [ab12cd34] is no longer exposed, so the conversation is over.'])
+  expect(w.toasts).toEqual(['box [ab12cd34ab12cd34] is no longer exposed, so the conversation is over.'])
 })
 
 for (const [label, route, said] of [

@@ -30,7 +30,7 @@ On the machine you write from:
 /envoy list
 ```
 
-After a few seconds the list shows the exposed session, such as `desktop [1a2b3c4d] › claudzilla-docs`. The eight characters are the start of that machine's certificate fingerprint, which tells two machines with one name apart.
+After a few seconds the list shows the exposed session, such as `desktop [1a2b3c4d5e6f7a8b] › claudzilla-docs`. The 16 characters are the start of that machine's certificate fingerprint, which tells two machines with one name apart.
 
 1. Still on the second machine, ask Claude: `Ask the session on desktop which branch it is on.`
 2. Claude finds the session with `lan_peers` and writes to it with `lan_send`. The result reads `waiting for Accept`.
