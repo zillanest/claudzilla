@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
 const CLAUDZILLA_BG = '#000000'
-const INK = '\x1b]10;#bbbbbb\x07\x1b]5;0;#cccccc\x07'
+const INK = '\x1b]10;#bbbbbb\x07\x1b]5;0;#dddddd\x07'
 const SET = '\x1b]11;' + CLAUDZILLA_BG + '\x07' + INK
 const RESET = '\x1b]111\x07\x1b]110\x07\x1b]105;0\x07'
 const FILE = '/cfg/themes/claudzilla.json'
@@ -11,7 +11,7 @@ const FILE = '/cfg/themes/claudzilla.json'
 // Stands in for chamberlain: calls primer from another plugin, and paints at exit on both sides of the other hooks.
 const caller = { name: 'chamberlain', register: (on => {
   // In here, because a plugin's code runs apart from this file.
-  const LOOK = { background: '#000000', text: '#bbbbbb', bold: '#cccccc' }
+  const LOOK = { background: '#000000', text: '#bbbbbb', bold: '#dddddd' }
   on('command.run', { command: 'paint' }, async ($, e) => (await $.primer.paint({ ...LOOK, background: e.args }), { text: 'painted' }))
   on('command.run', { command: 'set' }, async ($, e) => ({ text: JSON.stringify(await $.primer.setTheme(e.args)) }))
   on('session.end', async ($, e, next) => {
