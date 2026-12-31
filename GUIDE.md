@@ -666,7 +666,7 @@ ANSI themes, and custom themes based on them, keep the terminal's own background
 - **After a pick in claudzilla's theme list:** the change reaches every open session that shows claudzilla's theme, status line included, within about 2 seconds. That includes other profiles that share the themes folder.
 - **After a pick in Claude Code's own list or `/config`:** the change applies only to its own session, and other open sessions keep the theme they show until they restart.
 - **Terminal background:** `shared.background` takes `#rrggbb` or `transparent`. It is pure black for claudzilla, `#1c1c1c` for Dark and `#ffffff` for Light and custom themes based on it. The colour-blind versions of Dark and Light have the same backgrounds. ANSI themes, `auto` and plugin themes keep your terminal's own, as does a custom Dark theme unless its `palette` sets one.
-- **Text colour:** `shared.text` colours plain text and `shared.bold` bold text, wherever nothing else gives it a colour. claudzilla and Dark use `#cccccc` and `#e7e7e7`; Light, and custom themes based on it, use `#333333` and `#000000`. If a palette sets only `text`, bold takes the same colour. If it sets only `background`, text that would not show on it changes to claudzilla's or Light's pair. Without both, and on your terminal's own background, your terminal's text colours stay. Some terminals pick their own bold colour.
+- **Text colour:** `shared.text` colours plain text and `shared.bold` bold text, wherever nothing else gives it a colour. claudzilla uses `#bbbbbb` and `#cccccc`; Dark uses `#cccccc` and `#e7e7e7`; Light, and custom themes based on it, use `#333333` and `#000000`. If a palette sets only `text`, bold takes the same colour. If it sets only `background`, text that would not show on it changes to claudzilla's or Light's pair. Without both, and on your terminal's own background, your terminal's text colours stay. Some terminals pick their own bold colour.
 - **Keep your own background and text:** put `{"palette":{"shared":{"background":"transparent"}}}` in `~/.claude/claudzilla.json`.
 - **If your terminal ignores the background:** it keeps its own dark background, so a Light theme is hard to read. Press Esc in the list to undo it, or pick Dark or claudzilla.
 - **After a crash, a kill or Ctrl+Z,** your shell keeps the theme's background and text colours. A normal exit resets them.
@@ -710,7 +710,7 @@ To change the theme in use:
 - **`dark` or `light`:** the built-in Dark or Light theme.
 - **Your own theme:** Claude edits that theme's file.
 - **`claudzilla`, Dark or Light:** Claude makes a new theme from those colours and asks you to pick it.
-- **From `claudzilla`:** copy `base` and `overrides` from `~/.claude/claudzilla-themes/claudzilla.json`, and set `background` to `#000000`, `text` to `#cccccc` and `bold` to `#e7e7e7`.
+- **From `claudzilla`:** copy `base` and `overrides` from `~/.claude/claudzilla-themes/claudzilla.json`, and set `background` to `#000000`, `text` to `#bbbbbb` and `bold` to `#cccccc`.
 - **From Dark or Light:** use that `base`, and copy `~/.claude/palettes/dark.json` or `light.json` into `palette`.
 
 Sharing, and installs without `core`:

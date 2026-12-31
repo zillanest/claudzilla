@@ -124,7 +124,7 @@ test('a custom theme named light skips its own-name layer', async () => {
 })
 test('custom:claudzilla keeps the defaults', async () => {
   const files = { ...SHIPPED, 'themes/claudzilla.json': custom('dark', { claude: '#7fb6d9', promptBorder: '#4a6b8a' }) }
-  expect((await readPalette(host('custom:claudzilla', files))).palette).toEqual({ ...DEFAULTS, shared: { ...DEFAULTS.shared, background: CLAUDZILLA_BG, text: '#cccccc', bold: '#e7e7e7' } })
+  expect((await readPalette(host('custom:claudzilla', files))).palette).toEqual({ ...DEFAULTS, shared: { ...DEFAULTS.shared, background: CLAUDZILLA_BG, text: '#bbbbbb', bold: '#cccccc' } })
 })
 test('a dark-based custom theme with no palette file keeps the default label', async () => {
   expect((await readPalette(host('custom:mine', { ...SHIPPED, 'themes/mine.json': custom('dark') }))).palette.shared.label).toBe('#a396d2')
@@ -205,8 +205,8 @@ test('text and bold fit the layer that set the background or the text', async ()
   expect(await ink('custom:mine', { text: '#5b4636' })).toBe('#ffffff #5b4636 transparent')
   expect(await ink('custom:mine', { background: '#fdf6e3' })).toBe('#fdf6e3 #333333 #000000')
   expect(await ink('custom:mine', { background: '#101010' }, 'dark')).toBe('#101010 transparent transparent')
-  expect(await ink('light', { background: '#1e1e2e' })).toBe('#1e1e2e #cccccc #e7e7e7')
-  expect(await ink('light', { background: '#1e1e2e', bold: '#ffcc00' })).toBe('#1e1e2e #cccccc #ffcc00')
+  expect(await ink('light', { background: '#1e1e2e' })).toBe('#1e1e2e #bbbbbb #cccccc')
+  expect(await ink('light', { background: '#1e1e2e', bold: '#ffcc00' })).toBe('#1e1e2e #bbbbbb #ffcc00')
   expect(await ink('dark', { background: '#fdf6e3' })).toBe('#fdf6e3 #333333 #000000')
   expect(await ink('dark', { background: '#fdf6e3', text: 'transparent' })).toBe('#fdf6e3 transparent transparent')
   expect(await ink('light', { background: 'transparent' })).toBe('transparent #333333 #000000')

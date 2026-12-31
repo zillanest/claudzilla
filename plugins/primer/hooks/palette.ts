@@ -27,7 +27,7 @@ export type Palette = typeof DEFAULTS
 const isTable = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 const HEX = /^#[0-9a-f]{6}$/i
-const CLAUDZILLA_LOOK = { background: '#000000', text: '#cccccc', bold: '#e7e7e7' }
+const CLAUDZILLA_LOOK = { background: '#000000', text: '#bbbbbb', bold: '#cccccc' }
 const LIGHT_INK = { text: '#333333', bold: '#000000' }
 const CLEARABLE = /^(pane|background|text|bold)$/
 const ANSI = /^(dark|light)-ansi$/
