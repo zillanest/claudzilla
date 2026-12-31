@@ -1281,16 +1281,33 @@ for v in $'\n\n'"$S"$'\\\n'"$U" $'\n\n---\n\n'"$S"$'\n\n'"$U" $'\n\n---\n\n'"$S 
   check_eq "session line: a Write replaces the half copy ${v//$'\n'/|}" "- fact"$'\n\n'"$A" "$(ntool Write "tool_input.content=- fact$v" | field content)"
 done
 check_eq "session line: a Write replaces one at the start of the note" 1 "$(ntool Write "tool_input.content=---"$'\n\n'"$S" | field content | grep -c 'Session:')"
-# shell <event> [command]: run a shell command between its two hooks; prints the note it leaves, with the time as T
+# shell <event> [command]: run a shell command between its two hooks, then $DURING as another writer; prints the note it leaves, with the time as T
 shell() {
   local c=${2-perl -pi -e s/two/2/ .claude/notes/plan.md}
-  (cd "$FT" && hook PreToolUse tool_name=Bash tool_use_id=t1 tool_input.command="$c"; bash -c "$c"; hook "$1" tool_name=Bash tool_use_id=t1 tool_input.command="$c") >/dev/null
+  (cd "$FT" && hook PreToolUse tool_name=Bash tool_use_id=t1 tool_input.command="$c"; bash -c "$c"; eval "${DURING:-}"; hook "$1" tool_name=Bash tool_use_id=t1 tool_input.command="$c") >/dev/null
   sed -E 's/[0-9]{2}:[0-9]{2} [0-9]{2}-[0-9]{2}-[0-9]{4}/T/' "$FN"
 }
 BODY3=$'- one\n- two\n- three\n\n'; NEW3=${BODY3/two/2}; LEFT=$'---\n\n*Session: claudzilla-old · 01234567*\\\n*Updated: T*'
 three ""; check_eq "session line: a shell edit updates it" "$NEW3$A" "$(shell PostToolUse)"
 three ""; check_eq "session line: a failed command that edits updates it" "$NEW3$A" "$(shell PostToolUseFailure)"
 three ""; check_eq "session line: a command that only reads leaves it" "$BODY3$LEFT" "$(shell PostToolUse 'cat .claude/notes/plan.md')"
+TYPES='perl -pi -e s/two/2/ .claude/notes/plan.md'
+for c in 'cat .claude/notes/other.md; true' 'rtk read .claude/notes/plan.md' 'grep -n two .claude/notes/plan.md 2>/dev/null | head -3' \
+  'ls .claude/notes/ >/dev/null 2>&1' 'sed -n 1,2p .claude/notes/plan.md' "find .claude/notes -name '*.md'" 'echo x > .claude/notes/other.md'; do
+  three ""; check_eq "session line: typing during $c stays unsigned" "$NEW3$LEFT" "$(DURING=$TYPES shell PostToolUse "$c")"
+done
+rm -f "${FN%/*}/other.md"
+for c in 'cd .claude/notes && perl -pi -e s/two/2/ plan.md' "find .claude/notes -name '*.md' -exec perl -pi -e s/two/2/ {} +" \
+  'ls .claude/notes | xargs -I{} perl -pi -e s/two/2/ .claude/notes/{}' 'sed -i s/two/2/ $(grep -l two .claude/notes/*.md)' 'perl -pi -e s/two/2/ .claude/notes/pla?.md' 'for f in .claude/notes/plan.md; do perl -pi -e s/two/2/ "$f"; done'; do
+  three ""; check_eq "session line: signed after $c" "$NEW3$A" "$(shell PostToolUse "$c")"
+done
+three ""; check_eq "session line: parallel counts as a writer" "$NEW3$A" "$(DURING=$TYPES shell PostToolUse 'ls .claude/notes | parallel echo')"
+for c in "sed -i 's/a.*b/c/' .claude/notes/other.md" $'cat > .claude/notes/other.md <<\'EOF\'\nwhy `x`? *\nEOF'; do
+  three ""; check_eq "session line: quoted text is no glob, ${c//$'\n'/ }" "$NEW3$LEFT" "$(DURING=$TYPES shell PostToolUse "$c")"
+done
+rm -f "${FN%/*}/other.md"
+three ""; began=$SECONDS; shell PostToolUse "echo \"$(printf '{,%.0s' {1..3000})\" >/dev/null; $TYPES" >/dev/null
+check "session line: many braces take no time" [ $((SECONDS - began)) -lt 5 ]
 three ""; check_eq "session line: a command that names no notes folder leaves it" "$NEW3$LEFT" "$(shell PostToolUse 'cd .claude; perl -pi -e s/two/2/ notes/plan.md')"
 three ""; check_eq "session line: a shell append moves it to the end" "${BODY3%$'\n'}- four"$'\n\n'"$A" "$(shell PostToolUse 'echo "- four" >> .claude/notes/plan.md')"
 three ""; check_eq "session line: a shell rewrite without it adds it" "new"$'\n\n'"$A" "$(shell PostToolUse 'echo new > .claude/notes/plan.md')"

@@ -465,7 +465,7 @@ The tab opens a linked note once per run of Claude Code, the first time it comes
 
 The linked card comes first under every sort order, with a link icon and `linked` in its top border. The open note shows the icon left of its name. When Claude creates a note, a toast says `Note linked: <name>`; an update shows none.
 
-A `.md` note that Claude writes ends with a line naming the session that last wrote it, the start of its id, and the time and date. A hook adds the line, and replaces it when another session writes or edits the note, also with a shell command that names this project's `.claude/notes` folder. A note you typed yourself gets the line only if Claude rewrites it whole.
+A `.md` note that Claude writes ends with a line naming the session that last wrote it, the start of its id, and the time and date. A hook adds the line, and replaces it when another session writes or edits the note. A shell command that names this project's `.claude/notes` folder and writes a note renews the line too, when it names the note or hides its name behind a glob or a variable. A note you typed yourself gets the line only if Claude rewrites it whole.
 
 The red `trash` button at the left of the header lists those notes as cards under the title `Trash`, dated by when each was deleted. A card opens its note read-only, and `↺ restore`, on the card's hover edge or in the note header, moves it back to Notes under its name, or `name 2` when that name is taken.
 

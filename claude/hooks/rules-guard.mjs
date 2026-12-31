@@ -1425,15 +1425,39 @@ function keepNotes(d) {
   if (dir) writeFileSync(notesBefore(d), JSON.stringify({ dir, notes: readNotes(dir) }));
 }
 
+const READERS = new Set(["cat", "head", "tail", "grep", "rg", "ls", "wc", "stat", "diff", "jq", "sed", "find", "less", "file", "cmp", "du", "echo", "test", "["]);
+// Anything unsure counts as a write.
+function onlyReads(cmd) {
+  const segs = segments(cmd), naming = segs.filter((t) => t.some((x) => x.includes(NOTE_DIR)));
+  // A substitution can hand the note to a writer that doesn't name it.
+  if (!naming.length || HEREDOC_RE.test(cmd) || /`|[$<>]\(/.test(cmd) || segs.some((t) => t.some((x) => /^(?:xargs|parallel|tee|for|while|until)$/.test(x)))) return false;
+  return naming.every((t) => {
+    const rtk = bare(t[0]) === "rtk", [c, ...a] = rtk ? t.slice(1) : t, name = bare(c);
+    if (redirects(t) || !(READERS.has(name) || (rtk && name === "read"))) return false;
+    if (name === "sed") return !a.some((x) => /^(?:-[a-zA-Z]*i|--in-place)/.test(x));
+    return name !== "find" || !a.some((x) => /^-(?:exec|execdir|ok|okdir|delete|fls|fprint.*)$/.test(x));
+  });
+}
+
+// Whether the command may have written note f: its name is there, or something could hide it.
+function mayName(cmd, f) {
+  // Heredoc bodies and single-quoted spans expand nothing; double quotes are matched so a `'` inside opens none.
+  const open = cmd.replace(new RegExp(HEREDOC_RE.source, "g"), "<<$1$2").replace(/("(?:\\[\s\S]|[^"\\])*"|\\[\s\S])|'[^']*'/g, (_, kept) => kept ?? "");
+  if (/[*?$`]|\[[^[\]\s]+\]|\{[^{}\s]*(?:,|\.\.)/.test(open) || !/[^\s\/'"*?\]}]\.md\b/.test(cmd)) return true;
+  return new RegExp(`(?<![\\w.-])${escapeRe(f)}(?![\\w-])`).test(cmd.replace(/\\(?=.)/g, ""));
+}
+
 // Renews the line of each signed note that a shell command changed; returns their names.
 // shortcut: a background command's edits stay unsigned, since this runs at its start; sign when it ends if that matters.
 function signShellEdits(d) {
   const { dir, notes } = JSON.parse(readFileSync(notesBefore(d), "utf8")), signed = [];
   unlinkSync(notesBefore(d));
+  const cmd = String(d.tool_input.command);
+  if (onlyReads(cmd)) return signed;
   for (const [f, cur] of Object.entries(readNotes(dir))) {
     const was = lineOf(notes[f] ?? ""), now = lineOf(cur);
     // U+FFFD: bytes that are not UTF-8, which a rewrite would lose.
-    if (cur === notes[f] || !cur.trim() || !(was || now) || /\r|^\uFEFF|\uFFFD/.test(cur)) continue;
+    if (cur === notes[f] || !mayName(cmd, f) || !cur.trim() || !(was || now) || /\r|^\uFEFF|\uFFFD/.test(cur)) continue;
     // Another session signed it while the command ran.
     if (was && now !== was && now.includes("*Updated: ")) continue;
     // An append leaves the old line above the new text.
