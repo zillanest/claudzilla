@@ -36,7 +36,7 @@ check_eq "announce: names cut to 64 bytes, whole characters" '[64,63,64,63]' "$(
 check_eq "encodeAnnounce: sessions beyond 1200 bytes dropped" '[true,true,"e0"]' "$(js "$A const b = m.encodeAnnounce({ ...ann, sessions: Array.from({ length: 50 }, (_, i) => ({ id: 'e' + i, name: 'n'.repeat(64) })) }); const s = m.parseAnnounce(b).sessions; out([b.length <= 1200, s.length > 0 && s.length < 50, s[0].id])")"
 
 check_eq "PeerTable: live at 9999 ms, gone at 10000" '[1,0]' "$(js "$A const t = new m.PeerTable(); t.update(ann, '10.0.0.1', 1000); out([t.live(10999).length, t.live(11000).length])")"
-check_eq "PeerTable: same fp replaces entry and address" '[1,"10.0.0.2",2]' "$(js "$A const t = new m.PeerTable(); t.update(ann, '10.0.0.1', 0); t.update({ ...ann, port: 2 }, '10.0.0.2', 1); const l = t.live(2); out([l.length, l[0].address, l[0].port])")"
+check_eq "PeerTable: a live fp holds its first address, and may move once that expires" '[1,"10.0.0.1",2,"10.0.0.2"]' "$(js "$A const t = new m.PeerTable(); t.update(ann, '10.0.0.1', 0); t.update({ ...ann, port: 2 }, '10.0.0.1', 1); t.update({ ...ann, port: 3 }, '10.0.0.2', 2); const l = t.live(3); t.update(ann, '10.0.0.2', 10001); out([l.length, l[0].address, l[0].port, t.live(10002)[0].address])")"
 check_eq "PeerTable: 257th fp not stored, expired make room" '[256,false,1]' "$(js "$A const t = new m.PeerTable(); const id = (i) => i.toString(16).padStart(64, '0'); for (let i = 0; i < 257; i++) t.update({ ...ann, fp: id(i) }, 'x' + i, 0); const l = t.live(1); t.update({ ...ann, fp: id(300) }, 'x', 10000); out([l.length, l.some(p => p.fp === id(256)), t.live(10000).length])")"
 check_eq "PeerTable: one address holds 8 entries, others and known ones still update" '[8,9,2,9]' "$(js "$A const t = new m.PeerTable(); const id = (i) => i.toString(16).padStart(64, '0'); const add = (i, at, o = {}) => t.update({ ...ann, fp: id(i), ...o }, at, 0); for (let i = 0; i < 9; i++) add(i, 'x'); const r = [t.live(1).length]; add(20, 'y'); r.push(t.live(1).length); add(0, 'x', { port: 2 }); r.push(t.live(1).find(p => p.fp === id(0)).port); add(20, 'x'); add(21, 'x'); r.push(t.live(1).length); out(r)")"
 check_eq "PeerTable: expired entries of an address make room" 1 "$(js "$A const t = new m.PeerTable(); const id = (i) => i.toString(16).padStart(64, '0'); for (let i = 0; i < 8; i++) t.update({ ...ann, fp: id(i) }, 'x', 0); t.update({ ...ann, fp: id(9) }, 'x', 10000); out(t.live(10000).length)")"
@@ -921,7 +921,7 @@ await N.run({
     const status = await p.send('secret')
     const direct = await m.send({ addr: '127.0.0.1', port: at, fp: p.fp }, [{ t: 'hello' }], { identity: id }).then(() => 'sent', () => 'refused')
     await sleep(200)
-    const r = [status, direct, connections, bytes, (await p.b.convs()).sender.length]
+    const r = [status, direct, connections, bytes, (await p.b.convs()).sender.length, (await p.b.call('/peers'))[1].peers.filter((x) => x.fp === p.fp).length]
     server.close()
     await p.close()
     return r
@@ -1328,7 +1328,7 @@ check_eq "tls: a half-written line is never delivered, the next send redials" '[
 check_eq "tls: a dropped pending connection redials and learns of the Accept" '[0,"accepted","delivered"]' "$(res redial)"
 check_eq "tls: lookup: empty, unknown, bare id, ambiguous id" '["unknown-peer","unknown-peer","unknown-peer","unknown-peer","waiting","ambiguous-id"]' "$(res lookup)"
 check_eq "tls: a failed dial makes no record" '["offline",0,"waiting",1]' "$(res unreachable)"
-check_eq "tls: a server with another certificate gets zero bytes" '["offline","refused",2,0,0]' "$(res wrongPin)"
+check_eq "tls: a server with another certificate gets zero bytes, and its entry goes" '["offline","refused",2,0,0,0]' "$(res wrongPin)"
 check_eq "tls: no ack in 5 s is unconfirmed, never resent; a bad ack closes" '[null,"unconfirmed","unconfirmed",true,1]' "$(res noAck)"
 check_eq "tls: refused unless a session is exposed, again after the last hide" '[true,false,true]' "$(res closedWhenNothingExposed)"
 check_eq "tls: plain TCP, no certificate and TLS 1.2 are closed unread" '[true,true,true,null,0]' "$(res strangers)"
