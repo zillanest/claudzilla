@@ -7,6 +7,7 @@ const HELD_PER_EXPOSURE = 100
 const MAX_SENDERS = 100
 const PER_MINUTE = 30
 const NEW_REQUESTS = 5
+const WAITING_PER_ADDRESS = 3
 const MINUTE = 60_000
 
 // `stream` drops a character the byte limit split
@@ -61,12 +62,18 @@ export class Exposer {
     if (tooLong(text)) return ack('too-long')
     // Counted by address, since a certificate costs nothing
     const opens = r?.state !== 'pending' && !(r?.state === 'accepted' && !reopen)
+    if (opens && [...this.#records.values()].filter((o) => o.exposure === exposure && o.state === 'pending' && o.host === host).length >= WAITING_PER_ADDRESS) {
+      this.onLimit(fp, 'waiting requests')
+      return ack('rate-limited')
+    }
     if (opens && !this.#requests(host, now)) {
       this.onLimit(fp, 'new requests')
       return ack('rate-limited')
     }
     if (!r) this.#records.set(key, r = { key, fp, exposure, session, machine, state: 'none', held: [], senders: new Set() })
     r.untold = null
+    // Not moved by a later message, or a second address would free the slot
+    if (opens) r.host = host
     const sender = { id: from.id, name: cut(from.name) }
     // Re-added, so the oldest writer is the one forgotten
     r.senders.delete(sender.id)
