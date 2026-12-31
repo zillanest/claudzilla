@@ -29,6 +29,7 @@ let chat: Chat = { sid: '' }
 let effort: string | undefined
 let welcomed: string | undefined
 let data: Data | undefined
+let drawn: View | null = null
 let waited = false
 // unlike the `printed` atom, this outlives a /clear
 let hasPrinted = false
@@ -58,7 +59,8 @@ async function publish($: EngineInterface): Promise<void> {
   // the gathered data is another session's after a /clear: the next gather replaces it
   if (!data || data.sid !== chat.sid) return
   const { sid, now, palette, own: hasOwn, isSilent, hud } = data
-  await update($, view, () => ({ sid, now, palette, own: hasOwn, waitOver: waited || isSilent, hud: live(hud, now) }))
+  drawn = { sid, now, palette, own: hasOwn, waitOver: waited || isSilent, hud: live(hud, now) }
+  await update($, view, () => drawn)
 }
 
 // a command that stayed silent through the wait skips it next time, until it prints
@@ -217,13 +219,15 @@ export const register: Register = on => {
       interactive = true
       $.clock.after(0, () => gather($))
     }
-    const shown = await read($, view)
+    const stored = await read($, view)
+    // /clear empties $.state: the last view stands in until the next gather
+    const shown = stored ?? drawn
     const done = await read($, printed)
     if (e.props.text !== null) {
       hasPrinted = true
       // a $.state write is denied while drawing
       // before the first gather `shown` is null, and the command has printed all the same
-      if (!done || (shown && done !== shown.sid))
+      if (!done || (stored && done !== stored.sid))
         $.clock.after(0, async () => {
           const sid = await $.session.id()
           await update($, printed, () => sid)
@@ -232,7 +236,7 @@ export const register: Register = on => {
       return next(e)
     }
     if (!shown) return next(e)
-    if (!e.props.isManaged && shown.own && (!shown.waitOver || done === shown.sid)) return next(e)
+    if (!e.props.isManaged && shown.own && (!shown.waitOver || done === shown.sid || (!stored && hasPrinted))) return next(e)
     const text = drawStatusLine(shown.hud, e.props.columns, e.props.maxRows, shown.palette as Palette, new Date(shown.now))
     return text ? next({ ...e, props: { ...e.props, text } }) : next(e)
   })
