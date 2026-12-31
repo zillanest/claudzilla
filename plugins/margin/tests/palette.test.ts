@@ -204,12 +204,21 @@ test('text and bold fit the layer that set the background or the text', async ()
   }
   expect(await ink('custom:mine', { text: '#5b4636' })).toBe('#ffffff #5b4636 transparent')
   expect(await ink('custom:mine', { background: '#fdf6e3' })).toBe('#fdf6e3 #333333 #000000')
-  expect(await ink('custom:mine', { background: '#101010' }, 'dark')).toBe('#101010 transparent transparent')
+  expect(await ink('custom:mine', { background: '#101010' }, 'dark')).toBe('#101010 #bbbbbb #dddddd')
   expect(await ink('light', { background: '#1e1e2e' })).toBe('#1e1e2e #bbbbbb #dddddd')
   expect(await ink('light', { background: '#1e1e2e', bold: '#ffcc00' })).toBe('#1e1e2e #bbbbbb #ffcc00')
   expect(await ink('dark', { background: '#fdf6e3' })).toBe('#fdf6e3 #333333 #000000')
   expect(await ink('dark', { background: '#fdf6e3', text: 'transparent' })).toBe('#fdf6e3 transparent transparent')
   expect(await ink('light', { background: 'transparent' })).toBe('transparent #333333 #000000')
+  expect(await ink('custom:mine', { background: '#fdf6e3' }, 'dark')).toBe('#fdf6e3 #333333 #000000')
+  expect(await ink('custom:mine', { background: '#101010', bold: '#ffcc00' }, 'dark')).toBe('#101010 #bbbbbb #ffcc00')
+  expect(await ink('custom:mine', { background: '#101010', text: 'transparent' }, 'dark')).toBe('#101010 transparent transparent')
+  // A lower layer's transparent text stays under a higher layer's background.
+  const kept = await readPalette(host('custom:mine', { 'themes/mine.json': { ...custom('dark'), palette: { shared: { text: 'transparent' } } }, 'claudzilla.json': { palette: { shared: { background: '#101010' } } } }))
+  expect(kept.palette.shared.text).toBe('transparent')
+  // A lower layer's bold was picked for another background.
+  const under = await readPalette(host('custom:mine', { 'themes/mine.json': { ...custom('dark'), palette: { shared: { bold: '#000000' } } }, 'claudzilla.json': { palette: { shared: { background: '#101010' } } } }))
+  expect(under.palette.shared.bold).toBe('#dddddd')
 })
 
 test('colour-blind themes and custom themes take the background of their kind', async () => {
