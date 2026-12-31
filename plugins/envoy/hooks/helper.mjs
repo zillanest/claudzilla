@@ -108,7 +108,8 @@ export class PeerTable {
   }
 }
 
-const VERSION = 1
+// From the files, so a change can't miss it
+const VERSION = ['helper', 'conversations', 'transport'].reduce((hash, name) => hash.update(readFileSync(new URL(`${name}.mjs`, import.meta.url))), createHash('sha256')).digest('hex').slice(0, 16)
 const TLS_PORT = 53781
 const SILENT_MS = 180_000
 const EVENT_TTL = 60_000
@@ -786,12 +787,12 @@ function start() {
 
 async function main() {
   const command = process.argv[2]
-  // The mod reads the path from here, so the folder rules stay in one place
+  // The mod reads the path, and the version a running helper should have, from here, so the folder rules stay in one place
   if (command === 'control') {
     const p = paths()
     // Checked before the mod reads it: another user can plant a control.json in /tmp
     ownDir(p.runtime)
-    return console.log(p.control)
+    return console.log(`${p.control}\n${VERSION}`)
   }
   if (command === 'start') return start()
   if (command !== 'serve') {

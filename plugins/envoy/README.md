@@ -123,7 +123,7 @@ Both are advice to Claude, not a lock. Accept only machines you trust, above all
 
 ## Files
 
-One helper process serves every session and Claude profile on the machine. It exits after three minutes with no session using it.
+One helper process serves every session and Claude profile on the machine. It exits after three minutes with no session using it. After an update it keeps running the old code, and envoy tells you to run `/envoy off`, then `/envoy on`.
 
 | folder | Linux | macOS |
 |---|---|---|
