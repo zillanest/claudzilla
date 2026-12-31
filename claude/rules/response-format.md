@@ -62,6 +62,7 @@ Propose options → each Decision ends with ONE recommendation. Options Claude c
 
 - Problem first: 1–2 plain sentences under the heading, with no label. Say what needs deciding and why it matters now. No cite; sources go in the found group or Why. The Decision's example goes after these sentences, before the table. Required, even when the found group covers it: one sentence is enough.
 - Options exclude each other. Want a combination → add it as its own row (`D | A + B`), never `Recommend: A + B`, because the ballot card picks one row.
+- An option that keeps the problem the user reported, or breaks a rule or pick they stated → not an option, leave it out. Never add one to fill the table; one left → the single-option rule below.
 - **Recommend:** directly under each Decision or Fixes table, with its Why. Pick, bold, one line: `**Recommend: A**`, `**Recommend: fixes 1–3**`.
 - **Why:** 1-2 bullets — reason it beats each other option, the user's preferred one first; answer any worry the user raised. Source inline: `(file:line)`, `(cmd → result)`, `(PR #N)`, `([title](url))`. No source → *unverified*.
 - **Gives up:** required, one bullet under each Why, Decision or Fixes: what the pick costs or loses. Nothing lost: reversible single option → `Clear calls:` bullet; irreversible, Fixes or otherwise → `Gives up: nothing`.
@@ -75,12 +76,12 @@ Uploads fail on flaky wifi, and the user has to re-click. It needs a fix before 
 
 | **#** | **option** | **tradeoff** |
 |---|---|---|
-| **A** | no retry | fast |
+| **A** | queue, send later | needs storage |
 | **B** | retry | +1 dep |
 
 **Recommend: B**
-- **Why:** B ends the re-clicks A leaves; the call is an idempotent PUT (`api/client.go:30`), so a retry is safe.
-- **Gives up:** one more dependency.
+- **Why:** both end the re-clicks, and B needs no storage; the call is an idempotent PUT (`api/client.go:30`), so a retry is safe.
+- **Gives up:** one more dependency, and an upload still fails in a long outage.
 
 **Clear calls:**
 - Timeout stays 5 s (`api/client.go:12`).
