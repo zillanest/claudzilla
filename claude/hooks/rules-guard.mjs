@@ -556,7 +556,9 @@ function estimateWarning(d, s) {
   const tail = turnTrace(text);
   const newest = tail.last ? { id: tail.lastId, est: tail.last } : s.turn.seen ?? null;
   if (!newest) return null;
-  if (newest.id === s.turn.warnedId && delivered(text)) return { newest, line: null, sent: false };
+  // A message's rows reach the transcript only when it ends: with no result yet for the warned call, a lost line can't be told from a delivered one.
+  const unwritten = s.turn.warnedCall && !text.includes(`"tool_use_id":"${s.turn.warnedCall}"`);
+  if (newest.id === s.turn.warnedId && (unwritten || delivered(text))) return { newest, line: null, sent: false };
   const mins = (Date.now() - s.turn.ms) / 60000;
   let usd = null;
   try { usd = turnUsd(d.transcript_path, s.turn.ms, Date.now(), s.turn.bytes); } catch { /* spend unknown */ }
@@ -1847,7 +1849,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       }
       if (overWarn) {
         const st = load(stateId(d));
-        if (st.turn) { st.turn.seen = overWarn.newest; if (overWarn.sent) st.turn.warnedId = overWarn.newest.id; save(stateId(d), st); }
+        if (st.turn) { st.turn.seen = overWarn.newest; if (overWarn.sent) Object.assign(st.turn, { warnedId: overWarn.newest.id, warnedCall: d.tool_use_id }); save(stateId(d), st); }
       }
       try { traceEvent(d, before, t0); } catch { /* tracing never breaks the hook */ }
     }
