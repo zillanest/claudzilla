@@ -7,7 +7,7 @@ const CLAUDZILLA_BG = '#000000'
 const RESET = '\x1b]111\x07\x1b]110\x07\x1b]105;0\x07'
 
 test('osc: a set code per colour, the reset codes without one', () => {
-  expect(osc({ background: CLAUDZILLA_BG, text: '#bbbbbb', bold: '#cccccc' })).toBe('\x1b]11;' + CLAUDZILLA_BG + '\x07\x1b]10;#bbbbbb\x07\x1b]5;0;#cccccc\x07')
+  expect(osc({ background: CLAUDZILLA_BG, text: '#bbbbbb', bold: '#dddddd' })).toBe('\x1b]11;' + CLAUDZILLA_BG + '\x07\x1b]10;#bbbbbb\x07\x1b]5;0;#dddddd\x07')
   expect(osc({ background: CLAUDZILLA_BG, text: 'transparent', bold: 'transparent' })).toBe('\x1b]11;' + CLAUDZILLA_BG + '\x07\x1b]110\x07\x1b]105;0\x07')
   expect(osc()).toBe(RESET)
 })
