@@ -1035,6 +1035,11 @@ test('invisible characters are stripped, except the two emoji need, in bodies', 
   const body = (text: string) => deliveryText({ machine: 'm', fp: FP, name: 'n', body: text, replyTo: 'r' }).split('\n')[2]
   expect(body(hidden)).toBe('ab')
   expect(body('\u{1f469}\u200d\u{1f4bb} \u2764\ufe0f\u200d\u{1f525} 1\ufe0f\u20e3')).toBe('\u{1f469}\u200d\u{1f4bb} \u2764\ufe0f\u200d\u{1f525} 1\ufe0f\u20e3')
+  expect(body('a\ufff9\ufffa\ufffbb')).toBe('ab')
+  // Digits, # and * are emoji to Unicode, yet text: only a keycap keeps its selector
+  expect(body('1\u200d2\ufe0f3#\ufe0f\u200d*\ufe0f\u200d')).toBe('123#*')
+  const emoji = '\u{1f468}\u200d\u{1f469}\u200d\u{1f467} \u{1f3f3}\ufe0f\u200d\u{1f308} \u{1f469}\u{1f3fd}\u200d\u{1f4bb} #\ufe0f\u20e3 *\ufe0f\u20e3'
+  expect(body(emoji)).toBe(emoji)
   // Only one of each, or a run of the two could spell something
   expect(body('\u{1f469}\u200d\u200d\ufe0f\ufe0f\u200dx')).toBe('\u{1f469}\u200dx')
 })
