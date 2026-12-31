@@ -100,6 +100,13 @@ for(const o of [d.enabledPlugins,d.pluginConfigs,old?.enabledPlugins,old?.plugin
 delete old?.statusLine;   // prune would strip "type" from a command of the user
 const m=merge(merge(old?prune(d,old,b):d,b),read(over)),sl=m.statusLine;
 if(sl&&(!sl.command||SHIPPED.includes(require("crypto").createHash("sha256").update(String(sl.command)).digest("hex").slice(0,16))))delete m.statusLine;
+// prune misses a retired hook without a record, or beside a user hook in one group
+const gone=/^(grep -qs .*exec |exec )?node "\$\{CLAUDE_CONFIG_DIR:-\$HOME\/\.claude\}\/hooks\/delegate-nudge\.mjs"$/;
+if(isObj(m.hooks)&&!fs.existsSync(require("path").join(require("path").dirname(dst),"hooks/delegate-nudge.mjs")))for(const[k,groups]of Object.entries(m.hooks)){
+  if(!Array.isArray(groups))continue;
+  const left=groups.flatMap(g=>{if(!Array.isArray(g?.hooks))return[g];const hooks=g.hooks.filter(h=>!gone.test(h?.command));
+    return hooks.length===g.hooks.length?[g]:hooks.length?[{...g,hooks}]:[]});
+  if(left.length||!groups.length)m.hooks[k]=left;else delete m.hooks[k]}
 fs.writeFileSync(out,JSON.stringify(m,null,2)+"\n");
 fs.copyFileSync(base,rec+".claudzilla")' \
     "$base" "$dst" "$tmp" "$DEST/settings.overrides.json" "$rec" "$OLD_IDS"
