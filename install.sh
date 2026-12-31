@@ -695,7 +695,7 @@ uninstall() {
       C) lo="$lo  $v"$'\n' ;;
     esac; done <<<"$out"
   fi
-  rm -rf "$DEST/.claudzilla-base.json" "$DEST/.claudzilla-rules.json" "$DEST/.claudzilla-basic-glyphs" "$DEST/claudzilla-reports"; [ "$bad" = 1 ] || rm -f "$rec"
+  rm -rf "$DEST/.claudzilla-base.json" "$DEST/.claudzilla-rules.json" "$DEST/.claudzilla-basic-glyphs" "$DEST/claudzilla-silent-line" "$DEST/claudzilla-reports"; [ "$bad" = 1 ] || rm -f "$rec"
   [ -f "$DEST/CLAUDE.local.md" ] && [ ! -s "$DEST/CLAUDE.local.md" ] && rm -f "$DEST/CLAUDE.local.md"
   node -e '
 const fs=require("fs"),f=process.argv[1];let j;try{j=JSON.parse(fs.readFileSync(f,"utf8"))}catch{process.exit(0)}

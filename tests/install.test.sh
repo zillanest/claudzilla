@@ -919,6 +919,7 @@ sec_uninstall() {
 # --- uninstall ---
 U=$(new_home); inst "$U" --remove rtk; mkdir -p "$U/.claude/skills/mine"; echo x > "$U/.claude/skills/mine/SKILL.md"; echo mine > "$U/.claude/CLAUDE.local.md"
 mkdir -p "$U/.claude/.claudzilla-backup/x"
+echo 'mine --token x' > "$U/.claude/claudzilla-silent-line"
 node -e 'const f=process.argv[1]+"/.claude/",fs=require("fs"),s=require(f+"settings.json"),c=require(f+"claudzilla.json");s.model="mine";c.keep=1;fs.writeFileSync(f+"settings.json",JSON.stringify(s));fs.writeFileSync(f+"claudzilla.json",JSON.stringify(c))' "$U"
 inst "$U" --uninstall --yes; rc=$?
 check "uninstall: exit 0" [ "$rc" -eq 0 ]
@@ -929,6 +930,7 @@ check "uninstall: state gone" bash -c "! ls -a '$U/.claude' | grep -E '^\.claudz
 check_eq "uninstall: own skill kept" x "$(cat "$U/.claude/skills/mine/SKILL.md")"
 check_eq "uninstall: non-empty CLAUDE.local.md kept" mine "$(cat "$U/.claude/CLAUDE.local.md")"
 check_eq "uninstall: install key gone, other keys kept" '{"keep":1}' "$(cat "$U/.claude/claudzilla.json" | node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync(0,"utf8")))')"
+check "uninstall: remembered status line command gone" [ ! -e "$U/.claude/claudzilla-silent-line" ]
 check "uninstall: backup kept" [ -d "$U/.claude/.claudzilla-backup/x" ]
 check "uninstall: prints clone rm" grep -q "rm -rf $REPO" "$U/install.log"
 check "uninstall: prints backup rm" grep -q "rm -rf $U/.claude/.claudzilla-backup" "$U/install.log"
