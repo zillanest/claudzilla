@@ -12,10 +12,16 @@ import { Redialer, isId, listen, send } from './transport.mjs'
 
 export { send, backoffMs, Redialer } from './transport.mjs'
 
-export function paths(env = process.env, platform = process.platform, uid = process.getuid()) {
+// The system's per-user folder, the same for every session, whatever its environment says
+function userDir(mac, uid) {
+  if (!mac) return existsSync(`/run/user/${uid}`) ? `/run/user/${uid}` : undefined
+  try { return execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8', stdio: 'pipe' }).trim() } catch { return undefined }
+}
+
+export function paths(env = process.env, platform = process.platform, uid = process.getuid(), systemDir = userDir) {
   const home = env.CLAUDZILLA_ENVOY_HOME
   const mac = platform === 'darwin'
-  const base = mac ? env.TMPDIR : env.XDG_RUNTIME_DIR
+  const base = home ? undefined : systemDir(mac, uid) || (mac ? env.TMPDIR : undefined)
   const runtime = home ? join(home, 'runtime') : base ? join(base, 'claudzilla-envoy') : `/tmp/claudzilla-envoy-${uid}`
   const state = home
     ? join(home, 'state')
@@ -784,7 +790,7 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
   return { port: server.address().port, get multicast() { return multicast.error }, close, closed, emit, exposer, sender, peers }
 }
 
-const ENV = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'XDG_RUNTIME_DIR', 'XDG_STATE_HOME']
+const ENV = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'XDG_STATE_HOME']
 
 // The helper faces the network and outlives the session, so it gets none of its keys
 export const helperEnv = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => ENV.includes(k) || k.startsWith('CLAUDZILLA_ENVOY_')))
