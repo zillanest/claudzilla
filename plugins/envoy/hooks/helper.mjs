@@ -63,6 +63,7 @@ function createIdentity(stateDir, dir) {
 
 const MAX_ANNOUNCE = 1200
 const MAX_PEERS = 256
+const PEERS_PER_ADDRESS = 8
 const PEER_TTL = 10_000
 
 const named = (sessions) => sessions.filter((s) => typeof s?.id === 'string' && s.id).map((s) => ({ id: s.id, name: cut(s.name) }))
@@ -88,9 +89,16 @@ export class PeerTable {
   #peers = new Map()
 
   update(ann, address, now) {
-    if (!this.#peers.has(ann.fp) && this.#peers.size >= MAX_PEERS) this.live(now)
-    if (!this.#peers.has(ann.fp) && this.#peers.size >= MAX_PEERS) return
+    if (this.#isFull(ann.fp, address)) this.live(now)
+    if (this.#isFull(ann.fp, address)) return
     this.#peers.set(ann.fp, { ...ann, address, seen: now })
+  }
+
+  // Counted by address too, since a certificate costs nothing
+  #isFull(fp, address) {
+    const known = this.#peers.get(fp)
+    if (known?.address === address) return false
+    return (!known && this.#peers.size >= MAX_PEERS) || [...this.#peers.values()].filter((peer) => peer.address === address).length >= PEERS_PER_ADDRESS
   }
 
   live(now) {
