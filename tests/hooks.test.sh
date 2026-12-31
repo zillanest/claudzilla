@@ -1318,6 +1318,10 @@ rm "${FN%/*}/new.md"
 three ""; shell PostToolUse 'cp .claude/notes/plan.md .claude/notes/copy.md' >/dev/null
 check_eq "session line: a copied note gets this session's line" 1 "$(grep -c claudzilla-a "${FN%/*}/copy.md")"
 rm "${FN%/*}/copy.md"
+three ""; touch -t 200001010000 "$STATE/notes-old"; touch "$STATE/notes-live"; shell PostToolUse >/dev/null
+check "session line: a copy left for a day is deleted" [ ! -e "$STATE/notes-old" ]
+check "session line: a fresh copy stays" [ -e "$STATE/notes-live" ]
+rm -f "$STATE/notes-old" "$STATE/notes-live"
 printf 'mine\n' > "$FN"; check_eq "session line: a shell edit of a note without one adds none" ours "$(shell PostToolUse 'echo ours > .claude/notes/plan.md')"
 three ""; mkdir "$FN.d.md"; ln -s "$FN" "${FN%/*}/a.md"; check_eq "session line: a folder and a link beside the note stop nothing" "$NEW3$A" "$(shell PostToolUse)"
 rm -r "$FN.d.md" "${FN%/*}/a.md"
