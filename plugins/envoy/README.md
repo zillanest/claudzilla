@@ -129,7 +129,7 @@ One helper process serves every session and Claude profile on the machine. It ex
 
 | folder | Linux | macOS |
 |---|---|---|
-| runtime | `$XDG_RUNTIME_DIR/claudzilla-envoy`, or `/tmp/claudzilla-envoy-<uid>` when that is unset | `$TMPDIR/claudzilla-envoy`, or `/tmp/claudzilla-envoy-<uid>` when that is unset |
+| runtime | `/run/user/<uid>/claudzilla-envoy`, or `/tmp/claudzilla-envoy-<uid>` without that folder | `claudzilla-envoy` in the folder `getconf DARWIN_USER_TEMP_DIR` names, else in `$TMPDIR`, else `/tmp/claudzilla-envoy-<uid>` |
 | state | `~/.local/state/claudzilla/envoy`, under `$XDG_STATE_HOME` if set | `~/Library/Application Support/claudzilla/envoy` |
 
 - The runtime folder holds `helper.lock` and `control.json`, which has the local port and its token.
