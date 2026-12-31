@@ -1312,7 +1312,7 @@ for c in 'cat .claude/notes/other.md; true' 'rtk read .claude/notes/plan.md' 'gr
 done
 rm -f "${FN%/*}/other.md"
 for c in 'cd .claude/notes && perl -pi -e s/two/2/ plan.md' "find .claude/notes -name '*.md' -exec perl -pi -e s/two/2/ {} +" \
-  'ls .claude/notes | xargs -I{} perl -pi -e s/two/2/ .claude/notes/{}' 'sed -i s/two/2/ $(grep -l two .claude/notes/*.md)' 'perl -pi -e s/two/2/ .claude/notes/pla?.md' 'for f in .claude/notes/plan.md; do perl -pi -e s/two/2/ "$f"; done'; do
+  'ls .claude/notes | xargs -I{} perl -pi -e s/two/2/ .claude/notes/{}' 'sed -i.bak s/two/2/ $(grep -l two .claude/notes/*.md)' 'perl -pi -e s/two/2/ .claude/notes/pla?.md' 'for f in .claude/notes/plan.md; do perl -pi -e s/two/2/ "$f"; done'; do
   three ""; check_eq "session line: signed after $c" "$NEW3$A" "$(shell PostToolUse "$c")"
 done
 three ""; check_eq "session line: parallel counts as a writer" "$NEW3$A" "$(DURING=$TYPES shell PostToolUse 'ls .claude/notes | parallel echo')"
