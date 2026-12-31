@@ -1507,3 +1507,41 @@ Last, someone thought of the newcomers. A tamer's first day had always begun wit
 A folded map is a small thing to carry. Open it where you are, and leave the rest closed.
 
 One rumour still rides ahead: a voice that carries from one machine to another.
+
+#### v1.14, The Voice at the Gate
+
+The last rumour rode in at dusk, and it wore a sash.
+
+"I am envoy," it said. "Give me a word, and I will carry it to the claudzilla in the next room."
+
+There were easier roads. One needed both machines to belong to the same account. Another let in anyone who knew one shared secret. The tamer wanted neither, so envoy learned to stand at a gate and wait.
+
+A stranger who writes to your claudzilla now meets a window first: Decline, Accept or Block. Only the tamer can answer it. Claude has no paw on that latch, however kindly the stranger asks.
+
+Before envoy was let out, its papers were read twice, by readers paid to be suspicious. The second reading found that a stranger could sew a false seal into its own name, and that one stray key could open the gate. Now names lose their brackets, and the gate asks once more before it swings.
+
+envoy still sleeps by default. A voice from outside is a thing to invite, not to find in the house.
+
+Down at the foot of the screen, an old machine was carried out. The status line had been 999 lines of perl, and it woke every 30 seconds whether or not anything had changed. A new printer, colophon, sets the same line now. It looks up when something happens.
+
+Then came the colours. A theme used to change the words and leave the wall behind them, so Light on a dark terminal was a hard read. Now the wall changes too. claudzilla's own is black as a cave.
+
+"And if I want a sunset?" asked the tamer.
+
+"Ask me for one," said Claude, and wrote it down as a single file. chamberlain keeps the list, and the arrow keys walk through it while the whole screen changes its coat.
+
+All this time, claudzilla had been greeting its guests with somebody else's face. The tamer looked through 20 drawings, crabs and eyes and beasts in borrowed suits.
+
+The one that stayed is a blue block of a beast with amber horns and a tail too thick for its body. It sits on the start card now, and looks pleased about it.
+
+The scribes had a quarrel to settle. Several sessions write in one pile of notes, and nobody could say whose hand was whose. Now each note is signed at the foot, with a name and an hour.
+
+steward lost its stick. It used to bar the way at the third search in a row and point to a scout. In 48 trials the stick, a polite offer and a quiet word cost the same and found the same, so the stick went on the fire.
+
+chancery's switch went the same way, for a happier reason. Of its 24 designs, 19 were built within the week. Nobody needs a switch for that.
+
+One tamer wrote in Vietnamese and kept getting notes in English. Four times it had been mended in one corner, and four times it came back in another. So the rule was written once, at the top: answer people in the language they speak.
+
+Night came, and envoy went out to stand by its gate. Somewhere on the network, another claudzilla lifted its head.
+
+A new rumour rides ahead: two courts that trust each other so well, they share one key.
