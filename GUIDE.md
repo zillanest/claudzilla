@@ -599,7 +599,7 @@ In this list, `env`, `permissions` and `model` go in `~/.claude/settings.overrid
 - **`open folder`:** the button on the list's bottom border closes the list, undoes the try and opens your `themes` folder. Where no file manager can open, a toast gives the path.
 - **Make or share a theme:** see *Make a theme*. To share one, copy the file named after the theme, never `themes/claudzilla.json`.
 - **`/theme` and `/config`:** while claudzilla's theme is active, a typed `/theme` opens the same list. If the theme file is missing, linked or broken, `/theme` shows a toast and opens Claude Code's own list. The colour-blind and ANSI themes stay in `/config`, Theme. After another pick there, choose claudzilla again to get the list back.
-- **Recolour claudzilla:** put a `palette` key in `~/.claude/claudzilla.json`. Each colour is `#rrggbb`, and `shared.pane` and `shared.background` also take `transparent`. Any other value keeps its default. The status line changes within 30 seconds, the other plugins after `/reload-plugins` or in a new session. The margin names each ignored key in a toast. For colours that go with one theme only, see *A palette per theme*.
+- **Recolour claudzilla:** put a `palette` key in `~/.claude/claudzilla.json`. Each colour is `#rrggbb`, and `shared.pane`, `shared.background`, `shared.text` and `shared.bold` also take `transparent`. Any other value keeps its default. The status line changes within 30 seconds, the other plugins after `/reload-plugins` or in a new session. The margin names each ignored key in a toast. For colours that go with one theme only, see *A palette per theme*.
 - **Try a new behaviour early:** turn on an experimental feature. See *Experimental features* (`/claudzilla labs`).
 - **Add your own instructions:** write them in `~/.claude/CLAUDE.local.md`. claudzilla's rules load it in every session on this machine.
 - **Change keys:** run `/keybindings` to open `~/.claude/keybindings.json`. To free **alt+i**, **alt+w**, **alt+o**, **alt+h**, **alt+e**, **alt+g**, **alt+u**, **alt+n**, **alt+m**, **alt+k**, **alt+s**, **alt+q** or **alt+c**, set it to `null` in the `Chat` block. Changes apply without a restart.
@@ -636,7 +636,7 @@ A palette in `~/.claude/claudzilla.json`. Every table and every key is optional.
 
 The key names in each table:
 
-- `shared`, colours that two or more parts use: `label`, `faint`, `idle`, `action`, `dirty`, `churn`, `muted`, `lit`, `prompt`, `flash`, `tableLine` (the lines between table rows in replies and in margin, and the bottom line of reply tables), `ref` (the colour of a ref link in a reply), `file` (the colour of a file link in a reply), `web` (the colour of a web link in a reply), `memory` (a link to a memory file), `note` (a link to a note), `pane` (the background of margin, Primer and Settings), `background` (the terminal's background), and the table `agents` with the colours of agent names (`general`, `reviewer`, `investigator`, `builder`, `other1`, `other2`). Primer and ballot read only `shared`.
+- `shared`, colours that two or more parts use: `label`, `faint`, `idle`, `action`, `dirty`, `churn`, `muted`, `lit`, `prompt`, `flash`, `tableLine` (the lines between table rows in replies and in margin, and the bottom line of reply tables), `ref` (the colour of a ref link in a reply), `file` (the colour of a file link in a reply), `web` (the colour of a web link in a reply), `memory` (a link to a memory file), `note` (a link to a note), `pane` (the background of margin, Primer and Settings), `background` (the terminal's background), `text` and `bold` (plain and bold text that has no colour of its own), and the table `agents` with the colours of agent names (`general`, `reviewer`, `investigator`, `builder`, `other1`, `other2`). Primer and ballot read only `shared`.
 - `hud`, the status line: `rampLow`, `rampHigh`, `rampHot`, `track`, `note`, `cwdLow`, `cwdHigh`, `profile`, `version`, `divider`, `sweep`, `model`, `skill`, `thinking`, `clock`, `session`, `remote`. `rampHot` also colours the horns on folio's start card.
 - `margin`: `compacted`, `latest`, `ahead`, `behind`, `card`, `hairline`, `faded`, and four tables: `pill` (`green`, `gray`, `purple`, `red`, `yellow`, `blue`, `cyan`), `types` (`feat`, `fix`, `refactor`, `perf`, `docs`, `test`; these also colour the branch prefix in the status line), `status` (`M`, `A`, `D`, `U`, `R`, `C`, `?`) and `usage` (`systemTools`, `skills`).
 
@@ -647,11 +647,11 @@ claudzilla's colours follow the theme you pick in `/theme` or `/config`. Each st
 1. The default colours, made for a dark terminal.
 2. `~/.claude/palettes/dark.json` for a built-in Dark theme, or `light.json` for a built-in Light theme and for a custom theme based on one.
 3. A custom theme's own `claude` colour for the model name, and its `promptBorder` for the folder name.
-4. A black background for claudzilla's own theme.
+4. A black background and light grey text for claudzilla's own theme.
 5. The `palette` key in a custom theme's own file.
 6. The `palette` key in `~/.claude/claudzilla.json`, for every theme.
 
-ANSI themes, and custom themes based on them, keep the terminal's own background whatever the `palette` key says.
+ANSI themes, and custom themes based on them, keep the terminal's own background and text whatever the `palette` key says.
 
 - **Make one for your theme:** add a `palette` key to the theme's own file, with the same tables as the `palette` key in `claudzilla.json`. For example, `~/.claude/themes/mine.json`:
 
@@ -666,9 +666,10 @@ ANSI themes, and custom themes based on them, keep the terminal's own background
 - **After a pick in claudzilla's theme list:** the change reaches every open session that shows claudzilla's theme, status line included, within about 2 seconds. That includes other profiles that share the themes folder.
 - **After a pick in Claude Code's own list or `/config`:** the change applies only to its own session, and other open sessions keep the theme they show until they restart.
 - **Terminal background:** `shared.background` takes `#rrggbb` or `transparent`. It is pure black for claudzilla, `#1c1c1c` for Dark and `#ffffff` for Light and custom themes based on it. The colour-blind versions of Dark and Light have the same backgrounds. ANSI themes, `auto` and plugin themes keep your terminal's own, as does a custom Dark theme unless its `palette` sets one.
-- **Keep your own background:** put `{"palette":{"shared":{"background":"transparent"}}}` in `~/.claude/claudzilla.json`.
+- **Text colour:** `shared.text` colours plain text and `shared.bold` bold text, wherever nothing else gives it a colour. claudzilla and Dark use `#cccccc` and `#e7e7e7`; Light, and custom themes based on it, use `#333333` and `#000000`. If a palette sets only `text`, bold takes the same colour. If it sets only `background`, text that would not show on it changes to claudzilla's or Light's pair. Without both, and on your terminal's own background, your terminal's text colours stay. Some terminals pick their own bold colour.
+- **Keep your own background and text:** put `{"palette":{"shared":{"background":"transparent"}}}` in `~/.claude/claudzilla.json`.
 - **If your terminal ignores the background:** it keeps its own dark background, so a Light theme is hard to read. Press Esc in the list to undo it, or pick Dark or claudzilla.
-- **After a crash, a kill or Ctrl+Z,** your shell keeps the theme's background. A normal exit resets it.
+- **After a crash, a kill or Ctrl+Z,** your shell keeps the theme's background and text colours. A normal exit resets them.
 - **Side pane background:** `shared.pane` takes `#rrggbb` or `transparent`, which is the default and shows the terminal's own background. A theme's `composerSidebarBackground` no longer colours margin, Primer and Settings.
 
 #### Make a theme
@@ -682,20 +683,20 @@ Ask Claude for a theme, such as "make me a warm sunset theme". This part is for 
   "name": "sunset",
   "base": "dark",
   "overrides": { "claude": "#f0a070", "promptBorder": "#8a5040" },
-  "palette": { "shared": { "background": "#1a100c", "label": "#d8a080" } }
+  "palette": { "shared": { "background": "#1a100c", "text": "#d6c8c0", "bold": "#f2e6de", "label": "#d8a080" } }
 }
 ```
 
 - **`base`:** `dark` for a dark background, `light` for a light one.
 - **`overrides`:** Claude Code's colours. Its [theme docs](https://code.claude.com/docs/en/terminal-config) list the names.
-- **`palette`:** claudzilla's colours. Use only the table and key names listed under *Examples*, and `#rrggbb` values. `shared.pane` also takes `transparent`, and so does `shared.background` outside a new theme.
+- **`palette`:** claudzilla's colours. Use only the table and key names listed under *Examples*, and `#rrggbb` values. `shared.pane` also takes `transparent`, and so do `shared.background`, `shared.text` and `shared.bold` outside a new theme.
 
 Rules for a new theme:
 
 - **Write one new file,** and change no other theme file.
 - **Not a mod:** a claudzilla theme is this file. A mod's theme colours the desktop and mobile apps, never the terminal.
 - **Pick a free name:** list `themes` first, and take another name if the file exists. `claudzilla`, `Dark` and `Light` are built in. Leave `..`, `.json`, `/`, `\` and `:` out of the name.
-- **Set a background:** put `shared.background` in `palette` as `#rrggbb`.
+- **Set a background and its text:** put `shared.background`, `shared.text` and `shared.bold` in `palette` as `#rrggbb`.
 - **Keep text readable** on that background, in both `overrides` and `palette`.
 - **Leave `themes/claudzilla.json` alone,** because the theme list and live edits rewrite it.
 - **Check the user's own colours:** the `palette` key in `~/.claude/claudzilla.json` wins over every theme. Name the colours there that hide part of the new theme, and leave that key alone.
@@ -709,7 +710,7 @@ To change the theme in use:
 - **`dark` or `light`:** the built-in Dark or Light theme.
 - **Your own theme:** Claude edits that theme's file.
 - **`claudzilla`, Dark or Light:** Claude makes a new theme from those colours and asks you to pick it.
-- **From `claudzilla`:** copy `base` and `overrides` from `~/.claude/claudzilla-themes/claudzilla.json`, and set the background to `#000000`.
+- **From `claudzilla`:** copy `base` and `overrides` from `~/.claude/claudzilla-themes/claudzilla.json`, and set `background` to `#000000`, `text` to `#cccccc` and `bold` to `#e7e7e7`.
 - **From Dark or Light:** use that `base`, and copy `~/.claude/palettes/dark.json` or `light.json` into `palette`.
 
 Sharing, and installs without `core`:

@@ -4,7 +4,7 @@ declare module 'claude-code' {
     primer: {
       open: (opts?: { topic?: string }) => Promise<void>
       setTheme: (text: string) => Promise<{ saved: true } | { refused: string }>
-      paint: (background: string) => Promise<void>
+      paint: (look: { background: string; text: string; bold: string }) => Promise<void>
     }
   }
   interface PluginState {

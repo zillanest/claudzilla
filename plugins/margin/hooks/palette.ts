@@ -5,8 +5,8 @@ import type { EngineInterface } from 'claude-code'
 export const DEFAULTS = {
   shared: {
     label: '#a396d2', faint: '#4f5c68', idle: '#456186', action: '#5d9678', dirty: '#8c7850', churn: '#6e8c6e', muted: '#808286', lit: '#0f1c28', prompt: '#e0a878', flash: '#2f6b45', tableLine: '#263240', ref: '#c8b88a', file: '#6cb6a8', web: '#5b8fd8', memory: '#d08ab0', note: '#b0c46e',
-    // The side panes' and the terminal's background: the two keys that also take transparent.
-    pane: 'transparent', background: 'transparent',
+    // The side panes' background, and the terminal's background, plain text and bold text: the keys that also take transparent.
+    pane: 'transparent', background: 'transparent', text: 'transparent', bold: 'transparent',
     agents: { general: '#e8927c', reviewer: '#d17fcf', investigator: '#b3c46a', builder: '#c8b08a', other1: '#7f9cb0', other2: '#8a8fe0' },
   },
   hud: {
@@ -27,8 +27,12 @@ export type Palette = typeof DEFAULTS
 const isTable = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 const HEX = /^#[0-9a-f]{6}$/i
-const CLAUDZILLA_BG = '#000000'
+const CLAUDZILLA_LOOK = { background: '#000000', text: '#cccccc', bold: '#e7e7e7' }
+const LIGHT_INK = { text: '#333333', bold: '#000000' }
+const CLEARABLE = /^(pane|background|text|bold)$/
 const ANSI = /^(dark|light)-ansi$/
+
+const isLight = (hex: string) => [1, 3, 5].reduce((sum, at) => sum + parseInt(hex.slice(at, at + 2), 16), 0) > 3 * 128
 
 // Overlays raw on a copy of base; ignored names each path that has no default or a value other than #rrggbb.
 export function mergePalette(raw: unknown, base: Palette = DEFAULTS, at = 'palette'): { palette: Palette; ignored: string[] } {
@@ -40,11 +44,22 @@ export function mergePalette(raw: unknown, base: Palette = DEFAULTS, at = 'palet
       const to = path ? `${path}.${key}` : key
       if (!Object.hasOwn(into, key)) ignored.push(to)
       else if (isTable(into[key])) walk(into[key] as Record<string, unknown>, value, to)
-      else if (typeof value === 'string' && (HEX.test(value) || (value === 'transparent' && into === palette.shared && (key === 'pane' || key === 'background')))) into[key] = value
+      else if (typeof value === 'string' && (HEX.test(value) || (value === 'transparent' && into === palette.shared && CLEARABLE.test(key)))) into[key] = value
       else ignored.push(to)
     }
   }
   if (raw !== undefined) walk(palette, raw, at)
+  // Text from a lower layer must stay readable on this layer's background, and bold must fit this layer's text.
+  const { shared } = palette
+  const given = isTable(raw) && isTable(raw.shared) ? raw.shared : {}
+  const sets = (key: 'background' | 'text' | 'bold') => given[key] === shared[key]
+  if (sets('text')) {
+    if (!sets('bold')) shared.bold = 'transparent'
+  } else if (sets('background') && HEX.test(shared.background) && HEX.test(shared.text) && isLight(shared.background) === isLight(shared.text)) {
+    const { text, bold } = isLight(shared.background) ? LIGHT_INK : CLAUDZILLA_LOOK
+    shared.text = text
+    if (!sets('bold')) shared.bold = bold
+  }
   return { palette, ignored }
 }
 
@@ -139,7 +154,7 @@ export async function readPalette($: EngineInterface): Promise<{ palette: Palett
     if (own.base.startsWith('light')) await file('light')
     theme = Object.fromEntries(Object.entries(own.overrides).filter((row): row is [string, string] => typeof row[1] === 'string' && HEX.test(row[1])))
     palette = mergePalette({ hud: { model: theme.claude ?? palette.hud.model, cwdLow: theme.promptBorder ?? palette.hud.cwdLow } }, palette).palette
-    if (shipped) layer({ shared: { background: CLAUDZILLA_BG } }, 'palette.ts')
+    if (shipped) layer({ shared: CLAUDZILLA_LOOK }, 'palette.ts')
     layer(own.palette, source)
   } else if (pick.startsWith('dark')) await file('dark')
   else if (pick.startsWith('light')) await file('light')

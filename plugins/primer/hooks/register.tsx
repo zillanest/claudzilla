@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, fileOfName, labelOf, mergePalette, nameOfText, readPalette, readTheme, themeText } from './palette'
-import { osc, refusal } from './theme'
+import { osc, refusal, type Look } from './theme'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
 
@@ -701,28 +701,28 @@ const findTty = async (run: Run) => {
 }
 const send = (run: Run, code: string, tty: string) => run(['sh', '-c', 'printf "$1" > "$2"', 'sh', code, tty])
 
-const paintWith = async (run: Run, background: string) => {
+const paintWith = async (run: Run, look: Look) => {
   const seq = ++paints
   const stale = () => ending || seq !== paints
   if (!interactive || stale()) return
   try {
     const tty = await findTty(run)
     if (!tty) return
-    writing = writing.then(() => (stale() ? undefined : send(run, osc(background), tty))).catch(() => undefined)
+    writing = writing.then(() => (stale() ? undefined : send(run, osc(look), tty))).catch(() => undefined)
     await writing
   } catch {}
 }
 const resetBackground = async (run: Run) => {
   await writing
   const tty = await findTty(run)
-  if (tty) await send(run, osc(undefined), tty)
+  if (tty) await send(run, osc(), tty)
 }
 
 const applyShared = async ($: EngineInterface) => {
-  const { label, pane, background } = (await readPalette($)).palette.shared
+  const { label, pane, background, text, bold } = (await readPalette($)).palette.shared
   HUD.label = label
   paneFill = pane
-  return background
+  return { background, text, bold }
 }
 // /clear, /resume and /branch reset $.state while the module stays.
 let kept = ''
@@ -734,10 +734,10 @@ const writeShown = async ($: EngineInterface) => {
 // Only a reopen changes a pane's background, and without focus it leaves the keys where they are.
 const refreshPalette = async ($: EngineInterface) => {
   const was = paneFill
-  const background = await applyShared($)
+  const look = await applyShared($)
   $.ui.invalidate('ui.render')
   if (paneFill !== was && (await $.ui.panes()).some(pane => pane.id === PANE && pane.isPlaced)) await $.ui.open({ id: PANE, title: 'Primer', closeOnEscape: true, backgroundColor: paneFill })
-  await paintWith(argv => $.process.run(argv), background)
+  await paintWith(argv => $.process.run(argv), look)
 }
 const raiseLook = async ($: EngineInterface) => {
   const look = (await $.state.get({ plugin: 'primer', key: 'look' } as const)).value ?? 0
@@ -912,7 +912,7 @@ export const register: Register = on => {
       } catch {}
       return { saved: true as const }
     }
-    const paint = (background: string) => paintWith(argv => built.process.run(argv), background)
+    const paint = (look: Look) => paintWith(argv => built.process.run(argv), look)
 
     return { ...built, primer: { open, setTheme, paint } }
   })
@@ -933,12 +933,12 @@ export const register: Register = on => {
     await t.start(traceIo($))
     interactive = e.isInteractive !== false
     ending = false
-    const background = await applyShared($)
+    const look = await applyShared($)
     // A stored value means a module reload, and the config may hold another session's pick.
     const stored = (await $.state.get({ plugin: 'primer', key: 'shown' } as const).catch(() => undefined))?.value
     if (stored) kept = stored
     else await writeShown($).catch(() => undefined)
-    await paintWith(argv => $.process.run(argv), background)
+    await paintWith(argv => $.process.run(argv), look)
     watcher?.cancel()
     watcher = interactive ? $.clock.every(1000, () => void watchTheme($)) : undefined
     if (interactive) void watchTheme($)
