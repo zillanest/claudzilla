@@ -732,7 +732,7 @@ await N.run({
     const r = [N.fs.existsSync(file), await p.send('one'), JSON.parse(N.fs.readFileSync(file, 'utf8')).abox === p.fp]
     await p.answer()
     const x = 'f'.repeat(64), other = await p.b.join('sc', 'second')
-    const pose = (machine) => p.b.h.peers.update({ machine, fp: x, port: 1, sessions: [{ id: 'fake', name: 'notes' }] }, '127.0.0.2', p.b.t.now)
+    const pose = (machine) => p.b.h.peers.update({ machine, fp: x, port: 1, sessions: [{ id: 'fake', name: 'notes' }] }, '127.0.0.1', p.b.t.now)
     pose('ab\u200box')
     const fake = (who = p.b.who) => p.send('two', who, `${x}/fake`)
     // Two at once, as when Claude writes twice in one message
