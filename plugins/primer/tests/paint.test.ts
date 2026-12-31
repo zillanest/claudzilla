@@ -29,7 +29,7 @@ let failSends = 0
 function host(on: Parameters<TestBody>[1], stat: object = { isLink: false, realPath: FILE }) {
   const h = {
     theme: 'custom:claudzilla', codes: [] as string[], shown: [] as unknown[], look: [] as unknown[], writes: [] as string[], moves: [] as string[][], removed: [] as string[],
-    picks: undefined as string | undefined, text: 'ran', mvFails: false, configFails: 0, cleared: false, painted: undefined as { value: unknown } | undefined, saved: [] as unknown[], lookFails: false, panesFail: false, files: {} as Record<string, string>, missing: false, stats: 0, walks: 0, ttyWait: undefined as Promise<void> | undefined, tty: '/dev/pts/7\n', clock: mock.clock(on, { now: 0 }),
+    picks: undefined as string | undefined, text: 'ran', mvFails: false, configFails: 0, cleared: false, painted: undefined as { value: unknown } | undefined, saved: [] as unknown[], lookFails: false, started: false, panesFail: false, files: {} as Record<string, string>, missing: false, stats: 0, walks: 0, ttyWait: undefined as Promise<void> | undefined, tty: '/dev/pts/7\n', clock: mock.clock(on, { now: 0 }),
   }
   const files = h.files
   Object.assign(files, {
@@ -74,7 +74,7 @@ function host(on: Parameters<TestBody>[1], stat: object = { isLink: false, realP
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('command.run', () => (h.theme = h.picks ?? h.theme, h.picks = undefined, { text: h.text }) as any)
   on('ui.panes', () => (h.panesFail ? { deny: 'boom' } : { value: [] }) as any)
-  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.start', (_, e) => (h.started = true, { cwd: e.cwd }))
   on('session.end', () => ({ sessionId: 's' }) as any)
   return h
 }
@@ -413,4 +413,16 @@ test('paint: a tick restores the record after /clear', opts, async ($, on) => {
   h.painted = { value: undefined }
   await h.clock.advance(1000)
   expect(h.saved).toEqual([['11', '10', '5;0']])
+})
+
+test('paint: at start the other plugins do not wait for the terminal lookup', opts, async ($, on) => {
+  const h = host(on)
+  let free = () => {}
+  h.ttyWait = new Promise<void>(done => (free = done))
+  const starting = start($)
+  for (let i = 0; i < 200 && !h.started; i++) await new Promise(done => (globalThis as any).setTimeout(done, 10))
+  const early = h.started
+  free()
+  await starting
+  expect([early, h.codes]).toEqual([true, [SET]])
 })

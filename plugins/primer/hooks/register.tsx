@@ -952,7 +952,6 @@ export const register: Register = on => {
     if (stored) kept = stored
     else await writeShown($).catch(() => undefined)
     ours = (await $.state.get({ plugin: 'primer', key: 'painted' } as const).catch(() => undefined))?.value ?? ours
-    await paintWith(argv => $.process.run(argv), set => keepPainted($, set), look)
     watcher?.cancel()
     watcher = interactive ? $.clock.every(1000, () => void watchTheme($)) : undefined
     if (interactive) void watchTheme($)
@@ -968,8 +967,9 @@ export const register: Register = on => {
       }
     } catch {}
 
-    // Registering takes about 100 ms: the other plugins start meanwhile.
-    const [started] = await Promise.all([next(e), $.tool.register(COMPACT_SPEC).catch(() => undefined)])
+    // Registering and the terminal lookup take about 100 ms each: the other plugins start meanwhile.
+    // Painted first, so a paint one of them asks for is the newer one.
+    const [, started] = await Promise.all([paintWith(argv => $.process.run(argv), set => keepPainted($, set), look), next(e), $.tool.register(COMPACT_SPEC).catch(() => undefined)])
     return started
   })
 
