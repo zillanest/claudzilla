@@ -8,7 +8,7 @@ import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Exposer, Sender, cut, limiter, tooLong } from './conversations.mjs'
-import { Redialer, listen, send } from './transport.mjs'
+import { Redialer, isId, listen, send } from './transport.mjs'
 
 export { send, backoffMs, Redialer } from './transport.mjs'
 
@@ -67,7 +67,7 @@ const MAX_PEERS = 256
 const PEERS_PER_ADDRESS = 8
 const PEER_TTL = 10_000
 
-const named = (sessions) => sessions.filter((s) => typeof s?.id === 'string' && s.id).map((s) => ({ id: s.id, name: cut(s.name) }))
+const named = (sessions) => sessions.filter((s) => isId(s?.id)).map((s) => ({ id: s.id, name: cut(s.name) }))
 
 export function encodeAnnounce({ machine, fp, port, sessions }) {
   const ann = { v: 1, app: 'envoy', machine: cut(machine), fp, port, sessions: named(sessions) }

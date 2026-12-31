@@ -15,18 +15,19 @@ const fingerprint = (der) => createHash('sha256').update(der).digest('hex')
 export const plainAddress = (address = '') => address.replace(/^::ffff:/i, '')
 
 const str = (v, max = MAX_LINE) => typeof v === 'string' && v.length <= max
-const id = (v) => str(v, 128) && v !== ''
+// Ids reach text Claude reads, so none can hold words
+export const isId = (v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)
 
 const FROM_SENDER = {
-  hello: (f) => id(f.exposure) && str(f.machine),
-  msg: (f) => id(f.id) && str(f.text) && typeof f.reopen === 'boolean' && id(f.session?.id) && str(f.session.name),
-  end: (f) => id(f.exposure) && f.by === 'sender',
+  hello: (f) => isId(f.exposure) && str(f.machine),
+  msg: (f) => isId(f.id) && str(f.text) && typeof f.reopen === 'boolean' && isId(f.session?.id) && str(f.session.name),
+  end: (f) => isId(f.exposure) && f.by === 'sender',
 }
 const FROM_EXPOSER = {
-  ack: (f) => id(f.id) && ['waiting', 'delivered', 'ended', 'blocked', 'rate-limited', 'too-long', 'dropped'].includes(f.status),
-  state: (f) => id(f.exposure) && ['accepted', 'declined', 'blocked', 'unexposed'].includes(f.state) && str(f.reason),
-  end: (f) => id(f.exposure) && f.by === 'exposer',
-  reply: (f) => id(f.id) && id(f.to) && str(f.text) && str(f.from?.name),
+  ack: (f) => isId(f.id) && ['waiting', 'delivered', 'ended', 'blocked', 'rate-limited', 'too-long', 'dropped'].includes(f.status),
+  state: (f) => isId(f.exposure) && ['accepted', 'declined', 'blocked', 'unexposed'].includes(f.state) && str(f.reason),
+  end: (f) => isId(f.exposure) && f.by === 'exposer',
+  reply: (f) => isId(f.id) && isId(f.to) && str(f.text) && str(f.from?.name),
 }
 
 // Calls `onFrame` per known frame; anything else destroys the socket
