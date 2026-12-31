@@ -1156,6 +1156,10 @@ rm -f "$CLAUDE_CONFIG_DIR/claudzilla.json"
 C=$(repo); git -C "$C" switch -q -c feat/c; cd "$C"
 new_session; hook UserPromptSubmit prompt=go >/dev/null
 check "config: no files keeps push gate" denied "$(sh_ 'git push')"
+for v in $'git commit -m "$(printf \'fix: a\n\ncase handling in the parser\')" && git push' \
+  $'git commit -m "$(printf \'fix: x\n\ncase x in y\')" && git push --force' "x=\"\$(rg '(case \\w+ in |foo)' src)\"; git reset --hard HEAD~1"; do
+  out=$(sh_ "$v"); check "case: quoted text keeps the gate, ${v//$'\n'/ }" has "$out" '"permissionDecision":"'
+done
 mcfg '{"rulesGuard":{"rules":{"pushVerify":"off"}}}'
 check "config: machine off disables push gate" silent sh_ 'git push'
 rcfg "$C" "" '{"rulesGuard":{"rules":{"pushVerify":"deny"}}}'
@@ -1164,6 +1168,9 @@ rcfg "$C" ".local" '{"rulesGuard":{"rules":{"pushVerify":"remind"}}}'
 check "config: local remind beats repo deny" reminded "$(sh_ 'git push')"
 O=$(repo); rcfg "$O" "" '{"rulesGuard":{"rules":{"pushVerify":"off"}}}'
 check "config: cd into other repo uses its config" silent sh_ "cd $O && git push"
+for v in "(case x in a) cd $O ;; esac)" "(case x in (a) cd $O;; esac)" $'(case x in\n  a) :;;\n  b|x) cd '"$O"$';;\nesac)' "(case x in a) :;; esac; cd $O)" "(cd $O && echo do case x in y)" "(cd $O && case x in esac)" "echo \"\$(grep -c 'case x in' f)\""; do
+  check "case: a cd stays in its subshell, ${v//$'\n'/ }" reminded "$(sh_ "$v; git push")"
+done
 rm -f "$C/.claude/"*.json "$CLAUDE_CONFIG_DIR/claudzilla.json"
 git switch -q main
 git config claudzilla.allowMain true
