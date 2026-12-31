@@ -158,11 +158,13 @@ export async function collect($: EngineInterface, chatOf: (sid: string) => Chat,
     })) ?? true
   const isSilent = command !== undefined && (await isSilentCommand($, configDir, command))
 
+  // git takes seconds: an older cost would lower the baseline a session end has moved
+  const cost = login.api && usage ? (await from('usage', fail, () => $.session.usage()))?.cost?.usd : undefined
+
   // the ledger counts cost by session id, so a /clear in between must stop here
   if ((await $.session.id()) !== sid) return undefined
   if (login.api) {
     const spend = await from('ledger', fail, async () => {
-      const cost = usage?.cost?.usd
       // no cost means no sid: the ledger is only read, or the next tick counts the whole session again
       const ledger = await ledgerTick($, configDir, cost === undefined ? '' : sid, cost ?? 0, nowSec)
       // ledgerTick answers undefined instead of throwing

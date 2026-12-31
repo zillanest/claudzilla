@@ -25,7 +25,7 @@ function world(on: On, opts: { command?: string; usage?: unknown; fail?: string[
     usage: (opts.usage ?? SUBSCRIPTION_USAGE) as any,
     drawn: '',
     transcriptStats: 0,
-    onGit: () => {},
+    onGit: (() => {}) as () => unknown,
     mounts: 0,
   }
   on('env.get', (_, e: any) => ({ value: ({ CLAUDE_CONFIG_DIR: '/cfg', HOME: '/home/u', TMPDIR: '/t', ...opts.env } as Record<string, string>)[e.name] }) as any)
@@ -46,11 +46,11 @@ function world(on: On, opts: { command?: string; usage?: unknown; fail?: string[
     if (opts.fail?.includes('settings')) throw new Error('boom')
     return { value: opts.command === undefined ? {} : { statusLine: { type: 'command', command: opts.command } } } as any
   })
-  on('process.run', (_, e: any) => {
+  on('process.run', async (_, e: any) => {
     w.runs.push(e.argv)
     if (e.argv[0] === 'git') {
       if (opts.fail?.includes('git')) throw new Error('boom')
-      w.onGit()
+      await w.onGit()
       return ran(0, '# branch.head main\n') as any
     }
     if (e.argv[2]?.includes('claudzilla-rules-')) return ran(0, '/state') as any
@@ -556,4 +556,46 @@ test('after /clear the kept line does not cover a command that prints', async ($
   w.sid = '99999999-0000'
   state.isEmpty = true
   expect(await draw($, w)).toBe('')
+})
+
+const SPENT = { startedAt: NOW, context: { window: 200000 }, rateLimits: [], cost: { usd: 1 } }
+const spent = (w: ReturnType<typeof world>) => Number(/^slot\t\d+\t(.*)$/m.exec(w.files['/cfg/claudzilla-spend.tsv']!)?.[1] ?? 0)
+const end = ($: any, w: ReturnType<typeof world>) => $.session.end({ reason: 'prompt_input_exit', sessionId: w.sid, resume: { id: w.sid } })
+
+test('the session end counts the spend since the last tick, once', async ($, on) => {
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  const w = world(on, { usage: SPENT, env: { ANTHROPIC_API_KEY: 'k' } })
+  await begin($, w)
+  w.usage = { ...SPENT, cost: { usd: 3 } }
+  await end($, w)
+  expect(spent(w)).toBe(2)
+  await end($, w)
+  expect(spent(w)).toBe(2)
+})
+
+test('a gather in flight at the session end does not count the spend again', async ($, on) => {
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  const w = world(on, { usage: SPENT, env: { ANTHROPIC_API_KEY: 'k' } })
+  await begin($, w)
+  let release = () => {}
+  w.onGit = () => new Promise<void>(done => (release = done))
+  await $.turn.complete({ turnId: 't', reason: 'answer', answer: '' } as any)
+  await w.clock.settle()
+  w.usage = { ...SPENT, cost: { usd: 3 } }
+  await end($, w)
+  w.onGit = () => {}
+  release()
+  await w.clock.settle()
+  expect(spent(w)).toBe(2)
+  await $.turn.complete({ turnId: 't', reason: 'answer', answer: '' } as any)
+  await w.clock.settle()
+  expect(spent(w)).toBe(2)
+})
+
+test('a subscription session end writes no ledger', async ($, on) => {
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  const w = world(on)
+  await begin($, w)
+  await end($, w)
+  expect(w.files['/cfg/claudzilla-spend.tsv']).toBeUndefined()
 })

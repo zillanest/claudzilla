@@ -5,6 +5,7 @@ import type { View } from '../types'
 import { collect, type Chat, type Data } from './collect'
 import { drawStatusLine, type HudState } from './draw'
 import { effortFromWelcome, sanitize } from './gather'
+import { ledgerTick } from './ledger'
 import { SWITCH_COMMANDS, SWITCH_WAITS, type Palette } from './palette'
 import { privateDir, traceChange, writeAccountFile, writeSessionFile, writeSilentCommand } from './state-files'
 import { tracer } from './trace'
@@ -116,6 +117,12 @@ function gather($: EngineInterface): void {
     })
 }
 
+// the spend since the last tick; a gather in flight reads the cost again before its own tick, so the two count it once
+async function lastTick($: EngineInterface, configDir: string, sid: string): Promise<void> {
+  const cost = (await $.session.usage()).cost?.usd
+  if (cost !== undefined) await ledgerTick($, configDir, sid, cost, Math.floor((await $.clock.now()) / 1000))
+}
+
 async function seen($: EngineInterface, set: (c: Chat, nowMs: number) => void): Promise<void> {
   if (!interactive) return
   try {
@@ -144,6 +151,12 @@ export const register: Register = on => {
     })
     gather($)
     return started
+  })
+
+  on('session.end', async ($, e, next) => {
+    // no gather here: the exit has one short time bound for every hook
+    if (interactive && data?.hud.login) await lastTick($, data.configDir, e.sessionId).catch(err => note('end', err))
+    return next(e)
   })
 
   on('state.set', { plugin: 'primer', key: 'look' }, async ($, e, next) => {
