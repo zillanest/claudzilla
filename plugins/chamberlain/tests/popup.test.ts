@@ -157,7 +157,7 @@ test('popup: a move previews the pick and paints its background, and the mark st
   await h.open()
   await h.move('Light')
   await h.ui.redraw()
-  expect(JSON.parse(h.files[FILE]!)).toEqual({ name: 'claudzilla · Light', base: 'light', overrides: {} })
+  expect(JSON.parse(h.files[FILE]!)).toEqual({ name: 'claudzilla · Light', base: 'light', overrides: { suggestion: '#b24c33' } })
   expect(h.paints).toEqual(['#ffffff'])
   expect((await h.rows())[0]!.label).toBe('✓ claudzilla')
 })

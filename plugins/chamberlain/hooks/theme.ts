@@ -39,8 +39,9 @@ export async function entriesOf($: EngineInterface): Promise<ThemeEntry[]> {
     .sort()
   const out = [
     await entryOf($, 'claudzilla', `${dir}/claudzilla-themes/claudzilla.json`),
-    { label: 'Dark', pick: { base: 'dark', overrides: {} } },
-    { label: 'Light', pick: { base: 'light', overrides: {} } },
+    // Claude Code draws its pane bar and picker rows in `suggestion`: each theme's own `claude`, not the default purple.
+    { label: 'Dark', pick: { base: 'dark', overrides: { suggestion: '#d77757' } } },
+    { label: 'Light', pick: { base: 'light', overrides: { suggestion: '#b24c33' } } },
   ]
   for (const name of own) out.push(await entryOf($, labelOf(name)!, `${dir}/themes/${name}`))
   return out
