@@ -1312,6 +1312,12 @@ three ""; check_eq "session line: a command that names no notes folder leaves it
 three ""; check_eq "session line: a shell append moves it to the end" "${BODY3%$'\n'}- four"$'\n\n'"$A" "$(shell PostToolUse 'echo "- four" >> .claude/notes/plan.md')"
 three ""; check_eq "session line: a shell rewrite without it adds it" "new"$'\n\n'"$A" "$(shell PostToolUse 'echo new > .claude/notes/plan.md')"
 three ""; check_eq "session line: another session's line from the same time stays" "$BODY3${LEFT/old · 01234567/b · 89abcdef}" "$(shell PostToolUse "perl -pi -e 's/old · 01234567/b · 89abcdef/' .claude/notes/plan.md")"
+three ""; DURING='printf -- "x\n\n---\n\n*Session: b · 89abcdef*\\\\\n*Updated: 01:28 27-12-2026*\n" > .claude/notes/new.md' shell PostToolUse 'perl -pi -e s/two/2/ .claude/notes/*.md' >/dev/null
+check_eq "session line: another session's new note keeps its line" 1 "$(grep -c 89abcdef "${FN%/*}/new.md")"
+rm "${FN%/*}/new.md"
+three ""; shell PostToolUse 'cp .claude/notes/plan.md .claude/notes/copy.md' >/dev/null
+check_eq "session line: a copied note gets this session's line" 1 "$(grep -c claudzilla-a "${FN%/*}/copy.md")"
+rm "${FN%/*}/copy.md"
 printf 'mine\n' > "$FN"; check_eq "session line: a shell edit of a note without one adds none" ours "$(shell PostToolUse 'echo ours > .claude/notes/plan.md')"
 three ""; mkdir "$FN.d.md"; ln -s "$FN" "${FN%/*}/a.md"; check_eq "session line: a folder and a link beside the note stop nothing" "$NEW3$A" "$(shell PostToolUse)"
 rm -r "$FN.d.md" "${FN%/*}/a.md"
