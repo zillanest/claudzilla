@@ -516,7 +516,7 @@ The [ballot README](https://github.com/zillanest/claudzilla/blob/main/plugins/ba
 ### Other plugins
 <!-- topic: plugins -->
 
-If you installed them, five more plugins also run.
+If you installed them, six more plugins also run.
 
 **folio** draws the reply's frame and divider lines at your chat's width, so they never wrap, and links file paths to the margin. It also draws the card a new chat starts with: claudzilla's logo, the claudzilla and Claude Code versions, the model and plan, and the last ask you typed in this folder, or the folder when `hideLastAsk` is `true`.
 
@@ -525,6 +525,8 @@ If you installed them, five more plugins also run.
 **ledger** pauses Claude's first edit of a file that another live session edited in the last 30 minutes, and tells that session.
 
 **envoy** lets Claude sessions on different machines in your local network message each other. It is an experiment, off by default: run `/claudzilla experimental envoy on` on both machines and start a new session. Then type `/envoy on` on both and `/envoy expose` in the session you want to reach. The first message from a machine asks you to Decline, Accept or Block it. After Accept, that machine's messages reach Claude without asking, and Claude can answer with details of your project without asking you first, so accept only machines you trust. The [envoy README](https://github.com/zillanest/claudzilla/blob/main/plugins/envoy/README.md) has the commands and limits.
+
+**gloss** adds best-practice terms to a `/sharpen` task. Type `/sharpen <task>`, and Opus writes 5 to 10 terms that go out with your task in one message.
 
 **chamberlain** opens the settings pane. Press alt+s, click the Settings button on the margin rail's top row, or type `/claudzilla-settings`. The pane docks in the side panel beside the chat until you press Escape, twice if you clicked the list. It lists every claudzilla setting with all its choices on the row. The arrow keys work as soon as it opens: up and down move, left and right change and save a value. A click on a choice saves it too. A pane edit never writes a committed file: a value shared with your project goes to `.claude/claudzilla.local.json`, and a default for all projects goes to `~/.claude/claudzilla.json`. `allowMain` is the exception: it is meant for one repo, so turning it on writes `.claude/claudzilla.local.json`. Lists, such as the guard's word lists, stay file edits. Each experimental row shows its stage: `new` in its first release, `trial` while it is off by default, and `proven` once it is on by default. A pane too narrow for every row's choices drops the stage words from the list, and the row's detail still shows its stage. Its `theme` row, under APPEARANCE, picks a theme (`/claudzilla customize`).
 
@@ -938,6 +940,7 @@ Type a word or command at the prompt and press **Enter**. Items marked "if insta
 | `/claudzilla cost [session-id]` | show what this session or one session cost |
 | `/claudzilla doctor [fix]` | check that every part runs your clone's version; `fix` lets Claude apply the fixes once you say yes |
 | `/claudzilla experimental [<id> on\|off]` | open the Settings pane on the feature's row, or on the list without an id |
+| `/sharpen <task>` (if installed) | ask Opus for 5 to 10 best-practice terms, then send your task with them |
 | `/rule-review` | count how often each claudzilla rule slipped |
 | `/margin` | open or close the margin (if installed) |
 | `/margin-overview`, `-history`, `-explorer`, `-git`, `-usage`, `-notes`, `-memory` | margin: that tab |
@@ -975,7 +978,7 @@ cd ~/claudzilla && git pull && ./install.sh
 
 #### Add or remove parts
 
-Run `~/claudzilla/install.sh --add margin` to add a part, or `--remove margin` to take it out. The [README](https://github.com/zillanest/claudzilla/blob/main/README.md#install) lists the other flags, such as `--full`, `--custom` and `--yes`. The parts are `hud` (the status line), `rtk`, `caveman`, `ponytail`, `folio`, `margin`, `ballot`, `chamberlain` (the settings pane), `herald`, `byline`, `ledger` and `envoy`.
+Run `~/claudzilla/install.sh --add margin` to add a part, or `--remove margin` to take it out. The [README](https://github.com/zillanest/claudzilla/blob/main/README.md#install) lists the other flags, such as `--full`, `--custom` and `--yes`. The parts are `hud` (the status line), `rtk`, `caveman`, `ponytail`, `folio`, `margin`, `ballot`, `chamberlain` (the settings pane), `herald`, `byline`, `ledger`, `envoy` and `gloss`.
 
 #### Uninstall
 
@@ -992,7 +995,7 @@ It asks first, then removes claudzilla's links, settings entries, keys and plugi
 - Run `/help` to list Claude Code's commands, or `/doctor` to check your Claude Code setup.
 - Report a claudzilla problem or ask a question in [claudzilla's GitHub issues](https://github.com/zillanest/claudzilla/issues).
 - Read every claudzilla setting in [CONFIGURATION.md](https://github.com/zillanest/claudzilla/blob/main/CONFIGURATION.md).
-- Read each plugin's README: [margin](https://github.com/zillanest/claudzilla/blob/main/plugins/margin/README.md), [ballot](https://github.com/zillanest/claudzilla/blob/main/plugins/ballot/README.md), [chamberlain](https://github.com/zillanest/claudzilla/blob/main/plugins/chamberlain/README.md), [folio](https://github.com/zillanest/claudzilla/blob/main/plugins/folio/README.md), [byline](https://github.com/zillanest/claudzilla/blob/main/plugins/byline/README.md), [primer](https://github.com/zillanest/claudzilla/blob/main/plugins/primer/README.md), [herald](https://github.com/zillanest/claudzilla/blob/main/plugins/herald/README.md), [ledger](https://github.com/zillanest/claudzilla/blob/main/plugins/ledger/README.md), [envoy](https://github.com/zillanest/claudzilla/blob/main/plugins/envoy/README.md), [colophon](https://github.com/zillanest/claudzilla/blob/main/plugins/colophon/README.md).
+- Read each plugin's README: [margin](https://github.com/zillanest/claudzilla/blob/main/plugins/margin/README.md), [ballot](https://github.com/zillanest/claudzilla/blob/main/plugins/ballot/README.md), [chamberlain](https://github.com/zillanest/claudzilla/blob/main/plugins/chamberlain/README.md), [folio](https://github.com/zillanest/claudzilla/blob/main/plugins/folio/README.md), [byline](https://github.com/zillanest/claudzilla/blob/main/plugins/byline/README.md), [primer](https://github.com/zillanest/claudzilla/blob/main/plugins/primer/README.md), [herald](https://github.com/zillanest/claudzilla/blob/main/plugins/herald/README.md), [ledger](https://github.com/zillanest/claudzilla/blob/main/plugins/ledger/README.md), [envoy](https://github.com/zillanest/claudzilla/blob/main/plugins/envoy/README.md), [colophon](https://github.com/zillanest/claudzilla/blob/main/plugins/colophon/README.md), [gloss](https://github.com/zillanest/claudzilla/blob/main/plugins/gloss/README.md).
 - Learn Claude Code itself in [Claude Code's docs](https://code.claude.com/docs/en/overview).
 - claudzilla is built on [caveman](https://github.com/JuliusBrussee/caveman), [ponytail](https://github.com/DietrichGebert/ponytail), [superpowers](https://github.com/obra/superpowers) and [rtk](https://github.com/rtk-ai/rtk).
 
@@ -1093,6 +1096,8 @@ Every part of claudzilla is a creature with a name. Most come from the print sho
   - **Habit:** in the fullscreen layout, finished tool calls fold into rows such as `◼ Ran (1 command)`, strung along a `│` rail.
   - **Habit:** it lays a change out as two cards, Before and After, and greets each new chat with a card that recalls the last thing you asked in that folder.
   - **First seen:** v1.0, then called response-dividers.
+- **gloss:** a scribe who adds notes to your task. Type `/sharpen <task>`, and it asks Opus for 5 to 10 best-practice terms, then sends them with your task.
+  - **First seen:** v1.14.
 - **herald:** a messenger who rides through the toasts. It cries the news: an update on its way, usage limits passing 50, 75 and 90%, and the moment to compact.
   - **Habit:** every 15 minutes it rides out to check for a new release, so a session left open still hears the news.
   - **Habit:** on a long chat with an hour-long prompt cache, when you step away and the cache is about to go cold, it puts `/claudzilla compact` in the empty prompt.

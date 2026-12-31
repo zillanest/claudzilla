@@ -26,6 +26,7 @@
   "byline": { "plugins": ["byline@claudzilla"] },
   "ledger": { "plugins": ["ledger@claudzilla"] },
   "envoy": { "plugins": ["envoy@claudzilla"] },
+  "gloss": { "plugins": ["gloss@claudzilla"] },
   "primer": { "plugins": ["primer@claudzilla"], "links": ["hooks/claudzilla-update.sh", "skills/claudzilla-report", "skills/claudzilla-compact", "skills/claudzilla-tour", "palettes/dark.json", "palettes/light.json", "claudzilla-themes"], "copies": ["themes/claudzilla.json"], "hooks": ["claudzilla-update.sh"] },
   "chamberlain": { "plugins": ["chamberlain@claudzilla"] }
 }
