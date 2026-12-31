@@ -529,3 +529,31 @@ test('follow: a look change refreshes', { plugins: [primer] }, async ($, on) => 
   await w.clock.settle()
   expect((await raw($, w)).includes('\x1b[38;2;181;83;47mOpus 5.6')).toBe(true)
 })
+
+// /clear empties $.state and moves to a new session id
+function clearable(on: On) {
+  const s = { isEmpty: false }
+  on('state.get', { plugin: 'colophon' }, async (_, e, next) => (s.isEmpty ? ({ value: { value: undefined, version: 0 } } as any) : next(e)))
+  return s
+}
+
+test('the last line stays up after /clear until the next gather', async ($, on) => {
+  const state = clearable(on)
+  const w = world(on)
+  await begin($, w)
+  w.sid = '99999999-0000'
+  state.isEmpty = true
+  expect(await draw($, w)).toContain('Opus 5.6')
+})
+
+test('after /clear the kept line does not cover a command that prints', async ($, on) => {
+  const state = clearable(on)
+  const w = world(on, { command: 'mine' })
+  await begin($, w)
+  await draw($, w, 'my line')
+  await w.clock.advance(2000)
+  await run($, w, 'x')
+  w.sid = '99999999-0000'
+  state.isEmpty = true
+  expect(await draw($, w)).toBe('')
+})
