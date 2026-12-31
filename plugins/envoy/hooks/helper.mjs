@@ -30,6 +30,7 @@ export function paths(env = process.env, platform = process.platform, uid = proc
     log: join(state, 'helper.log'),
     identity: join(state, 'identity'),
     lastSeen: join(state, 'last-seen.json'),
+    lastWritten: join(state, 'last-written.json'),
   }
 }
 
@@ -117,6 +118,8 @@ const ANNOUNCE_MS = 3000
 const REJOIN_MS = 30_000
 const MODAL_MS = 300_000
 const MAX_SEEN = 256
+const MAX_POSED = 4096
+const REFUSE_MS = 5000
 const ACK_MS = 5000
 const NOTES_PER_MINUTE = 60
 
@@ -194,7 +197,7 @@ function lastSeen(file) {
       names.set(seenKey(machine), fp)
       if (names.size > MAX_SEEN) names.delete(names.keys().next().value)
       const temp = `${file}.${randomUUID()}`
-      // The Accept already happened; only the next warning is lost
+      // The Accept or the send already happened; only the next warning is lost
       try {
         writeFileSync(temp, JSON.stringify(Object.fromEntries(names)), { mode: 0o600 })
         renameSync(temp, file)
@@ -281,7 +284,9 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
   let tlsPort = firstPort
   const sessions = new Map()
   const peers = new PeerTable()
-  let fp, identity, tls, server, multicast, stopIdle, stopAnnounce, stopTick, seen, closing, done
+  // Fingerprint to the taken name it was listed under, as it can announce another name before the send
+  const posed = new Map()
+  let fp, identity, tls, server, multicast, stopIdle, stopAnnounce, stopTick, seen, written, closing, done
   const closed = new Promise((resolve) => { done = resolve })
 
   const exposed = () => [...sessions.values()].filter((s) => s.exposure)
@@ -539,12 +544,33 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
     return { status: sender.get(to) ? 'offline' : 'unknown-peer' }
   }
 
+  const taken = (machine, own) => ![undefined, own].includes(written.get(machine))
+  const listed = () => {
+    const live = peers.live(now())
+    for (const peer of live) {
+      if (!taken(peer.machine, peer.fp)) continue
+      posed.delete(peer.fp)
+      posed.set(peer.fp, peer.machine)
+      if (posed.size > MAX_POSED) posed.delete(posed.keys().next().value)
+    }
+    return live
+  }
+
   const write = async (session, to, text) => {
     const { target, status } = lookup(to)
     if (!target) return { status }
     if (tooLong(text)) return { status: 'too-long' }
     const key = `${target.fp}/${target.exposure}`
     if (sender.plan(key).blocked) return { status: 'blocked' }
+    // Refused for a while, so a second call in the same message fails too and Claude asks the user
+    const { warned } = sessions.get(session)
+    const refused = [target.machine, posed.get(target.fp) ?? target.machine].some((name) => {
+      if (!taken(name, target.fp)) return false
+      const mark = `${target.fp}/${seenKey(name)}`
+      if (!warned.has(mark)) warned.set(mark, now())
+      return now() - warned.get(mark) < REFUSE_MS
+    })
+    if (refused) return { status: 'new-fingerprint', peer: key }
     const link = linkTo(key)
     const ends = sender.get(key)?.ends
     const up = await link.dial()
@@ -571,6 +597,7 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
       if (!link.conn?.write({ t: 'msg', id, text, reopen, session: { id: session, name: sessions.get(session).name } })) return finish('offline')
       // Recorded only once written; no answer can be read before this runs
       sender.sent(key, target, session)
+      if (written.get(target.machine) !== target.fp) written.set(target.machine, target.fp)
     })
   }
 
@@ -606,7 +633,7 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
     if (typeof session !== 'string' || !session || typeof secret !== 'string' || !secret) throw new HttpError(403, 'forbidden')
     let s = sessions.get(session)
     if (s && !timingSafeEqual(digest(secret), s.secret)) throw new HttpError(403, 'forbidden')
-    if (!s) sessions.set(session, s = { secret: digest(secret), name: '', exposure: null, seq: now(), events: [], cancel: () => {} })
+    if (!s) sessions.set(session, s = { secret: digest(secret), name: '', exposure: null, seq: now(), events: [], warned: new Map(), cancel: () => {} })
     if (typeof name === 'string') s.name = name
     s.cancel()
     s.cancel = clock.after(SILENT_MS, () => drop(session).catch(log))
@@ -631,7 +658,7 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
   const routes = {
     'GET /health': () => ({ pid: process.pid, version: VERSION, fp, tlsPort, exposures: exposed().length, multicast: multicast.error }),
     'GET /peers': () => ({
-      peers: peers.live(now()).map((peer) => ({
+      peers: listed().map((peer) => ({
         fp: peer.fp,
         machine: peer.machine,
         addr: peer.address,
@@ -648,7 +675,7 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
       const s = authed(body)
       const exposure = s.exposure ||= randomUUID()
       await sync()
-      return { exposure, ...(multicast.error && { error: multicast.error }) }
+      return { exposure, fp, ...(multicast.error && { error: multicast.error }) }
     },
     'POST /hide': async (body) => {
       const s = authed(body)
@@ -721,6 +748,8 @@ export async function serve({ env = process.env, paths: p = paths(env), now = Da
     identity = ensureIdentity(p.state)
     fp = identity.fingerprint
     seen = lastSeen(p.lastSeen)
+    // Apart from `seen`: a send must not silence the Accept window's warning
+    written = lastSeen(p.lastWritten)
     multicast = await joinGroup(env.CLAUDZILLA_ENVOY_MCAST || MCAST, clock, (msg, from) => {
       const ann = parseAnnounce(msg)
       if (ann && ann.fp !== fp) peers.update(ann, from.address, now())

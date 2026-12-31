@@ -724,6 +724,30 @@ await N.run({
     await p.close()
     return r
   },
+  async newFingerprint() {
+    const p = await N.pair()
+    const file = p.b.paths.lastWritten
+    const r = [N.fs.existsSync(file), await p.send('one'), JSON.parse(N.fs.readFileSync(file, 'utf8')).abox === p.fp]
+    await p.answer()
+    const x = 'f'.repeat(64), other = await p.b.join('sc', 'second')
+    const pose = (machine) => p.b.h.peers.update({ machine, fp: x, port: 1, sessions: [{ id: 'fake', name: 'notes' }] }, '127.0.0.2', p.b.t.now)
+    pose('ab\u200box')
+    const fake = (who = p.b.who) => p.send('two', who, `${x}/fake`)
+    // Two at once, as when Claude writes twice in one message
+    r.push(...await Promise.all([fake(), fake()]))
+    pose('a\u2060box')
+    p.b.t.now += 5000
+    pose('a\u2060box')
+    r.push(await fake(), await fake(other), await p.send('three'))
+    pose('new-box')
+    r.push(await fake(await p.b.join('sd', 'third')))
+    pose('abox')
+    await p.b.call('/peers')
+    pose('new-box')
+    r.push(await fake(await p.b.join('se', 'fourth')))
+    await p.close()
+    return r
+  },
   async twinId() {
     const p = await N.pair()
     await p.send('one')
@@ -1282,6 +1306,8 @@ check_eq "tls: a failed write leaves the record as it was" '["offline","ended"]'
 check_eq "tls: a second End on an ended record cancels a dialling send" '["cancelled",1]' "$(res endTwice)"
 check_eq "tls: End in one of two writing sessions tells the other" '[[],["here"]]' "$(res endOfTwo)"
 check_eq "tls: a rate-limited message leaves the record as before the send" '["rate-limited",["declined"],"rate-limited",["declined"]]' "$(res firstLimited)"
+check_eq "tls: a known name with a new fingerprint is refused for 5 s in each session, also once listed under that name, a first contact is not" '[false,"waiting",true,"new-fingerprint","new-fingerprint","offline","new-fingerprint","delivered","offline","new-fingerprint"]' "$(res newFingerprint)"
+check_eq "routes: expose names this machine's fingerprint" true "$(sv "const a = await L.start(); const who = await a.join('s'); out((await a.call('/expose', who))[1].fp === (await a.call('/health'))[1].fp); await a.h.close()")"
 check_eq "tls: a bare id a record holds under another fingerprint is ambiguous" '["ambiguous-id"]' "$(res twinId)"
 check_eq "tls: a notice carries the machine name, also once the record is gone" '["abox","abox"]' "$(res noticeName)"
 check_eq "tls: Decline and Block reach the sender, nothing delivered" '["declined","waiting","blocked","blocked",0]' "$(res refuse)"

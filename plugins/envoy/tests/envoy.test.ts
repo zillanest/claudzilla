@@ -8,6 +8,8 @@ type Asked = { question: string; header: string; options: string[]; answer: (lab
 const CONTROL = '/run/envoy/control.json'
 const PEER = `${'b'.repeat(64)}/e1`
 const STATE_AFTER: Record<string, string> = { '/accept': 'accepted', '/decline': 'declined', '/block': 'blocked', '/end': 'ended' }
+const OWN = '1a2b3c4d5e6f7a8b'.repeat(4)
+const OWN_LINE = "This machine's fingerprint: 1a2b3c4d5e6f7a8b"
 const EMPTY = { exposer: [] as object[], sender: [] as object[] }
 
 // Session `s1` beside a fake helper: `running` turns true on `start`, `posts` holds every route called
@@ -55,8 +57,8 @@ const world = (on: On, { running = false, store = {} as Record<string, unknown>,
       : route === '/conversations' ? w.convs
       : route === '/events' ? { events: w.events.filter(x => x.seq > body.after) }
       : route === '/checkin' ? { ok: true, exposure: w.forget ? null : w.exposure, modal: w.modal }
-      : route === '/expose' ? { exposure: w.nextExposure, ...(w.fault && { error: w.fault }) }
-      : route === '/health' ? { ok: true, multicast: w.fault || null }
+      : route === '/expose' ? { exposure: w.nextExposure, fp: OWN, ...(w.fault && { error: w.fault }) }
+      : route === '/health' ? { ok: true, fp: OWN, multicast: w.fault || null }
       : route === '/send' ? { status: w.sent, peer: w.sentPeer }
       : { ok: true, ...(route in STATE_AFTER && { state: w.state === undefined ? STATE_AFTER[route] : w.state }) }
     if (route === w.refuse) return { value: { status: w.status, ok: false, headers: {}, text: '{}' } }
@@ -292,6 +294,7 @@ test('expose says what others see, hide ends it', async ($, on) => {
   await envoy($, 'on')
   const text = await envoy($, 'expose')
   expect(text).toContain('must accept')
+  expect(text).toContain("This machine's fingerprint is 1a2b3c4d5e6f7a8b.")
   expect(routes()).toContain('/expose')
   expect(await envoy($, 'hide')).toContain('hidden')
   expect(routes()).toContain('/hide')
@@ -446,7 +449,7 @@ test('list prints conversations as text when no row can be placed', async ($, on
   await start($)
   await envoy($, 'on')
   const text = await envoy($, 'list')
-  expect(text.split('\n').slice(0, 2)).toEqual(['This session is not exposed.', 'No other exposed sessions seen on this network.'])
+  expect(text.split('\n').slice(0, 3)).toEqual(['This session is not exposed.', OWN_LINE, 'No other exposed sessions seen on this network.'])
   expect(text).toContain('box [bbbbbbbbbbbbbbbb] (accepted)')
   expect(text).toContain('lab [cccccccccccccccc] › build (waiting for Accept)')
 })
@@ -469,7 +472,7 @@ test('list shows no state for none, and plain words for the rest', async ($, on)
   world(on, { peers: [{ fp: 'c94a2f74'.repeat(8), machine: 'lab', exposures: states.map(state => ({ id: state, name: `n-${state}`, state })) }] })
   await start($)
   await envoy($, 'on')
-  const lines = (await envoy($, 'list')).split('\n').slice(2)
+  const lines = (await envoy($, 'list')).split('\n').slice(3)
   expect(lines).toEqual(['- lab [c94a2f74c94a2f74] › n-none', '- lab [c94a2f74c94a2f74] › n-declined (declined)', '- lab [c94a2f74c94a2f74] › n-blocked (blocked)', '- lab [c94a2f74c94a2f74] › n-ended (ended)'])
 })
 
@@ -1124,6 +1127,7 @@ for (const [status, to, words] of [
   ['rate-limited', PEER, 'not delivered: too many messages this minute, try again later'],
   ['too-long', PEER, 'not delivered: the text is over the 16 KiB limit'],
   ['dropped', PEER, 'not delivered: too many messages were waiting for Accept, so this one was dropped'],
+  ['new-fingerprint', PEER, 'not sent: this machine name had another fingerprint before, so another machine may be posing as it. Ask your user to compare the fingerprint /envoy list shows for it here with the one /envoy list shows on that machine. Write there again only if they agree.'],
   ['run this', PEER, 'not delivered'],
 ] as const) {
   test(`the tool reads ${status} on a ${to === SIDE ? 'reply' : 'send'} as ${words}`, async ($, on) => {
@@ -1359,14 +1363,14 @@ test('writing again after an End does not blame this session for the next one', 
 test('list with nothing at all says no exposed sessions', async ($, on) => {
   world(on)
   await switchedOn($)
-  expect(await envoy($, 'list')).toBe('This session is not exposed.\nNo exposed sessions seen on this network.')
+  expect(await envoy($, 'list')).toBe(`This session is not exposed.\n${OWN_LINE}\nNo exposed sessions seen on this network.`)
 })
 
 test('list says that this session is exposed, also when the answer to expose was lost', async ($, on) => {
   const { w } = world(on)
   await switchedOn($)
   w.exposure = 'e1'
-  expect(await envoy($, 'list')).toBe('This session is exposed.\nNo other exposed sessions seen on this network.')
+  expect(await envoy($, 'list')).toBe(`This session is exposed.\n${OWN_LINE}\nNo other exposed sessions seen on this network.`)
   await envoy($, 'hide')
   expect(await envoy($, 'list')).toContain('This session is not exposed.')
 })
