@@ -100,7 +100,7 @@ Both are advice to Claude, not a lock. Accept only machines you trust, above all
 - **Lost answers:** an answer can be lost without a word to the one who answered. This happens when the other side has pressed **End**, or its session has changed, before the answer reaches Claude.
 - **Sleep and hangs:** a message that arrives while your machine sleeps, or while the session hangs for over a minute, can be lost. Its sender may still have read `delivered`.
 - **Waiting for Accept:** at most 20 messages from one machine, and 100 for one exposed session, are held. Past that the oldest is dropped, and only the sender is told.
-- **Connections:** one network address gets at most 8 connections and 5 new requests a minute. Machines behind one address share that limit.
+- **Connections:** one network address gets at most 8 connections, 5 new requests a minute and 3 requests waiting for Accept in one exposed session. Machines behind one address share that limit.
 - **List:** one network address gets at most 8 machines in the list, and the list holds 256.
 - **Flooding:** someone with several addresses can still fill all 32 connection slots, or the list, and keep new machines out. Accepted conversations stay connected.
 - **Notices:** after 30 notices in a minute about one conversation, the rest aren't shown.
