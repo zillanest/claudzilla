@@ -1422,7 +1422,11 @@ function readNotes(dir) {
 // Keeps the notes as they are before a shell command, for signShellEdits after it.
 function keepNotes(d) {
   const dir = noteFolder(d.transcript_path, d.cwd ?? process.cwd());
-  if (dir) writeFileSync(notesBefore(d), JSON.stringify({ dir, notes: readNotes(dir) }));
+  if (!dir) return;
+  const tmp = stateDir(), old = Date.now() - 864e5;
+  // A call that never ran, such as a rejected one, leaves its copy of every note.
+  for (const f of readdirSync(tmp)) if (f.startsWith("notes-")) try { if (statSync(join(tmp, f)).mtimeMs < old) unlinkSync(join(tmp, f)); } catch { /* another session deleted it */ }
+  writeFileSync(notesBefore(d), JSON.stringify({ dir, notes: readNotes(dir) }));
 }
 
 const READERS = new Set(["cat", "head", "tail", "grep", "rg", "ls", "wc", "stat", "diff", "jq", "sed", "find", "less", "file", "cmp", "du", "echo", "test", "["]);
