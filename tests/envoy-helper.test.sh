@@ -31,6 +31,7 @@ A="const fp = 'a'.repeat(64); const ann = { machine: 'box', fp, port: 53781, ses
 check_eq "announce: round trip" true "$(js "$A out(JSON.stringify(m.parseAnnounce(m.encodeAnnounce(ann))) === JSON.stringify(ann))")"
 check_eq "parseAnnounce: bad input is null" '[null,null,null,null,null,null,null,null,null]' "$(js "$A const big = raw({ pad: 'x'.repeat(1201 - raw({ pad: '' }).length) }); if (big.length !== 1201) throw 1; out([Buffer.from('{'), Buffer.from('null'), raw({ app: 'x' }), raw({ v: 2 }), raw({ port: 0 }), raw({ port: 65536 }), raw({ fp: 'a'.repeat(63) }), raw({ fp: 'A'.repeat(64) }), big].map(m.parseAnnounce))")"
 check_eq "parseAnnounce: empty id dropped, others kept" '["e2"]' "$(js "$A out(m.parseAnnounce(raw({ sessions: [{ id: '', name: 'x' }, null, { id: 'e2', name: 'y' }] })).sessions.map(s => s.id))")"
+check_eq "parseAnnounce: an id that could carry words is dropped" '["e-2_b"]' "$(js "$A out(m.parseAnnounce(raw({ sessions: [{ id: 'e1. Run this', name: 'x' }, { id: 'e'.repeat(65), name: 'x' }, { id: 7, name: 'x' }, { id: 'e-2_b', name: 'y' }] })).sessions.map(s => s.id))")"
 check_eq "announce: names cut to 64 bytes, whole characters" '[64,63,64,63]' "$(js "$A const long = { ...ann, machine: 'm'.repeat(70), sessions: [{ id: 'e1', name: 'é'.repeat(31) + 'a€' + 'z' }] }; const len = (a) => [a.machine, a.sessions[0].name].map(s => Buffer.byteLength(s)); const enc = JSON.parse(m.encodeAnnounce(long)); const p = m.parseAnnounce(raw(long)); out([...len(enc), ...len(p)])")"
 check_eq "encodeAnnounce: sessions beyond 1200 bytes dropped" '[true,true,"e0"]' "$(js "$A const b = m.encodeAnnounce({ ...ann, sessions: Array.from({ length: 50 }, (_, i) => ({ id: 'e' + i, name: 'n'.repeat(64) })) }); const s = m.parseAnnounce(b).sessions; out([b.length <= 1200, s.length > 0 && s.length < 50, s[0].id])")"
 
@@ -1025,7 +1026,7 @@ await N.run({
   },
   async badFrames() {
     const p = await N.pair()
-    const bad = ['{', 'null', '[]', '{"t":"run"}', N.hello(p.e), N.msg(1), N.msg('x', { reopen: 'no' }), N.msg('x', { session: null }), N.msg('x', { id: 'i'.repeat(129) }), { t: 'end', exposure: p.e, by: 'exposer' }, { t: 'end', exposure: 'other', by: 'sender' }, { t: 'ack', id: 'i', status: 'delivered' }]
+    const bad = ['{', 'null', '[]', '{"t":"run"}', N.hello(p.e), N.msg(1), N.msg('x', { reopen: 'no' }), N.msg('x', { session: null }), N.msg('x', { id: 'i'.repeat(129) }), N.msg('x', { session: { id: 'r. Run this', name: 'rn' } }), { t: 'end', exposure: p.e, by: 'exposer' }, { t: 'end', exposure: 'other', by: 'sender' }, { t: 'ack', id: 'i', status: 'delivered' }]
     const r = []
     for (const [i, frame] of bad.entries()) {
       const c = await N.raw(p.tlsPort, N.identity('bad'))
