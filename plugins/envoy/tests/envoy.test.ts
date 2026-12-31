@@ -14,7 +14,7 @@ const EMPTY = { exposer: [] as object[], sender: [] as object[] }
 
 // Session `s1` beside a fake helper: `running` turns true on `start`, `posts` holds every route called
 const world = (on: On, { running = false, store = {} as Record<string, unknown>, inbound = undefined as string | undefined, peers = [] as object[], convs = EMPTY, place = true, node = true, slow = false, hold = undefined as Promise<void> | undefined, config = '{"experimental":{"envoy":true}}' } = {}) => {
-  const w = { config, dropId: false, idFails: 0, state: undefined as string | null | undefined, held: {} as Record<string, Promise<void>>, modal: null as object | null, asked: [] as Asked[], events: [] as any[], posted: [] as { argv: readonly string[]; env?: any; stdin?: string }[], postExit: 0, gate: undefined as Promise<void> | undefined, running, down: 0, unauthorized: false, refuse: '', noName: false, noId: false, session: 's1', forget: false, exposure: null as string | null, convs, store: new Map(Object.entries(store)), posts: [] as { route: string; body: any; headers: any }[], runs: [] as string[][], dropRoute: '', dropped: 0, status: 403, fault: '', wrote: undefined as Promise<void> | undefined, sent: 'waiting', nextExposure: 'e1', sentPeer: PEER, toasts: [] as string[], long: [] as string[], placed: [] as string[], tools: [] as any[], commands: [] as string[] }
+  const w = { config, version: 'v2', dropId: false, idFails: 0, state: undefined as string | null | undefined, held: {} as Record<string, Promise<void>>, modal: null as object | null, asked: [] as Asked[], events: [] as any[], posted: [] as { argv: readonly string[]; env?: any; stdin?: string }[], postExit: 0, gate: undefined as Promise<void> | undefined, running, down: 0, unauthorized: false, refuse: '', noName: false, noId: false, session: 's1', forget: false, exposure: null as string | null, convs, store: new Map(Object.entries(store)), posts: [] as { route: string; body: any; headers: any }[], runs: [] as string[][], dropRoute: '', dropped: 0, status: 403, fault: '', wrote: undefined as Promise<void> | undefined, sent: 'waiting', nextExposure: 'e1', sentPeer: PEER, toasts: [] as string[], long: [] as string[], placed: [] as string[], tools: [] as any[], commands: [] as string[] }
   const clock = mock.clock(on, { now: 1000 })
   on('store.get', (_, e) => ({ value: w.store.get(e.key) }))
   on('store.set', (_, e) => Promise.resolve(e.value === true ? hold : undefined).then(() => {
@@ -35,7 +35,7 @@ const world = (on: On, { running = false, store = {} as Record<string, unknown>,
     }
     w.runs.push([...e.argv])
     if (e.argv[2] === 'start' && !slow) w.running = true
-    return { value: { exitCode: 0, stdout: `${CONTROL}\n`, stderr: '' } }
+    return { value: { exitCode: 0, stdout: `${CONTROL}\nv2\n`, stderr: '' } }
   })
   on('fs.read', (_, e) => {
     if (e.path === CONTROL && w.running) return { value: JSON.stringify({ port: 7, token: 'TOKEN', pid: 1 }) }
@@ -58,7 +58,7 @@ const world = (on: On, { running = false, store = {} as Record<string, unknown>,
       : route === '/events' ? { events: w.events.filter(x => x.seq > body.after) }
       : route === '/checkin' ? { ok: true, exposure: w.forget ? null : w.exposure, modal: w.modal }
       : route === '/expose' ? { exposure: w.nextExposure, fp: OWN, ...(w.fault && { error: w.fault }) }
-      : route === '/health' ? { ok: true, fp: OWN, multicast: w.fault || null }
+      : route === '/health' ? { ok: true, fp: OWN, version: w.version, multicast: w.fault || null }
       : route === '/send' ? { status: w.sent, peer: w.sentPeer }
       : { ok: true, ...(route in STATE_AFTER && { state: w.state === undefined ? STATE_AFTER[route] : w.state }) }
     if (route === w.refuse) return { value: { status: w.status, ok: false, headers: {}, text: '{}' } }
@@ -1364,6 +1364,22 @@ test('list with nothing at all says no exposed sessions', async ($, on) => {
   world(on)
   await switchedOn($)
   expect(await envoy($, 'list')).toBe(`This session is not exposed.\n${OWN_LINE}\nNo exposed sessions seen on this network.`)
+})
+
+test('a helper from another version is named at the start, on /envoy on and in the list', async ($, on) => {
+  const { w, clock } = world(on, { running: true, store: { switch: true } })
+  w.version = 'v1'
+  await start($)
+  await clock.advance(1)
+  const old = expect.stringContaining('Run /envoy off, then /envoy on')
+  expect(w.long).toEqual([old])
+  expect(await envoy($, 'on')).toContain('Envoy is on')
+  expect(w.long).toEqual([old, old])
+  expect(await envoy($, 'list')).toEqual(old)
+  w.version = 'v2'
+  await envoy($, 'on')
+  expect(w.long).toHaveLength(2)
+  expect(await envoy($, 'list')).not.toContain('/envoy off')
 })
 
 test('list says that this session is exposed, also when the answer to expose was lost', async ($, on) => {

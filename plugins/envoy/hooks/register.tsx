@@ -27,6 +27,7 @@ const SENT: Record<string, string> = {
 const NO_NODE = 'Envoy needs Node.js. Install it, then run /envoy on again.'
 const OFF = 'Envoy is off. Run /envoy on first.'
 const NO_EXPERIMENT = 'Envoy is an experiment, and it is off. Run /claudzilla experimental envoy on, then /envoy on.'
+const OUTDATED = "The running envoy helper is from another version, so this version's fixes don't apply. Run /envoy off, then /envoy on, to restart it. That ends every envoy conversation on this machine."
 const NO_ANSWER = 'Envoy did not answer. Run /envoy list again.'
 const STOPPED = 'Envoy is off and its helper has stopped. A session in another Claude profile that has envoy on can start it again.'
 const STATES: Record<string, string> = { none: '', pending: 'waiting for Accept' }
@@ -40,6 +41,7 @@ const wrote = atom({ plugin: 'envoy', key: 'wrote' } as const, false)
 
 let interactive = false
 let control: string | undefined
+let version: string | undefined
 let timer: Timer | undefined
 // Counts /envoy off, so a start still waiting for the helper knows it was cancelled
 let offs = 0
@@ -81,7 +83,7 @@ const hookFile = async ($: EngineInterface, file: string) => `${$.plugin.root ||
 // undefined: no helper answers
 async function call($: EngineInterface, route: string, body?: object, headers?: Record<string, string>) {
   try {
-    control ??= (await $.process.run(['node', await hookFile($, 'helper.mjs'), 'control'])).stdout.trim() || undefined
+    if (!control) [control, version] = (await $.process.run(['node', await hookFile($, 'helper.mjs'), 'control'])).stdout.trim().split('\n')
     if (!control) return undefined
     const { port, token } = JSON.parse(String(await $.fs.read(control)))
     const res = await $.http.fetch(`http://127.0.0.1:${port}${route}`, {
@@ -107,11 +109,18 @@ async function settledCall($: EngineInterface, route: string, body: object) {
   }
 }
 
+// A helper outlives an update of the plugin, so it can run older code than this session
+const isOutdated = (health: { version?: string }) => health.version !== version
+
 const healthy = async ($: EngineInterface) => !!(await call($, '/health'))?.ok
 
 // The error to show, or undefined once a helper answers
 async function startHelper($: EngineInterface): Promise<string | undefined> {
-  if (await healthy($)) return
+  const running = await call($, '/health')
+  if (running?.ok) {
+    if (isOutdated(running.data)) told($, OUTDATED)
+    return
+  }
   const failed = 'The envoy helper did not start. Run /envoy on to try again.'
   try {
     const run = await $.process.run(['node', await hookFile($, 'helper.mjs'), 'start'])
@@ -595,6 +604,7 @@ async function list($: EngineInterface): Promise<string> {
   if (health) lines.push(`This machine's fingerprint: ${shortFp(String(health.fp))}`)
   // "No other" beside conversations, which are with exposed sessions too
   lines.push(...(seen.length ? ['Exposed sessions on this network:', ...seen] : [`No ${talks.length || visible ? 'other ' : ''}exposed sessions seen on this network.`]))
+  if (health && isOutdated(health)) lines.push(OUTDATED)
   if (health?.multicast) lines.push(`This machine can't announce or discover sessions: ${health.multicast}.`)
   if (!talks.length) return lines.join('\n')
   // A new id each time, so the row lands at the end of the conversation
