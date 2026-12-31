@@ -24,7 +24,7 @@ export const DEFAULTS = {
 }
 export type Palette = typeof DEFAULTS
 
-const isTable = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+export const isTable = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 const HEX = /^#[0-9a-f]{6}$/i
 const CLAUDZILLA_LOOK = { background: '#000000', text: '#bbbbbb', bold: '#dddddd' }
@@ -63,7 +63,7 @@ export function mergePalette(raw: unknown, base: Palette = DEFAULTS, at = 'palet
   return { palette, ignored }
 }
 
-export type ThemeFile = { base: string; overrides: Record<string, unknown>; palette?: Record<string, unknown> }
+export type ThemeFile = { base: string; overrides: Record<string, unknown>; palette?: unknown }
 
 const PREFIX = 'claudzilla · '
 // A file stem that would read as a built-in label.
@@ -94,7 +94,7 @@ export function labelOfName(name: string): string | undefined {
 
 export function readTheme(raw: unknown): ThemeFile | undefined {
   if (!isTable(raw)) return undefined
-  return { base: typeof raw.base === 'string' ? raw.base : 'dark', overrides: isTable(raw.overrides) ? raw.overrides : {}, ...(isTable(raw.palette) && { palette: raw.palette }) }
+  return { base: typeof raw.base === 'string' ? raw.base : 'dark', overrides: isTable(raw.overrides) ? raw.overrides : {}, ...(raw.palette !== undefined && { palette: raw.palette }) }
 }
 
 export const themeText = (label: string, { base, overrides, palette }: ThemeFile) =>
@@ -160,7 +160,7 @@ export async function readPalette($: EngineInterface): Promise<{ palette: Palett
     theme = Object.fromEntries(Object.entries(own.overrides).filter((row): row is [string, string] => typeof row[1] === 'string' && HEX.test(row[1])))
     palette = mergePalette({ hud: { model: theme.claude ?? palette.hud.model, cwdLow: theme.promptBorder ?? palette.hud.cwdLow } }, palette).palette
     if (shipped) layer({ shared: CLAUDZILLA_LOOK }, 'palette.ts')
-    layer(own.palette, source)
+    layer(own.palette, source, isTable(own.palette) ? '' : 'palette')
   } else if (pick.startsWith('dark')) await file('dark')
   else if (pick.startsWith('light')) await file('light')
   const user = await json('claudzilla.json').catch(() => undefined)

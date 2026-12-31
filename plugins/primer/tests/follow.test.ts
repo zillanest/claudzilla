@@ -301,3 +301,10 @@ test('follow file: unchanged files are not read', opts, async ($, on) => {
   await tick(h, 5)
   expect(h.reads.filter(p => p === COPY || p === SUNSET)).toEqual([])
 })
+
+test('follow file: a palette of the wrong type is copied, with a toast', opts, async ($, on) => {
+  const h = host(on, copyOf(OLD), fileText({ ...OLD, palette: 'x' }))
+  await start($)
+  await tick(h)
+  expect([h.moves.length, h.toasts]).toEqual([1, ['sunset.json: ignored palette']])
+})

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, fileOfName, labelOf, mergePalette, nameOfText, readPalette, readTheme, themeText } from './palette'
+import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, fileOfName, isTable, labelOf, mergePalette, nameOfText, readPalette, readTheme, themeText } from './palette'
 import { osc, refusal, type Look, setBy } from './theme'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
@@ -833,7 +833,7 @@ async function followCopy($: EngineInterface, copy: { mtimeMs: number; size?: nu
   const theme = themeOf(await $.fs.read(`${dir}/themes/${file}`))
   // Another name means another session picked since the read above.
   if (fileOfName(nameOfText(was) ?? '') !== file || !theme || JSON.stringify(themeOf(was)) === JSON.stringify(theme)) return
-  const { ignored } = mergePalette(theme.palette, DEFAULTS, '')
+  const { ignored } = mergePalette(theme.palette, DEFAULTS, isTable(theme.palette) ? '' : 'palette')
   const result = await writeCopy({
     env: name => (name === 'HOME' ? $.env.get('HOME') : $.env.get('CLAUDE_CONFIG_DIR')),
     stat: (target, options) => $.fs.stat(target, options),
