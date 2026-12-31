@@ -800,21 +800,32 @@ test('arrows: on another row they switch no theme', { plugins: [primer] }, async
   await h.settle()
   expect(h.writes).toEqual([])
 })
-test('arrows: they stop at both ends and skip a theme file that cannot be read', { plugins: [primer] }, async ($, on) => {
+test('arrows: they go round at both ends and skip a theme file that cannot be read', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, { '/cfg/themes/bad.json': '{ nope', '/cfg/themes/zed.json': '{"base":"light"}' })
   const press = async (key: string) => { await h.ui.key({ key }); await h.settle() }
+  for (let i = 0; i < 4; i++) await press('right')
+  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light', 'claudzilla · zed', 'claudzilla'])
   await press('left')
-  expect(h.writes).toEqual([])
-  for (let i = 0; i < 5; i++) await press('right')
-  expect(h.picked()).toEqual(['claudzilla · Dark', 'claudzilla · Light', 'claudzilla · zed'])
   await press('left')
-  expect(h.picked().at(-1)).toBe('claudzilla · Light')
+  expect(h.picked().slice(4)).toEqual(['claudzilla · zed', 'claudzilla · Light'])
 })
 test('arrows: from a theme that is no longer in the list, right goes to the first one', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, { [FILE]: '{"name":"claudzilla · gone.json"}' })
   await h.ui.key({ key: 'right' })
   await h.settle()
   expect(h.picked()).toEqual(['claudzilla'])
+})
+test('arrows: from a theme that is no longer in the list, left goes to the last one', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on, { [FILE]: '{"name":"claudzilla · gone.json"}' })
+  await h.ui.key({ key: 'left' })
+  await h.settle()
+  expect(h.picked()).toEqual(['claudzilla · Light'])
+})
+test('arrows: presses in one frame go round too', { plugins: [primer] }, async ($, on) => {
+  const h = await setup($, on)
+  await h.ui.post({ edits: [-1, -1].map((value, i) => ({ seq: i + 1, path: 'theme', value })) })
+  await h.settle()
+  expect(h.picked()).toEqual(['claudzilla · Dark'])
 })
 test('arrows: three presses in one frame count as three, and only the last theme is written', { plugins: [primer] }, async ($, on) => {
   const h = await setup($, on, { '/cfg/themes/zed.json': '{"base":"light"}' })

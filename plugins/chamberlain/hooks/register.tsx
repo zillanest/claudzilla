@@ -278,8 +278,9 @@ async function stepTheme($: EngineInterface, steps: number[]) {
   if (!list || popup) return
   let at = list.mark
   for (const by of steps) {
-    const to = by > 0 ? list.entries.findIndex((x, i) => i > at && x.pick) : list.entries.findLastIndex((x, i) => i < at && x.pick)
-    if (to >= 0) at = to
+    const { entries } = list
+    const to = by > 0 ? entries.findIndex((x, i) => i > at && x.pick) : entries.findLastIndex((x, i) => i < at && x.pick)
+    at = to >= 0 ? to : by > 0 ? entries.findIndex(x => x.pick) : entries.findLastIndex(x => x.pick)
   }
   const entry = list.entries[at]
   if (at !== list.mark && entry?.pick) await queueLook($, () => writeLook($, list, themeText(entry.label, entry.pick!)))
