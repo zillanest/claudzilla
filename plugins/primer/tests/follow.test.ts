@@ -290,7 +290,7 @@ test('follow file: an old copy with no palette is written at start, then look an
   await h.clock.advance(500)
   expect(h.moves.length).toBe(1)
   await h.clock.advance(1500)
-  expect([h.moves.length, h.look, h.codes]).toEqual([1, [1], ['\x1b]11;#101010\x07']])
+  expect([h.moves.length, h.look, h.codes]).toEqual([1, [1], ['\x1b]11;#101010\x07\x1b]10;#bbbbbb\x07\x1b]5;0;#dddddd\x07']])
 })
 
 test('follow file: unchanged files are not read', opts, async ($, on) => {

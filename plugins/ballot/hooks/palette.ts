@@ -143,9 +143,14 @@ export async function readPalette($: EngineInterface): Promise<{ palette: Palett
   }
   let palette = DEFAULTS
   const ignored: { file: string; keys: string[] }[] = []
+  const inked = new Set<string>()
   const layer = (raw: unknown, file: string, at = '') => {
     const merged = mergePalette(raw, palette, at)
     palette = merged.palette
+    const given = isTable(raw) && isTable(raw.shared) ? raw.shared : {}
+    // A lower layer's bold was picked for another background.
+    if (HEX.test(String(given.background))) inked.delete('bold')
+    for (const key of ['text', 'bold'] as const) if (given[key] === palette.shared[key]) inked.add(key)
     if (merged.ignored.length) ignored.push({ file, keys: merged.ignored })
   }
   const file = async (name: 'dark' | 'light') => layer(await json(`palettes/${name}.json`).catch(() => undefined), `${name}.json`)
@@ -160,6 +165,12 @@ export async function readPalette($: EngineInterface): Promise<{ palette: Palett
   else if (pick.startsWith('light')) await file('light')
   const user = await json('claudzilla.json').catch(() => undefined)
   layer(isTable(user) ? user.palette : undefined, 'claudzilla.json', 'palette')
+  // With no text from any file, the terminal's own may not show on this background.
+  if (HEX.test(palette.shared.background) && !inked.has('text')) {
+    const { text, bold } = isLight(palette.shared.background) ? LIGHT_INK : CLAUDZILLA_LOOK
+    palette.shared.text = text
+    if (!inked.has('bold')) palette.shared.bold = bold
+  }
   // An ANSI look keeps the terminal's own colours, over any file.
   if (ANSI.test(pick) || (own && ANSI.test(own.base))) palette = mergePalette({ shared: { background: 'transparent' } }, palette).palette
   return { palette, ignored, theme, pick }
