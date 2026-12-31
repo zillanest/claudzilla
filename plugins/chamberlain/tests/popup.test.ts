@@ -7,7 +7,7 @@ import { register } from '../hooks/register'
 import { DESCRIBE, EXPERIMENTAL } from './fixtures'
 
 const FILE = '/cfg/themes/claudzilla.json'
-const CLAUDZILLA_LOOK = '#000000 #cccccc #e7e7e7'
+const CLAUDZILLA_LOOK = '#000000 #bbbbbb #cccccc'
 const LIGHT_LOOK = '#ffffff #333333 #000000'
 // Odd spacing: a restore must put back these bytes, not a rewrite of them.
 const BEFORE = '{ "name":"claudzilla",\n\n  "base": "dark" }\n'
