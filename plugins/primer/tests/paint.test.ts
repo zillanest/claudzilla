@@ -24,10 +24,12 @@ const caller = { name: 'chamberlain', register: (on => {
 
 const ran = (stdout = '', exitCode = 0) => ({ value: { exitCode, stdout, stderr: '' } }) as any
 
+// Sends that record their codes and then fail.
+let failSends = 0
 function host(on: Parameters<TestBody>[1], stat: object = { isLink: false, realPath: FILE }) {
   const h = {
     theme: 'custom:claudzilla', codes: [] as string[], shown: [] as unknown[], look: [] as unknown[], writes: [] as string[], moves: [] as string[][], removed: [] as string[],
-    picks: undefined as string | undefined, text: 'ran', mvFails: false, configFails: 0, cleared: false, lookFails: false, panesFail: false, files: {} as Record<string, string>, missing: false, stats: 0, walks: 0, ttyWait: undefined as Promise<void> | undefined, tty: '/dev/pts/7\n', clock: mock.clock(on, { now: 0 }),
+    picks: undefined as string | undefined, text: 'ran', mvFails: false, configFails: 0, cleared: false, painted: undefined as { value: unknown } | undefined, saved: [] as unknown[], lookFails: false, panesFail: false, files: {} as Record<string, string>, missing: false, stats: 0, walks: 0, ttyWait: undefined as Promise<void> | undefined, tty: '/dev/pts/7\n', clock: mock.clock(on, { now: 0 }),
   }
   const files = h.files
   Object.assign(files, {
@@ -42,7 +44,10 @@ function host(on: Parameters<TestBody>[1], stat: object = { isLink: false, realP
     if (h.missing) throw new Error('ENOENT')
     return { value: { kind: 'file', size: 1, mtimeMs: 1, ...stat } } as any
   })
-  on('state.get', (_, e: any, next) => (h.cleared && e.key === 'shown' ? ({ value: { value: undefined, version: 0 } }) as any : next(e)))
+  on('state.get', (_, e: any, next) => {
+    if (e.key === 'painted' && h.painted) return { value: { ...h.painted, version: 1 } } as any
+    return h.cleared && e.key === 'shown' ? ({ value: { value: undefined, version: 0 } }) as any : next(e)
+  })
   on('fs.write', (_, e: any) => (h.writes.push(e.path), { value: undefined }) as any)
   on('process.run', async (_, e: any) => {
     const argv = e.argv as string[]
@@ -51,13 +56,17 @@ function host(on: Parameters<TestBody>[1], stat: object = { isLink: false, realP
     if (argv[0] === 'mv') return (h.moves.push(argv), ran('', h.mvFails ? 1 : 0))
     if (argv[0] === 'rm') return (h.removed.push(argv.at(-1)!), ran())
     if (argv[0] !== 'sh') return ran('', 1)
-    if (argv.length > 3) return (h.codes.push(argv[4]!), ran())
+    if (argv.length > 3) {
+      h.codes.push(argv[4]!)
+      return failSends-- > 0 ? ({ deny: 'boom' } as any) : ran()
+    }
     h.walks++
     await h.ttyWait
     return ran(h.tty)
   })
   on('state.set', (_, e: any, next) => {
     if (e.plugin === 'primer' && e.key === 'shown') (h.cleared = false, h.shown.push(e.value))
+    if (e.key === 'painted') (h.painted = undefined, h.saved.push(e.value))
     if (e.key === 'look' && h.lookFails) return { deny: 'boom' } as any
     if (e.plugin === 'primer' && e.key === 'look') h.look.push(e.value)
     return next(e)
@@ -352,4 +361,56 @@ test('follow: a new pick in /theme raises look once, an unchanged one never', op
   h.theme = 'light'
   await h.clock.advance(2000)
   expect(h.look).toEqual([1])
+})
+
+test('paint: a session that set no colour sends no reset, at start or exit', opts, async ($, on) => {
+  const h = host(on)
+  h.theme = 'dark-ansi'
+  await start($)
+  await end($, 'other')
+  expect(h.codes).toEqual([])
+})
+
+test('paint: only the colours this session set are reset', opts, async ($, on) => {
+  const h = host(on)
+  h.theme = 'auto'
+  h.files['/cfg/claudzilla.json'] = JSON.stringify({ palette: { shared: { background: '#101010', text: 'transparent' } } })
+  await start($)
+  await end($, 'other')
+  expect(h.codes).toEqual(['\x1b]11;#101010\x07', '\x1b]111\x07'])
+})
+
+test('paint: a send that writes and then fails is still reset at exit', opts, async ($, on) => {
+  const h = host(on)
+  failSends = 1
+  await start($)
+  await end($, 'other')
+  expect(h.codes).toEqual([SET, RESET])
+})
+
+test('paint: a switch to a transparent theme resets once', opts, async ($, on) => {
+  const h = host(on)
+  await start($)
+  h.picks = 'dark-ansi'
+  await run($, 'theme')
+  await end($, 'other')
+  expect(h.codes).toEqual([SET, RESET])
+})
+
+test('paint: a reload still resets what was set before it', opts, async ($, on) => {
+  const h = host(on)
+  h.theme = 'auto'
+  // As after /reload-plugins: the module is new, the state is not.
+  h.painted = { value: ['11'] }
+  await start($)
+  expect(h.codes).toEqual(['\x1b]111\x07'])
+})
+
+test('paint: a tick restores the record after /clear', opts, async ($, on) => {
+  const h = host(on)
+  await start($)
+  h.saved.length = 0
+  h.painted = { value: undefined }
+  await h.clock.advance(1000)
+  expect(h.saved).toEqual([['11', '10', '5;0']])
 })

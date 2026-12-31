@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import { DEFAULTS, SWITCH_COMMANDS, SWITCH_WAITS, fileOfName, labelOf, mergePalette, nameOfText, readPalette, readTheme, themeText } from './palette'
-import { osc, refusal, type Look } from './theme'
+import { osc, refusal, type Look, setBy } from './theme'
 import { tracer } from './trace'
 import { traceIo } from './trace-io'
 
@@ -701,21 +701,32 @@ const findTty = async (run: Run) => {
 }
 const send = (run: Run, code: string, tty: string) => run(['sh', '-c', 'printf "$1" > "$2"', 'sh', code, tty])
 
-const paintWith = async (run: Run, look: Look) => {
+// Only these are reset. Kept here over /clear, and in $.state over /reload-plugins.
+let ours: string[] = []
+const paintWith = async (run: Run, keep: (set: string[]) => Promise<unknown>, look: Look) => {
   const seq = ++paints
   const stale = () => ending || seq !== paints
   if (!interactive || stale()) return
   try {
     const tty = await findTty(run)
     if (!tty) return
-    writing = writing.then(() => (stale() ? undefined : send(run, osc(look), tty))).catch(() => undefined)
+    writing = writing.then(async () => {
+      const codes = stale() ? '' : osc(look, ours)
+      if (!codes) return
+      // A send can write and still fail: exit must reset what it may have set.
+      ours = [...new Set([...ours, ...setBy(codes)])]
+      await send(run, codes, tty)
+      ours = setBy(codes)
+      await keep(ours)
+    }).catch(() => undefined)
     await writing
   } catch {}
 }
 const resetBackground = async (run: Run) => {
   await writing
-  const tty = await findTty(run)
-  if (tty) await send(run, osc(), tty)
+  const codes = osc(undefined, ours)
+  const tty = codes && (await findTty(run))
+  if (tty) await send(run, codes, tty)
 }
 
 const applyShared = async ($: EngineInterface) => {
@@ -727,6 +738,7 @@ const applyShared = async ($: EngineInterface) => {
 // /clear, /resume and /branch reset $.state while the module stays.
 let kept = ''
 const configTheme = async ($: EngineInterface) => String((await $.config.list()).find(row => row.key === 'theme')?.value ?? '')
+const keepPainted = ($: EngineInterface, set: string[]) => $.state.set({ plugin: 'primer', key: 'painted' } as const, set)
 const writeShown = async ($: EngineInterface) => {
   kept = await configTheme($)
   await $.state.set({ plugin: 'primer', key: 'shown' } as const, kept)
@@ -737,7 +749,7 @@ const refreshPalette = async ($: EngineInterface) => {
   const look = await applyShared($)
   $.ui.invalidate('ui.render')
   if (paneFill !== was && (await $.ui.panes()).some(pane => pane.id === PANE && pane.isPlaced)) await $.ui.open({ id: PANE, title: 'Primer', closeOnEscape: true, backgroundColor: paneFill })
-  await paintWith(argv => $.process.run(argv), look)
+  await paintWith(argv => $.process.run(argv), set => keepPainted($, set), look)
 }
 const raiseLook = async ($: EngineInterface) => {
   const look = (await $.state.get({ plugin: 'primer', key: 'look' } as const)).value ?? 0
@@ -846,6 +858,7 @@ const watchTheme = async ($: EngineInterface) => {
   try {
     // /clear, /resume and /branch drop the stored value, and no hook is sure to run.
     if (kept && (await $.state.get({ plugin: 'primer', key: 'shown' } as const)).value === undefined) await $.state.set({ plugin: 'primer', key: 'shown' } as const, kept)
+    if (ours.length && (await $.state.get({ plugin: 'primer', key: 'painted' } as const)).value === undefined) await keepPainted($, ours)
     const dir = await configDir(name => (name === 'HOME' ? $.env.get('HOME') : $.env.get('CLAUDE_CONFIG_DIR')))
     const copy = await $.fs.stat(`${dir}/themes/claudzilla.json`).catch(() => undefined)
     if (copy?.mtimeMs === undefined) return
@@ -912,7 +925,7 @@ export const register: Register = on => {
       } catch {}
       return { saved: true as const }
     }
-    const paint = (look: Look) => paintWith(argv => built.process.run(argv), look)
+    const paint = (look: Look) => paintWith(argv => built.process.run(argv), set => built.state.set({ plugin: 'primer', key: 'painted' } as const, set), look)
 
     return { ...built, primer: { open, setTheme, paint } }
   })
@@ -938,7 +951,8 @@ export const register: Register = on => {
     const stored = (await $.state.get({ plugin: 'primer', key: 'shown' } as const).catch(() => undefined))?.value
     if (stored) kept = stored
     else await writeShown($).catch(() => undefined)
-    await paintWith(argv => $.process.run(argv), look)
+    ours = (await $.state.get({ plugin: 'primer', key: 'painted' } as const).catch(() => undefined))?.value ?? ours
+    await paintWith(argv => $.process.run(argv), set => keepPainted($, set), look)
     watcher?.cancel()
     watcher = interactive ? $.clock.every(1000, () => void watchTheme($)) : undefined
     if (interactive) void watchTheme($)
