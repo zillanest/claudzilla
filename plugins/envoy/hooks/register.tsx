@@ -43,6 +43,8 @@ let timer: Timer | undefined
 // Counts /envoy off, so a start still waiting for the helper knows it was cancelled
 let offs = 0
 let refused = false
+// The helper's word at the last check-in, as the answer to an expose can be lost
+let visible = false
 let poller: Timer | undefined
 let polling = false
 // Peers whose conversation this session ended, so the notice can say who did
@@ -161,6 +163,7 @@ async function checkin($: EngineInterface): Promise<'ok' | 'gone' | 'refused'> {
     return 'refused'
   }
   refused = false
+  visible = !!res.data.exposure
   // A request still open in the helper, whose event a reload has already passed
   if (res.data.modal && !(answering && isSame(answering, res.data.modal))) offer($, res.data.modal)
   if (had && res.data.exposure === null && (await read($, exposure)) === had) {
@@ -586,8 +589,9 @@ async function list($: EngineInterface): Promise<string> {
   if (!peers || !convs) return NO_ANSWER
   const seen = peers.flatMap(p => p.exposures.map(x => `- ${machineTag(p.machine, p.fp)} › ${x.name}${stateNote(x.state)}`))
   const talks = [...convs.exposer.map(exposerLine), ...convs.sender.map(senderLine)]
+  const lines = [visible ? 'This session is exposed.' : 'This session is not exposed.']
   // "No other" beside conversations, which are with exposed sessions too
-  const lines = seen.length ? ['Exposed sessions on this network:', ...seen] : [`No ${talks.length ? 'other ' : ''}exposed sessions seen on this network.`]
+  lines.push(...(seen.length ? ['Exposed sessions on this network:', ...seen] : [`No ${talks.length || visible ? 'other ' : ''}exposed sessions seen on this network.`]))
   const fault = (await call($, '/health'))?.data.multicast
   if (fault) lines.push(`This machine can't announce or discover sessions: ${fault}.`)
   if (!talks.length) return lines.join('\n')
