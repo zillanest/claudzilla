@@ -183,9 +183,9 @@ export function acquire(file) {
   }
 }
 
-// Names drawn alike share a key: `›` goes before ANSI, as in sanitizeName, then all that draws nothing
+// Names drawn alike share a key: `›` goes before ANSI, as in sanitizeName, then all that draws nothing, brackets and long hex runs
 const ANSI = /\u001b(?:\[[0-?]*[ -\/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[ -\/]*[0-~])/g
-const seenKey = (machine) => machine.replace(/\u203a/g, '').replace(ANSI, '').replace(/[\p{C}\p{Default_Ignorable_Code_Point}\s\u2800]/gu, '').normalize('NFC')
+const seenKey = (machine) => machine.replace(/\u203a/g, '').replace(ANSI, '').replace(/\ufeff|(?!\s)[\p{C}\p{Default_Ignorable_Code_Point}\u2800\p{Ps}\p{Pe}]/gu, '').replace(/\p{Hex_Digit}{16,}|\s/gu, '').normalize('NFC')
 
 function lastSeen(file) {
   let saved = []
