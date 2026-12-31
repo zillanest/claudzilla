@@ -288,6 +288,24 @@ test('a Welcome with no level drops the old one, and the same level counts again
   expect(await draw($, w)).toContain('xhigh')
 })
 
+test('a redrawn Welcome that names no level keeps the level of the turn', async ($, on) => {
+  const w = world(on)
+  on('ui.render', { component: 'Welcome' }, () => ({ type: 'Text' as const, children: [''] }))
+  await begin($, w)
+  let n = 0
+  const welcome = async (model: string) => {
+    const ui = await $.ui.mount({ plugin: 'colophon', surface: 'terminal', component: 'Welcome', requestId: `r${++n}`, props: { version: '2', model, plan: '', cwd: '', agent: null, isLive: true } })
+    await w.clock.settle()
+    await ui.unmount()
+  }
+  await welcome('Sonnet 5.6')
+  await step($, w, { effort: 'medium' })
+  await welcome('Sonnet 5.6')
+  expect(await draw($, w)).toContain('medium')
+  await welcome('Haiku 4.5')
+  expect(await draw($, w)).not.toContain('medium')
+})
+
 test('two session starts leave one 30 second timer', async ($, on) => {
   const w = world(on)
   await begin($, w)

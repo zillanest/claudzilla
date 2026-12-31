@@ -216,10 +216,10 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Welcome' }, ($, e, next) => {
     if (e.props.isLive && e.props.model) {
-      const level = effortFromWelcome(e.props.model)
       // only a change counts: a redraw of an old header must not undo a later turn's level
-      if (level ? level !== welcomed : welcomed !== undefined || effort !== undefined) {
-        welcomed = effort = level
+      if (e.props.model !== welcomed) {
+        welcomed = e.props.model
+        effort = effortFromWelcome(welcomed)
         $.clock.after(0, () => seen($, () => {}))
       }
     }
