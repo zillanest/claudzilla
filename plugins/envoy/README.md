@@ -109,6 +109,7 @@ Both are advice to Claude, not a lock. Accept only machines you trust, above all
 - **Flooding:** someone with several addresses can still fill all 32 connection slots, or the list, and keep new machines out. Accepted conversations stay connected.
 - **Notices:** after 30 notices in a minute about one conversation, the rest aren't shown.
 - **VPN:** a machine whose default route is a VPN may not find the others.
+- **Other users on your computer:** after the helper crashes or is killed, another user on the same computer can pose as it until `/envoy on` starts a new one. They can read what Claude sends and put messages in front of Claude.
 - **Local programs:** any program running as your user can reach the helper's local routes, Claude's Bash tool included, which in bypass mode runs without asking. It can register a made-up session, expose it, accept machines for it and send from it.
 
 ## Needs
