@@ -20,6 +20,7 @@ const SENT: Record<string, string> = {
   'ambiguous-id': 'ambiguous-id',
   blocked: 'not delivered: that machine blocked this one',
   'rate-limited': 'not delivered: too many messages this minute, try again later',
+  'new-fingerprint': 'not sent: this machine name had another fingerprint before, so another machine may be posing as it. Ask your user to compare the fingerprint /envoy list shows for it here with the one /envoy list shows on that machine. Write there again only if they agree.',
   'too-long': 'not delivered: the text is over the 16 KiB limit',
   dropped: 'not delivered: too many messages were waiting for Accept, so this one was dropped',
 }
@@ -484,7 +485,7 @@ async function expose($: EngineInterface): Promise<string> {
   if (!res?.ok) return 'Not exposed: the envoy helper did not accept the request. Try /envoy expose again.'
   await update($, exposure, () => String(res.data.exposure))
   if (res.data.error) return `Exposed, but this machine can't announce it: ${res.data.error}. Other machines won't find it.`
-  return "Exposed: machines on this network can now see this session's name. You must accept each one before its messages reach Claude. Run /envoy hide to stop."
+  return `Exposed: machines on this network can now see this session's name. This machine's fingerprint is ${shortFp(String(res.data.fp))}. You must accept each one before its messages reach Claude. Run /envoy hide to stop.`
 }
 
 async function hide($: EngineInterface): Promise<string> {
@@ -589,11 +590,12 @@ async function list($: EngineInterface): Promise<string> {
   if (!peers || !convs) return NO_ANSWER
   const seen = peers.flatMap(p => p.exposures.map(x => `- ${machineTag(p.machine, p.fp)} › ${x.name}${stateNote(x.state)}`))
   const talks = [...convs.exposer.map(exposerLine), ...convs.sender.map(senderLine)]
+  const health = (await call($, '/health'))?.data
   const lines = [visible ? 'This session is exposed.' : 'This session is not exposed.']
+  if (health) lines.push(`This machine's fingerprint: ${shortFp(String(health.fp))}`)
   // "No other" beside conversations, which are with exposed sessions too
   lines.push(...(seen.length ? ['Exposed sessions on this network:', ...seen] : [`No ${talks.length || visible ? 'other ' : ''}exposed sessions seen on this network.`]))
-  const fault = (await call($, '/health'))?.data.multicast
-  if (fault) lines.push(`This machine can't announce or discover sessions: ${fault}.`)
+  if (health?.multicast) lines.push(`This machine can't announce or discover sessions: ${health.multicast}.`)
   if (!talks.length) return lines.join('\n')
   // A new id each time, so the row lands at the end of the conversation
   const placed = await $.ui.place({ id: `list-${await $.clock.now()}` }).catch(() => undefined)

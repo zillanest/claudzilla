@@ -30,7 +30,7 @@ On the machine you write from:
 /envoy list
 ```
 
-After a few seconds the list shows the exposed session, such as `desktop [1a2b3c4d5e6f7a8b] › claudzilla-docs`. The 16 characters are the start of that machine's certificate fingerprint, which tells two machines with one name apart.
+After a few seconds the list shows the exposed session, such as `desktop [1a2b3c4d5e6f7a8b] › claudzilla-docs`. The 16 characters are the start of that machine's certificate fingerprint, which tells two machines with one name apart. `/envoy expose` and `/envoy list` on `desktop` show its own, so you can compare the two before the first message.
 
 1. Still on the second machine, ask Claude: `Ask the session on desktop which branch it is on.`
 2. Claude finds the session with `lan_peers` and writes to it with `lan_send`. The result reads `waiting for Accept`.
@@ -44,7 +44,7 @@ After a few seconds the list shows the exposed session, such as `desktop [1a2b3c
 | `/envoy on` | switches envoy on. This machine listens for exposed sessions and announces nothing. New interactive sessions join until you switch it off |
 | `/envoy expose` | shows this session, with its name and your machine's name, to the other machines |
 | `/envoy hide` | stops exposing this session and ends the conversations other machines have with it |
-| `/envoy list` | says whether this session is exposed, and lists the exposed sessions on the network and your conversations, with **End**, and **Block** for machines that wrote to you |
+| `/envoy list` | says whether this session is exposed, shows this machine's fingerprint, and lists the exposed sessions on the network and your conversations, with **End**, and **Block** for machines that wrote to you |
 | `/envoy off` | switches envoy off and stops its helper |
 
 Conversations this session started by writing to another one go on after `/envoy hide`. They end when you press **End** in `/envoy list`, switch envoy off, or the session ends.
@@ -59,6 +59,8 @@ An exposure also ends when the session ends, or when you run `/clear` or resume 
 - `lan_send` sends text to one of them, or answers a session that wrote to this one. An exposed session can't write first to a session that never wrote to it.
 
 `lan_send` never asks you for permission, in any permission mode, because **Accept** on the other machine is the gate.
+
+When a machine name you wrote to before comes back with another fingerprint, each session refuses to send to it for 5 seconds, and Claude is told to ask you first. That is advice: a later try goes out.
 
 An answer that went out reads `sent`, because the answering side can't know that it arrived. A message that got no confirmation reads `not confirmed: it may have arrived, so do not resend it`.
 
@@ -94,6 +96,7 @@ Both are advice to Claude, not a lock. Accept only machines you trust, above all
 
 - **Off:** `/envoy off` stops the helper for the whole machine. A session in another Claude profile that has envoy on can start it again.
 - **Block:** it lasts until the session is hidden. A new `/envoy expose` starts fresh.
+- **First contact:** nothing vouches for a machine you never wrote to, so another machine can use its name. Compare the fingerprints first.
 - **A new certificate:** a machine that makes itself a new certificate counts as a new machine, so it can ask again after a **Block**.
 - **Invisible characters:** they are removed from names and messages, so text can't hide in them. A message keeps the two that emoji need.
 - **Size:** a message holds at most 16 KiB of text.
@@ -128,7 +131,7 @@ One helper process serves every session and Claude profile on the machine. It ex
 | state | `~/.local/state/claudzilla/envoy`, under `$XDG_STATE_HOME` if set | `~/Library/Application Support/claudzilla/envoy` |
 
 - The runtime folder holds `helper.lock` and `control.json`, which has the local port and its token.
-- The state folder holds `identity/` with your machine's key and certificate, `last-seen.json` with the fingerprint you last accepted for each machine name, and `helper.log`.
+- The state folder holds `identity/` with your machine's key and certificate, `last-seen.json` with the fingerprint you last accepted for each machine name, `last-written.json` with the one Claude last wrote to, and `helper.log`.
 
 ## Overrides
 
