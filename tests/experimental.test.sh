@@ -274,7 +274,7 @@ each_under_limit() {
   rm -rf "$d"; mkdir -p "$d"
   ids=$(CLAUDE_CONFIG_DIR="$d" node "$REPO/claude/hooks/experimental.mjs" --list | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(JSON.stringify({experimental:Object.fromEntries(l.map(f=>[f.id,true]))}))')
   printf '%s' "$ids" >"$d/claudzilla.json"
-  main=$(CLAUDE_CONFIG_DIR="$d" node "$REPO/claude/hooks/experimental.mjs" | ctx) || return 1
+  main=$(CLAUDE_CONFIG_DIR="$d" node "$REPO/claude/hooks/experimental.mjs" </dev/null | ctx) || return 1
   sub=$(CLAUDE_CONFIG_DIR="$d" node "$REPO/claude/hooks/experimental.mjs" --subagent SessionStart <<<"{\"cwd\":\"$d\"}" | ctx) || return 1
   sub2=$(CLAUDE_CONFIG_DIR="$d" node "$REPO/claude/hooks/experimental.mjs" --subagent SubagentStart | ctx) || return 1
   [ ${#main} -gt 0 ] && [ ${#main} -le $LIMIT ] && [ ${#sub} -le $LIMIT ] && [ ${#sub2} -le $LIMIT ] && [[ "$main" != *'Estimate counts the main chat'* ]] && [[ "$sub" == *'Estimate counts the main chat'* ]]

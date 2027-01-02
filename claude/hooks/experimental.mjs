@@ -8,6 +8,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { isatty } from "node:tty";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
@@ -118,5 +119,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       const text = features().filter((f) => !SUBAGENT.has(f.id) && !OWN.has(f.id) && f.on && f.text).map((f) => f.text).join("\n\n");
       if (text) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } }));
     } catch { /* never fail a session */ }
+    // A compact drops the mask's text from the chat.
+    // isatty(0), not process.stdin: touching that makes the pipe non-blocking and a late input throws EAGAIN.
+    if (isOn("mask") && !isatty(0)) {
+      try {
+        const input = JSON.parse(readFileSync(0, "utf8"));
+        if (input.source === "compact") (await import("./worktype.mjs")).clearLoaded(input.session_id);
+      } catch { /* keep the start text */ }
+    }
   }
 }
