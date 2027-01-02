@@ -25,12 +25,14 @@ new_stub() {  # fake claude logs argv, prints list/mlist; fake rtk keeps deps of
 d=$(dirname "$0")
 echo "$*" >> "$d/log"
 [ "$*" != "plugin install ponytail@ponytail" ] || cp "$HOME/.claude/.claudzilla-installed.json" "$d/rec" 2>/dev/null
+[ ! -e "$d/nap" ] || case "$1 $2 $3" in "plugin install "*|"plugin marketplace update") echo "start $*" >> "$d/log"; sleep 1; echo "end $*" >> "$d/log" ;; esac
 grep -qxF "$*" "$d/fail" 2>/dev/null && exit 1
 case "$1 $2 $3" in
   "plugin list"*) l=$(cat "$d/list")
-    if [ -s "$d/added" ]; then l=${l%]}; while read -r i; do [ "$l" = "[" ] || l="$l,"; l="$l{\"id\":\"$i\"}"; done < "$d/added"; l="$l]"; fi
+    if [ -s "$d/added" ]; then l=${l%]}; while read -r i; do [ "$l" = "[" ] || l="$l,"; o=; ! grep -qxF "$i" "$d/off" 2>/dev/null || o=',"enabled":false'; l="$l{\"id\":\"$i\"$o}"; done < "$d/added"; l="$l]"; fi
     echo "$l" ;;
   "plugin marketplace list") cat "$d/mlist" ;;
+  "plugin update "*) [ ! -f "$d/newlist" ] || cp "$d/newlist" "$d/list" ;;
   "plugin install "*)   # an id in "lose" is forgotten once
     if grep -qxF "$3" "$d/lose" 2>/dev/null && ! grep -qxF "$3" "$d/lost" 2>/dev/null; then echo "$3" >> "$d/lost"; else echo "$3" >> "$d/added"; fi ;;
 esac
@@ -913,7 +915,7 @@ S=$(new_stub); H=$(new_home); seedbase "$H"; pinst "$H" "$S" --remove margin
 check "plugins: kept part still installed" grep -q 'plugin install ballot@claudzilla' "$S/log"
 check "plugins: removed panel not installed" bash -c "! grep -q 'plugin install margin@claudzilla' '$S/log'"
 S=$(new_stub); H=$(new_home); pinst "$H" "$S" --remove rtk,caveman,ponytail,folio,margin,ballot,chamberlain,herald,byline,ledger,envoy
-check "plugins: only core+hud installs just superpowers, colophon and primer" [ "$(grep 'plugin install' "$S/log")" = $'plugin install superpowers@claude-plugins-official\nplugin install colophon@claudzilla\nplugin install primer@claudzilla' ]
+check "plugins: only core+hud installs just superpowers, colophon and primer" [ "$(grep 'plugin install' "$S/log" | LC_ALL=C sort)" = $'plugin install colophon@claudzilla\nplugin install primer@claudzilla\nplugin install superpowers@claude-plugins-official' ]
 check "plugins: unpicked third-party not recorded-uninstalled" bash -c "! grep -q 'plugin uninstall caveman' '$S/log'"
 check "plugins: primer keeps the claudzilla marketplace added" grep -q "marketplace add $REPO" "$S/log"
 S=$(new_stub); H=$(new_home); echo '[{"id":"caveman@caveman"}]' > "$S/list"; echo '[{"name":"caveman"}]' > "$S/mlist"; pinst "$H" "$S"
@@ -996,6 +998,28 @@ fresh; pinst "$H" "$S"
 check "recorded first: record holds the plugin before its install" grep -q 'ponytail@ponytail' "$S/rec"
 fresh; echo 'plugin install ponytail@ponytail' > "$S/fail"; pinst "$H" "$S"
 check_eq "failed install unrecorded" false "$(node -p 'require(process.argv[1]).plugins.includes("ponytail@ponytail")' "$R")"
+
+# --- side by side, then one check of the list ---
+overlap() { awk -v c="$1" 'index($0,"end " c)==1{ok=s>=2;exit} index($0,"start " c)==1{s++} END{exit !ok}' "$S/log"; }
+retry_last() {  # the second folio install comes after every other install ended
+  awk '$0=="plugin install folio@claudzilla"{n++;at=NR} /^end plugin install / && $4!="folio@claudzilla"{last=NR} END{exit !(n==2&&at>last)}' "$S/log"; }
+fresh; touch "$S/nap"; echo folio@claudzilla > "$S/lose"; pinst "$H" "$S"
+check "installs: at the same time" overlap "plugin install "
+check "lost install: installed again, alone, after the rest" retry_last
+check "lost install: not reported failed" bash -c "! grep -q 'folio@claudzilla failed' '$H/install.log'"
+check "installs: one line per plugin" grep -qx 'plugin: folio@claudzilla' "$H/install.log"
+fresh; echo 'plugin install folio@claudzilla' > "$S/fail"; pinst "$H" "$S"; rc=$?
+check_eq "install fails twice: exit 0, two tries, one report" "0 2 1" "$rc $(calls '^plugin install folio@claudzilla$') $(grep -c 'folio@claudzilla failed' "$H/install.log")"
+fresh; echo folio@claudzilla > "$S/off"; pinst "$H" "$S"
+check "new but off: switched on" called "plugin enable folio@claudzilla"
+fresh; all_there "$HEAD" folio@claudzilla 0000000000000000000000000000000000000000
+node -e 'const f=process.argv[1],fs=require("fs");fs.writeFileSync(f,JSON.stringify(JSON.parse(fs.readFileSync(f,"utf8")).map(p=>p.id==="folio@claudzilla"?{...p,enabled:false,version:"1.0.0"}:p)))' "$S/list"
+sed 's/"1.0.0"/"1.1.0"/' "$S/list" > "$S/newlist"
+clean_env HOME="$H" CLAUDZILLA_OFFLINE=0 PATH="$S:$PATH" bash -x "$REPO/install.sh" >"$H/install.log" 2>&1
+check "switched off stays off" bash -c "! grep -q 'plugin enable' '$S/log'"
+check "updated: new version noted" grep -q "PLUGINS_UPDATED=.*folio 1\.1\.0" "$H/install.log"
+fresh; touch "$S/nap"; all_there "$HEAD"; echo '[{"name":"caveman"},{"name":"ponytail"}]' > "$S/mlist"; pinst "$H" "$S"
+check "refreshes too: at the same time" overlap "plugin marketplace update "
 }
 
 sec_uninstall() {

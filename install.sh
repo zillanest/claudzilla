@@ -462,13 +462,26 @@ if(!("ledger" in o)){o.ledger=false;fs.writeFileSync(f+".claudzilla",JSON.string
 # Third-party plugins/marketplaces are recorded only when absent before this run; claudzilla's own never are,
 # nor is claude-plugins-official (the user's other official plugins live there).
 # Unpicked plugins are uninstalled, not disabled: install skips present plugins, so a disabled one would never come back enabled.
-MARKETS_FAILED="" MARKETS_STALE="" PLUGINS_FAILED=""
+MARKETS_FAILED="" MARKETS_STALE="" PLUGINS_FAILED="" PLUGINS_UPDATED="" RUN_DIR=""
+PLUGIN_JOBS=4   # each job is a whole claude process
 WANT="" HAVE_P="" HAVE_IDS="" HAVE_M="" TRUST=1
 
 in_lines() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) ;; *) return 1 ;; esac; }
 recorded() { node -e 'process.exit((require(process.argv[1])[process.argv[2]]||[]).includes(process.argv[3])?0:1)' "$DEST/.claudzilla-installed.json" "$1" "$2" 2>/dev/null; }
 # Record before the call, so a kill halfway still leaves --uninstall the entry; succeeds only when this run added it.
 claim() { [ "$TRUST" = 1 ] && ! recorded "$1" "$2" && record_or_warn "$1" "$2"; }
+
+# side_by_side <folder> <jobs> <id>... -- <claude args>...: one claude call per id, into <id>.log and <id>.rc
+side_by_side() {
+  local d=$1 j=$2 ids; ids=(); shift 2
+  while [ "$1" != -- ]; do ids+=("$1"); shift; done; shift
+  [ "${#ids[@]}" -gt 0 ] || return 0
+  mkdir -p "$d"
+  # .rc is written last and in one move: a .log without it means still running.
+  printf '%s\n' "${ids[@]}" | xargs -n 1 -P "$j" sh -c 'd=$1; shift; for id; do :; done
+    claude "$@" </dev/null >"$d/$id.log" 2>&1; echo $? >"$d/$id.tmp"; mv "$d/$id.tmp" "$d/$id.rc"' sh "$d" "$@" || true
+}
+exit_ok() { [ "$(cat "$1.rc" 2>/dev/null)" = 0 ]; }
 
 marketplaces() {
   command -v claude >/dev/null || return 0
@@ -508,8 +521,9 @@ for(const[p,v]of Object.entries(m))for(const id of v.plugins||[]){
   # A marketplace just added is current; the user's other marketplaces are not ours to refresh.
   if [ "$TRUST" = 0 ]; then claude plugin marketplace update >/dev/null 2>&1 </dev/null || true
   else
+    side_by_side "$RUN_DIR/refresh" "$PLUGIN_JOBS" $there -- plugin marketplace update
     for n in $there; do
-      claude plugin marketplace update "$n" >/dev/null 2>&1 </dev/null ||
+      exit_ok "$RUN_DIR/refresh/$n" ||
         { MARKETS_STALE="$MARKETS_STALE $n"; echo "  ! $n not refreshed - its plugins were not checked" >&2; }
     done
   fi
@@ -540,23 +554,57 @@ plugin_failed() {  # $1: id; reads plugins()'s claimed
   case " $claimed " in *" $1 "*) record_or_warn plugins "$1" del ;; esac
 }
 
+# $1 $2: plugin list JSON before and after; stdin: "<kind> <id>" per tried id
+plugin_check() {
+  node -e '
+const[a,b]=process.argv.slice(1),user=(j,id)=>j.find(p=>p.id===id&&(p.scope??"user")==="user");
+const now=JSON.parse(b);if(!Array.isArray(now))process.exit(1);
+for(const l of require("fs").readFileSync(0,"utf8").split("\n")){
+  const[k,id]=l.split(" ");if(!id)continue;
+  const e=user(now,id);if(!e){console.log("missing",id);continue}
+  if(k==="new"&&e.enabled===false)console.log("off",id);
+  const o=k!=="new"&&user(JSON.parse(a),id);
+  if(o&&o.version&&e.version&&o.version!==e.version)console.log("updated",id,e.version)}' "$1" "$2"
+}
+
 plugins() {
   command -v claude >/dev/null || { echo "plugins skipped: install Claude Code, then re-run install.sh" >&2; return 0; }
-  local plan k a o n claimed=""
+  local plan k a o n v claimed="" install="" tried="" after res="" log="$RUN_DIR/install"
   plan=$(plugin_plan "$HAVE_P")
+  # every record is claimed here, before any install runs: only this process may write the record
   while read -r k a; do
     case $k in new|both) ;; *) continue ;; esac
     case " $MARKETS_FAILED " in *" ${a#*@} "*) PLUGINS_FAILED="$PLUGINS_FAILED $a"; echo "  ! $a skipped - its marketplace was not added" >&2; continue ;; esac
     case $a in *@claudzilla) ;; *) in_lines "$HAVE_IDS" "$a" || ! claim plugins "$a" || claimed="$claimed $a" ;; esac
-    claude plugin install "$a" </dev/null || plugin_failed "$a"
+    install="$install $a"; tried="$tried$k $a"$'\n'
   done <<<"$plan"
+  if [ "$TRUST" = 0 ]; then
+    for a in $install; do claude plugin install "$a" </dev/null || plugin_failed "$a"; done
+  else side_by_side "$log" "$PLUGIN_JOBS" $install -- plugin install; fi
   # update moves a plugin to the version the marketplace offers (the `ref` tag when pinned)
   while read -r k a; do
     case $k in both|update) ;; *) continue ;; esac
     case " $PLUGINS_FAILED " in *" $a "*) continue ;; esac
-    case " $MARKETS_STALE " in *" ${a#*@} "*) continue ;; esac
+    case " $MARKETS_FAILED $MARKETS_STALE " in *" ${a#*@} "*) continue ;; esac
+    [ "$k" = both ] || tried="$tried$k $a"$'\n'
     claude plugin update "$a" >/dev/null </dev/null || plugin_failed "$a"
   done <<<"$plan"
+  if [ "$TRUST" = 1 ] && [ -n "$tried" ]; then
+    # A list we cannot read leaves the exit codes to decide, with nothing installed again.
+    after=$(claude plugin list --json </dev/null 2>/dev/null) && res=$(plugin_check "$HAVE_P" "$after" <<<"$tried" 2>/dev/null) || after=""
+    for a in $install; do
+      if in_lines "$res" "missing $a"; then continue; fi
+      if [ -n "$after" ] || exit_ok "$log/$a"; then echo "plugin: $a"
+      else cat "$log/$a.log" >&2 || true; plugin_failed "$a"; fi
+    done
+    while read -r k a v; do case $k in
+      missing)  # once more, alone: installs side by side can lose one
+        if claude plugin install "$a" >"$RUN_DIR/retry.log" 2>&1 </dev/null; then echo "plugin: $a"
+        else cat "$RUN_DIR/retry.log" >&2; case " $PLUGINS_FAILED " in *" $a "*) ;; *) plugin_failed "$a" ;; esac; fi ;;
+      off) claude plugin enable "$a" >/dev/null 2>&1 </dev/null || echo "  ! $a is off - switch it on: claude plugin enable $a" >&2 ;;
+      updated) PLUGINS_UPDATED="$PLUGINS_UPDATED${a%@*} $v"$'\n' ;;
+    esac; done <<<"$res"
+  fi
   while read -r k a n; do case $k in
     D) case $a in
          *@claudzilla) ! in_lines "$HAVE_IDS" "$a" || claude plugin uninstall "$a" >/dev/null 2>&1 </dev/null || true ;;
@@ -842,7 +890,7 @@ main() {
   if picked hud || picked margin; then font; fi
   if picked core; then stamp_rules || echo "claudzilla: rule dates not saved - /rule-review skips undated rules until the next install" >&2; fi
   if picked ponytail; then ponytail_defaults || echo "claudzilla: could not save ponytail's defaults - its band stays shown" >&2; fi
-  [ "$OFFLINE" = 1 ] || { marketplaces; plugins; }
+  [ "$OFFLINE" = 1 ] || { RUN_DIR=$(mktemp -d); marketplaces; plugins; rm -rf "$RUN_DIR"; }
   [ -d "$BACKUP" ] && echo "replaced files backed up -> $BACKUP" && moved_warn
   [ "$OFFLINE" = 1 ] || case ":$ORIG_PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "note: add ~/.local/bin to PATH (node/rtk live there)" ;; esac
   echo "claudzilla installed -> $DEST (from $REPO)"
