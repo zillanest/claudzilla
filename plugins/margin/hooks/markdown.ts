@@ -48,10 +48,19 @@ const fileTarget = (target: string) => !linkable(target) && !/^[a-z][a-z0-9+.-]*
 
 // A backslash before ASCII punctuation draws that character as text, as in CommonMark. A code span opens and
 // closes on backtick runs of one length, and keeps its backslashes.
-// shortcut: a closer inside a code span ends the mark early, upgrade: a delimiter scanner
 // shortcut: _ and __ marks over 1000 characters draw as text, so an unclosed opener scans at most that far; upgrade: a delimiter scanner
 const MARK =
   /\\([!-/:-@[-`{-~])|(`+)([\s\S]+?)\2(?!`)|\*\*\*([\s\S]+?)\*\*\*|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\[([^\]]+)\]\((?:<([^<>]+)>|([^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'))?\)|<(https?:\/\/[^\s<>]+)>|(?<![\p{L}\p{N}])__(?!\s)([\s\S]{1,1000}?)(?<!\s)__(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_(?!\s)([\s\S]{1,1000}?)(?<!\s)_(?![\p{L}\p{N}])|(?<![\w*])\*(?!\s)((?:\*\*[^*]+?\*\*|[^*])+?)\*(?![\w*])|(?<![\p{L}\p{N}])(https?:\/\/(?:[^\s<>\\]|\\(?!\n))+)/gu
+
+// An escape, a code span (its ticks in group 1) or a backtick run that opens none.
+// shortcut: a lone backtick in a URL or link text can pair with a later one, upgrade: a delimiter scanner
+export const TICKS = /\\[!-/:-@[-`{-~]|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|`+/g
+
+// Closers inside a code span become noncharacters while `MARK` runs, so they cannot end the mark around the span.
+const CLOSERS = '*_~'
+const mask = (text: string) =>
+  text.replace(TICKS, (m, ticks) => (ticks ? m.replace(/[*_~]/g, c => String.fromCharCode(0xfdd0 + CLOSERS.indexOf(c))) : m))
+const unmask = (text: string) => text.replace(/[\ufdd0-\ufdd2]/g, c => CLOSERS[c.charCodeAt(0) - 0xfdd0]!)
 
 // A bare URL stops before trailing punctuation, and before a closing bracket its text does not open.
 const trimUrl = (url: string) => {
@@ -81,7 +90,7 @@ const words = (text: string, base: Style, inLink = false) => {
           if (piece.includes('\n')) out.push({ text: '\n', style: base, glue: false })
           space = true
         }
-        else if (piece) out.push({ text: piece, style: { ...base, ...style }, glue: !space, link, ...mark }), (space = false)
+        else if (piece) out.push({ text: unmask(piece), style: { ...base, ...style }, glue: !space, link, ...mark }), (space = false)
       })
     }
     const inner = (part: string, style: Style) => walk(part, { ...base, ...style }, inLink, link)
@@ -91,20 +100,20 @@ const words = (text: string, base: Style, inLink = false) => {
       at = m.index! + m[0].length
       if (m[1] !== undefined) push(m[1], {})
       else if (m[2] !== undefined) {
-        const whole = m[3]!.replace(/ ?\n/g, ' ')
+        const whole = unmask(m[3]!).replace(/ ?\n/g, ' ')
         push(whole, { code: true }, { cid: ++ids, whole })
       }
       else if (m[4] !== undefined) inner(m[4], { bold: true, italic: true })
       else if (m[5] !== undefined) inner(m[5], { bold: true })
       else if (m[6] !== undefined) inner(m[6], { strike: true })
       else if (m[7] !== undefined) {
-        const target = (m[8] ?? m[9])!
+        const target = unmask((m[8] ?? m[9])!)
         // An image (`![`) keeps drawing as text.
         const mark = linkable(target) ? { href: target } : fileTarget(target) && text[m.index! - 1] !== '!' ? { file: target } : undefined
         walk(m[7], mark ? { ...base, ...mark } : base, true, mark ? ++ids : link)
       }
       else if (m[10] !== undefined || m[14] !== undefined) {
-        const url = m[10] ?? trimUrl(m[14]!)
+        const url = unmask(m[10] ?? trimUrl(m[14]!))
         if (inLink || !linkable(url) || /^https?:\/\/$/.test(url)) push(m[0], {})
         else push(url, { href: url }, { link: ++ids }), push(m[0].slice(m[10] !== undefined ? m[0].length : url.length), {})
       } else if (m[11] !== undefined) inner(m[11], { bold: true })
@@ -112,7 +121,7 @@ const words = (text: string, base: Style, inLink = false) => {
     }
     push(text.slice(at), {})
   }
-  walk(text, base, inLink)
+  walk(mask(text), base, inLink)
   return out
 }
 

@@ -49,6 +49,13 @@ test('a block that gains prose joins the section', () => {
   expect(r?.sections[1]!.text).toBe('## B\n\nb\n\n**Next:** go\n\nmore')
 })
 
+test('a star in a code span keeps an italic line an end line', () => {
+  for (const end of ['*busy*\\\n*copies in `/tmp/x*`.*\\\n*stylus: wrote `x`.*', '*a lone ` tick*']) {
+    expect(cutSections(`## A\n\na\n\n${end}`)?.end).toBe(end)
+  }
+  expect(cutSections('## A\n\na\n\n*a \\` b* and *c \\` d*')?.end).toBe('')
+})
+
 test('a line of prose stops the end scan', () => {
   expect(cutSections('## A\n\na\n\n## B\n\nb\n\n*a* and *b*')?.end).toBe('')
 })
