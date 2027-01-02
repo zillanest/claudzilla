@@ -22,6 +22,7 @@ const RELEASES = {
   vigil: { since: "1.12", defaultSince: null },
   stylus: { since: "1.13", defaultSince: null },
   envoy: { since: "1.14", defaultSince: null },
+  mask: { since: "1.15", defaultSince: null },
 };
 // Subagents pay for every spawn, so only these reach them; each gets its own SessionStart string, under the 10,000-char cap.
 const SUBAGENT = new Set(["bursar"]);

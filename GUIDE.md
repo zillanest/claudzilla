@@ -758,6 +758,10 @@ An experimental feature is new behaviour that may change or be removed. Most are
 - **Envoy** (`envoy`): off by default; run `/claudzilla experimental envoy on`. If you installed the envoy plugin, Claude sessions on different machines in your local network can message each other. See *envoy* under the plugins (`/claudzilla plugins`).
   - **When it applies:** a new session gets `/envoy` and Claude's two LAN tools. After `/clear` alone it does not. Then type `/envoy on` to start it.
   - **Turned off while it runs:** each open session that uses envoy stops within seconds and tells you, and the helper stops, as after `/envoy off`. The command stays in that session's menu until you start a new one.
+- **Mask** (`mask`): off by default; run `/claudzilla experimental mask on`. Mask loads the detective text, which asks Claude to prove a cause before calling it found. It needs the margin plugin's side-panel reports.
+  - **Offer:** if an investigation is still open when a reply ends, Claude offers the detective mask once per case. It never turns on by itself. Saying no stops the offers for the rest of that chat.
+  - **On and off:** say "mask" in any words to load the text, and "unmask" to drop it and stop further offers there. You can still ask for the mask. While on, it covers other work you ask for.
+  - **When it applies:** from the next session. `/clear` alone doesn't turn it on.
 - **Steward** (`steward`, called `agentRouting` before v1.9): on by default from v1.9; run `/claudzilla experimental steward off` to turn it off. Claude decides for each task whether to hand the work to a subagent. It picks the cheapest model and effort that does the job. Tracing code across files, such as following calls or imports, goes to a search subagent from the first step.
   - **Superpowers skills:** subagent-driven development and parallel agents use a fixed model and effort per role. Implementers run on Sonnet, and the final review and stuck fixes run on Opus.
   - **Reviews:** each task gets a Haiku review at high effort, a second pass that hunts for a missed bug, and `notary`, a Haiku spec checker that ties each requirement to a line. Re-reviews after a fix run on Haiku too, and their brief names any fix to shared code so the reviewer checks its other callers.
@@ -1140,6 +1144,10 @@ Every part of claudzilla is a creature with a name. Most come from the print sho
   - **Habit:** when a usage window is nearly spent, it taps Claude once, so the work stops at a clean step.
   - **Taming:** `/claudzilla experimental bursar on` wakes it.
   - **First seen:** v1.11.
+- **mask:** asleep by default. A detective's mask. Awake, it offers itself while a case is still open, and Claude wears it only when you ask.
+  - **Habit:** it wants every clue to have a source, and calls an untested cause the prime suspect.
+  - **Taming:** `/claudzilla experimental mask on` wakes it.
+  - **First seen:** v1.15.
 - **steward:** a court officer who stands behind every task. It decides which parts to send off to subagents, and on which model. Tamed in v1.9, it now runs by default.
   - **Habit:** it matches each errand with the smallest beast that can do it well, so a long lookup goes to a scout such as atlas.
   - **Taming:** it still counts as a wild one, so `/claudzilla experimental steward off` puts it back to sleep.

@@ -171,7 +171,7 @@ The margin's one option, `intent` (default on), lives in Claude Code's `/config`
 
 ## Experimental features
 
-Steward (agent routing, `steward`) and Baton (handoff offers, `baton`) are on by default. Bursar (cost estimates, `bursar`), Vigil (stale fact warnings, `vigil`), Stylus (short-term notes, `stylus`) and Envoy (LAN messages, `envoy`) are off until you turn them on. The key sits at the top level of `claudzilla.json`:
+Steward (agent routing, `steward`) and Baton (handoff offers, `baton`) are on by default. Bursar (cost estimates, `bursar`), Vigil (stale fact warnings, `vigil`), Stylus (short-term notes, `stylus`), Envoy (LAN messages, `envoy`) and Mask (work types, `mask`) are off until you turn them on. The key sits at the top level of `claudzilla.json`:
 
 ```json
 {"experimental": {"steward": false}}
