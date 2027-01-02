@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline install tests. Every case runs install.sh against a throwaway HOME.
-#   bash tests/install.test.sh
+#   bash tests/install.test.sh [section...]
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -20,7 +20,21 @@ key() { node -p 'const [f,c,k]=process.argv.slice(1);JSON.stringify(require(f).b
 inst() { local h=$1; shift; clean_env HOME="$h" CLAUDZILLA_OFFLINE=1 bash "$REPO/install.sh" "$@" >"$h/install.log" 2>&1; }
 new_stub() {  # fake claude logs argv, prints list/mlist; fake rtk keeps deps offline
   local d; d=$(mktemp -d "$TMP/stub.XXXX")
-  printf '#!/bin/sh\necho "$*" >> "$(dirname "$0")/log"\ngrep -qxF "$*" "$(dirname "$0")/fail" 2>/dev/null && exit 1\ncase "$1 $2 $3" in "plugin list"*) cat "$(dirname "$0")/list" ;; "plugin marketplace list") cat "$(dirname "$0")/mlist" ;; esac\n' > "$d/claude"
+  cat > "$d/claude" <<'S'
+#!/bin/sh
+d=$(dirname "$0")
+echo "$*" >> "$d/log"
+[ "$*" != "plugin install ponytail@ponytail" ] || cp "$HOME/.claude/.claudzilla-installed.json" "$d/rec" 2>/dev/null
+grep -qxF "$*" "$d/fail" 2>/dev/null && exit 1
+case "$1 $2 $3" in
+  "plugin list"*) l=$(cat "$d/list")
+    if [ -s "$d/added" ]; then l=${l%]}; while read -r i; do [ "$l" = "[" ] || l="$l,"; l="$l{\"id\":\"$i\"}"; done < "$d/added"; l="$l]"; fi
+    echo "$l" ;;
+  "plugin marketplace list") cat "$d/mlist" ;;
+  "plugin install "*)   # an id in "lose" is forgotten once
+    if grep -qxF "$3" "$d/lose" 2>/dev/null && ! grep -qxF "$3" "$d/lost" 2>/dev/null; then echo "$3" >> "$d/lost"; else echo "$3" >> "$d/added"; fi ;;
+esac
+S
   printf '#!/bin/sh\n' > "$d/rtk"; chmod +x "$d/claude" "$d/rtk"; echo '[]' > "$d/list"; echo '[]' > "$d/mlist"; : > "$d/log"; echo "$d"
 }
 pinst() { local h=$1 s=$2; shift 2; clean_env HOME="$h" CLAUDZILLA_OFFLINE=0 PATH="$s:$PATH" bash "$REPO/install.sh" "$@" >"$h/install.log" 2>&1; }
@@ -924,6 +938,64 @@ S=$(new_stub); H=$(new_home); echo 'not json' > "$S/list"; pinst "$H" "$S"
 check_eq "record: unparseable list records nothing" 0 "$(node -p 'const r=require(process.argv[1]);r.plugins.length+r.files.length+r.marketplaces.length' "$H/.claude/.claudzilla-installed.json")"
 # removing a recorded plugin drops its record entry
 check_eq "record: removed plugin's entry gone, others kept" '["superpowers@claude-plugins-official"]' "$(q "$R" .plugins)"
+
+# --- only the calls that can change something ---
+fresh() { S=$(new_stub); H=$(new_home); seedbase "$H"; R="$H/.claude/.claudzilla-installed.json"; }
+calls() { grep -c -- "$1" "$S/log" || true; }
+called() { grep -qxF -- "$1" "$S/log"; }
+all_there() {  # $1: recorded commit of every plugin; $2 $3: one id with another commit
+  node -e '
+const fs=require("fs"),[parts,s,h,sha,other,osha]=process.argv.slice(1),ids=Object.values(require(parts)).flatMap(p=>p.plugins||[]);
+fs.writeFileSync(s+"/list",JSON.stringify(ids.map(id=>({id,scope:"user"}))));
+fs.mkdirSync(h+"/.claude/plugins",{recursive:true});
+fs.writeFileSync(h+"/.claude/plugins/installed_plugins.json",JSON.stringify({plugins:Object.fromEntries(ids.map(id=>[id,[{scope:"user",gitCommitSha:id===other?osha:sha}]]))}))' "$REPO/parts.json" "$S" "$H" "$@"
+}
+HEAD=$(git -C "$REPO" rev-parse HEAD)
+third=$'plugin update superpowers@claude-plugins-official\nplugin update caveman@caveman\nplugin update ponytail@ponytail'
+updates() { grep '^plugin update ' "$S/log" || true; }
+
+fresh; pinst "$H" "$S"
+check_eq "new install: installs only" "13 0 0" "$(calls '^plugin install ') $(calls '^plugin update ') $(calls '^plugin marketplace update')"
+fresh; all_there "$HEAD"; pinst "$H" "$S"
+check_eq "same version: no install" 0 "$(calls '^plugin install ')"
+check_eq "same version: third-party updates only" "$third" "$(updates)"
+C="$TMP/clone"; git clone -q "$REPO" "$C"; cp "$REPO/install.sh" "$C/"; echo x > "$C/plugins/ballot/x"
+git -C "$C" add plugins/ballot/x; git -C "$C" -c user.name=t -c user.email=t@t commit -qm x
+fresh; all_there "$(git -C "$C" rev-parse HEAD~1)"; (REPO=$C; pinst "$H" "$S")
+check_eq "folder changed: only that own plugin updated" "plugin update ballot@claudzilla" "$(updates | grep '@claudzilla$')"
+fresh; all_there "$HEAD" folio@claudzilla 0000000000000000000000000000000000000000; pinst "$H" "$S"
+check "unknown commit: updated" called "plugin update folio@claudzilla"
+fresh; echo '[{"id":"margin@claudzilla","scope":"project"}]' > "$S/list"; pinst "$H" "$S"
+check "project only: installed for the user" called "plugin install margin@claudzilla"
+fresh; echo '[{"id":"caveman@caveman","installPath":"/nonexistent/claudzilla"}]' > "$S/list"; pinst "$H" "$S"
+check "folder gone: install" called "plugin install caveman@caveman"
+check "folder gone: update" called "plugin update caveman@caveman"
+fresh; all_there "$HEAD"; node -e 'const f=process.argv[1],fs=require("fs");fs.writeFileSync(f,JSON.stringify(JSON.parse(fs.readFileSync(f,"utf8")).map(p=>({id:p.id}))))' "$S/list"; pinst "$H" "$S"
+check_eq "bare list: entries count as there" "0 3" "$(calls '^plugin install ') $(calls '^plugin update ')"
+fresh; echo '[{"name":"caveman"},{"name":"mine"}]' > "$S/mlist"; pinst "$H" "$S"
+check_eq "refresh ours only" "plugin marketplace update caveman" "$(grep '^plugin marketplace update' "$S/log")"
+fresh; echo '[{"name":"claudzilla"}]' > "$S/mlist"; pinst "$H" "$S"
+check "own marketplace there: added" called "plugin marketplace add $REPO"
+check "own marketplace there: refreshed" called "plugin marketplace update claudzilla"
+fresh; pinst "$H" "$S"
+check_eq "own marketplace new: added, not refreshed" "1 0" "$(calls "^plugin marketplace add $REPO\$") $(calls '^plugin marketplace update')"
+fresh; echo 'plugin marketplace add DietrichGebert/ponytail#v5.3.3' > "$S/fail"; pinst "$H" "$S"; rc=$?
+check_eq "marketplace fails: exit 0, plugin skipped" "0 0" "$rc $(calls '^plugin install ponytail@ponytail')"
+check_eq "marketplace fails: nothing recorded for it" false "$(node -p 'const r=require(process.argv[1]);r.plugins.includes("ponytail@ponytail")||r.marketplaces.includes("ponytail")' "$R")"
+check "marketplace fails: retry named" grep -qF 'retry: claude plugin marketplace add DietrichGebert/ponytail#v5.3.3' "$H/install.log"
+fresh; echo '[{"name":"caveman"}]' > "$S/mlist"; echo '[{"id":"caveman@caveman"}]' > "$S/list"; echo 'plugin marketplace update caveman' > "$S/fail"; pinst "$H" "$S"
+check_eq "refresh fails: no update" 0 "$(calls '^plugin update caveman@caveman')"
+check "refresh fails: says not checked" grep -q 'caveman.*not checked' "$H/install.log"
+fresh; echo 'plugin list --json' > "$S/fail"; pinst "$H" "$S"
+both_in_order() { local id i u; for id in $(node -p 'Object.values(require(process.argv[1])).flatMap(p=>p.plugins||[]).join(" ")' "$REPO/parts.json"); do
+  i=$(grep -n -m1 -x "plugin install $id" "$S/log" | cut -d: -f1); u=$(grep -n -m1 -x "plugin update $id" "$S/log" | cut -d: -f1); [ -n "$i" ] && [ -n "$u" ] && [ "$i" -lt "$u" ] || return 1; done; }
+check "unreadable list: install then update for each" both_in_order
+check_eq "unreadable list: one plain refresh" "plugin marketplace update" "$(grep '^plugin marketplace update' "$S/log")"
+check_eq "unreadable list: empty record" 0 "$(node -p 'const r=require(process.argv[1]);r.plugins.length+r.marketplaces.length' "$R")"
+fresh; pinst "$H" "$S"
+check "recorded first: record holds the plugin before its install" grep -q 'ponytail@ponytail' "$S/rec"
+fresh; echo 'plugin install ponytail@ponytail' > "$S/fail"; pinst "$H" "$S"
+check_eq "failed install unrecorded" false "$(node -p 'require(process.argv[1]).plugins.includes("ponytail@ponytail")' "$R")"
 }
 
 sec_uninstall() {
@@ -1156,7 +1228,7 @@ V6=$(new_home); v15 "$V6"; inst "$V6" --uninstall --yes
 check "old ids: uninstall from v1.5 leaves no claudzilla plugin enabled" bash -c "! grep -q '@claudzilla' '$V6/.claude/settings.json'"
 }
 
-SECTIONS=$(declare -F | sed -n 's/^declare -f \(sec_\)/\1/p')   # every sec_* function, so a new one cannot be left out
+SECTIONS=${*:-$(declare -F | sed -n 's/^declare -f \(sec_\)/\1/p')}   # default: every sec_* function, so a new one cannot be left out
 for s in $SECTIONS; do   # own $TMP each; output and counters land beside it
   ( declare -F "$s" >/dev/null || exit 1; TMP="$TMP/$s"; mkdir "$TMP"; stubs; "$s"; echo "$pass $fail" > "$TMP.count" ) > "$TMP/$s.out" 2>&1 &
 done
