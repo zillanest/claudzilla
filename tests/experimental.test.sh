@@ -133,6 +133,7 @@ NR="$N/nested"; mkdir -p "$NR"; git -C "$NR" init -q; TX="$TMP/cd.jsonl"; printf
 check "stylus cd: nested repo keeps the start folder" has "$(start "$NR" "$TX" | ctx)" "in $NOTES/; read"
 check "stylus cd: the nested repo's own folder is not used" bash -c '! grep -qF "$2" <<<"$1"' _ "$(start "$NR" "$TX" | ctx)" "$NR/.claude/notes"
 check "stylus start: missing transcript falls back to the hook cwd" has "$(start "$N" "$TMP/missing.jsonl" | ctx)" "in $NOTES/; read"
+check "stylus start: late input still names the folder" has "$( (sleep 0.3; printf '{"cwd":"%s"}' "$N") | node "$SCRIPT" --subagent SessionStart | ctx)" "in $NOTES/; read"
 NCD=$(proj cdhost); mkdir -p "$NCD/nested/.claude/notes"; printf 'n\n' >"$NCD/nested/.claude/notes/n.txt"; git -C "$NCD/nested" init -q
 check "stylus start: missing transcript and a nested cwd use the nested repo (known limit)" has "$(start "$NCD/nested" "$TMP/missing.jsonl" | ctx)" "in $NCD/nested/.claude/notes/; read"
 P0=$TMP/plain; rm -rf "$P0"; mkdir -p "$P0/.claude/notes"; printf 'plain note\n' >"$P0/.claude/notes/p.txt"

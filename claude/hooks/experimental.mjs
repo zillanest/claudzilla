@@ -105,7 +105,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       if (event === "SessionStart" && isOn("stylus")) {
         try {
           let input = {};
-          try { if (!process.stdin.isTTY) input = JSON.parse(readFileSync(0, "utf8")); } catch { /* no input */ }
+          try { if (!isatty(0)) input = JSON.parse(readFileSync(0, "utf8")); } catch { /* no input */ }
           if (!input || typeof input !== "object") input = {};
           const { folderFor, indexText } = await import("./notes.mjs");
           const idx = indexText(folderFor(input.transcript_path, input.cwd ?? process.cwd()), Date.now(), 10000 - text.length - 2);
