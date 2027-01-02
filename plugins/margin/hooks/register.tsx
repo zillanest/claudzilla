@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { CommitView, LogRow, Gh, Intent, Modal, PrView, Spawn, Step, Tab, Take } from '../types'
 import { parseCommitView, parsePrView, parsePrs, printable } from './git-data'
-import { EMPTY_INTENT, EMPTY_OVERVIEW, EMPTY_USED, ICON, PAD, WHEEL_HOLD, applyPalette, basicGlyphs, configDir, readBursar, readEstimateMap, clock, dim, drawnZones, fadeTree, fit, hoverOf, keepZones, modalOpen, paneBase, readersOf, redrawPane, setZones } from './kit'
+import { EMPTY_INTENT, EMPTY_OVERVIEW, EMPTY_USED, ICON, PAD, WHEEL_HOLD, applyPalette, basicGlyphs, configDir, readBursar, readEstimateMap, readMask, clock, dim, drawnZones, fadeTree, fit, hoverOf, keepZones, modalOpen, paneBase, readersOf, redrawPane, setZones } from './kit'
 import type { Prompt, Readers, TabCtx, TabDraw, UseEntry, UseKind, Used, Zone } from './kit'
 import { capped } from './modal'
 import { ESTIMATE_SCHEMA, keepEstimate, keepSpend, mapMinutes, mappedLine, readEstimate, readSpend } from './meters'
@@ -388,6 +388,20 @@ const INTENT_SPEC = {
     },
   },
 } as const
+// The two fields Mask adds to the report, read by worktype.mjs.
+const MASK_FIELDS = {
+  type: {
+    enum: ['investigate', 'design', 'implement', 'other'],
+    description:
+      'the kind of work the prompt asks for; a "go" or a pick takes the type of the step it accepts. investigate: something is wrong or surprising and its cause is not known, also when the prompt says "fix it". design: what to build, or which option to take. implement: a change whose cause or design is known. other: everything else, such as explaining, reviewing and git steps.',
+  },
+  mask: {
+    enum: ['on', 'off'],
+    description: 'on when the user asks for the mask or accepts the offer, in any words or language; off when they drop it or say no to the offer. Passing over an offer is not a no. Never set it on your own.',
+  },
+} as const
+// Whether experimental.mask was on at session start: the schema carries its fields only then.
+let isMaskOn = false
 const PROMPTS_ARE = 'These are the prompts a user sent in one coding-assistant chat, oldest first.'
 // Told to cover all topics, the line listed them; told the one goal they serve, it named one (replayed over past chats).
 const SESSION_LINE =
@@ -1351,6 +1365,7 @@ export const register: Register = (on, options) => {
     await t.start(traceIo($))
     const bursarNow = await readBursar($)
     await update($, bursar, () => bursarNow)
+    isMaskOn = await readMask($)
     // Until it is read, or when it cannot be, a note or memory opens in Explorer.
     void readFolders($).catch(() => undefined)
     $.clock.every(30_000, () => {
@@ -1389,7 +1404,9 @@ export const register: Register = (on, options) => {
     $.clock.after(0, () => readOverview($))
 
     // Registering takes about 100 ms: the other plugins start meanwhile.
-    const [started] = await Promise.all([next(e), isIntentOn ? $.tool.register(INTENT_SPEC).catch(() => undefined) : undefined])
+    const { inputSchema } = INTENT_SPEC
+    const spec = isMaskOn ? { ...INTENT_SPEC, inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, ...MASK_FIELDS } } } : INTENT_SPEC
+    const [started] = await Promise.all([next(e), isIntentOn ? $.tool.register(spec).catch(() => undefined) : undefined])
     return started
   })
 
@@ -1559,7 +1576,7 @@ export const register: Register = (on, options) => {
   if (isIntentOn) {
     // A subagent's report is answered, not drawn: the tab follows the main conversation.
     on('tool.call', { tool: new RegExp(`^${INTENT_TOOL}$`) }, async ($, e) => {
-      const report = e as unknown as Partial<Pick<Intent, 'wants' | 'steps'>> & { take?: { stance?: unknown; label?: unknown; why?: unknown } } & { agentId?: string; now?: unknown; estimate?: unknown }
+      const report = e as unknown as Partial<Pick<Intent, 'wants' | 'steps'>> & { take?: { stance?: unknown; label?: unknown; why?: unknown } } & { agentId?: string; now?: unknown; estimate?: unknown; type?: unknown; mask?: string }
       if (report.agentId !== undefined) return { result: 'ok' }
       const before = doingOf(await read($, intent))
       let line = 'ok'
@@ -1593,6 +1610,14 @@ export const register: Register = (on, options) => {
         }))
         await update($, expanded, () => -1)
         if (readEstimate(report.estimate)) void refreshSpend($)
+        if (isMaskOn && typeof report.type === 'string') {
+          const { type, mask = '' } = report
+          const run = await configDir($)
+            .then(async dir => $.process.run(['node', `${dir}/hooks/worktype.mjs`, await $.session.id(), String(turn), type, mask], { timeoutMs: 2000 }))
+            .catch(() => undefined)
+          const said = run?.exitCode === 0 ? run.stdout.trim() : ''
+          if (said) line += `\n${said}`
+        }
       }
       const after = doingOf(await read($, intent))
       if (after >= 0 && after !== before) await refollow($)

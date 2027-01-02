@@ -33,6 +33,7 @@ export const keepSpend = (read: number | null | undefined, prev: { turn: number;
   read !== undefined ? read : prev.turn === turn ? prev.usd : null
 
 export const bursarOn = (config: unknown): boolean => (config as { experimental?: { bursar?: unknown } } | null)?.experimental?.bursar === true
+export const maskOn = (config: unknown): boolean => (config as { experimental?: { mask?: unknown } } | null)?.experimental?.mask === true
 
 export const meterEstimate = (i: { estimate?: Estimate; waiting?: boolean; agents?: number }, bursar: boolean): Estimate | undefined =>
   bursar && i.estimate && (!i.waiting || i.agents) ? i.estimate : undefined
