@@ -16,17 +16,25 @@ BACKUP="$DEST/.claudzilla-backup/$(date +%Y%m%d-%H%M%S)"
 ORIG_PATH="$PATH"
 
 # Piped from curl: no checkout next to us, so clone one and run from it.
-if [ ! -f "$REPO/settings.base.json" ]; then
+if [ ! -f "$REPO/settings.base.json" ] || [ ! -f "$REPO/install-ui.sh" ]; then
   command -v git >/dev/null || { echo "claudzilla: git is required" >&2; exit 1; }
   if [ -d "$DIR/.git" ]; then git -C "$DIR" pull --ff-only
   elif [ -e "$DIR" ]; then echo "claudzilla: $DIR exists but is not a git clone - move it or set CLAUDZILLA_DIR" >&2; exit 1
   else git clone --depth 1 "$REPO_URL" "$DIR"; fi
+  # an older install.sh does not ask for the file; a current one without it would exec itself forever
+  if [ ! -f "$DIR/install-ui.sh" ] && grep -q 'install-ui\.sh' "$DIR/install.sh"; then
+    echo "claudzilla: $DIR/install-ui.sh is missing - restore it: git -C $DIR checkout -- install-ui.sh" >&2; exit 1
+  fi
   exec bash "$DIR/install.sh" "$@"
 fi
+. "$REPO/install-ui.sh"
+# What the steps changed, for their result lines.
+LINKED=0 SAVED=0 SETTINGS_CHANGED=0 KEYS=0 SHORTCUTS=0
 
 save() {  # move $DEST/$1 into this run's backup dir
   mkdir -p "$(dirname "$BACKUP/$1")"
   mv "$DEST/$1" "$BACKUP/$1"
+  SAVED=$((SAVED + 1))
 }
 
 drop_parent_link() {  # $1: path; drops its folder's link into the repo, or the file inside would be written there; a dead one is saved
@@ -45,6 +53,7 @@ link() {  # $DEST/$1 -> $REPO/claude/${2:-$1}
   mkdir -p "$(dirname "$dst")"
   if [ -e "$dst" ] || [ -L "$dst" ]; then save "$1"; fi
   ln -s "$src" "$dst"
+  LINKED=$((LINKED + 1))
 }
 
 copy() {  # $REPO/claude/$1 -> $DEST/$1, a real file claudzilla rewrites at runtime
@@ -56,6 +65,7 @@ copy() {  # $REPO/claude/$1 -> $DEST/$1, a real file claudzilla rewrites at runt
     name=$(node -p 'try{String(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).name)}catch{""}' "$dst")
     case $name in claudzilla) ;; "claudzilla · "*) return 0 ;; *) save "$1" ;; esac
   fi
+  cmp -s "$src" "$dst" 2>/dev/null || LINKED=$((LINKED + 1))
   # An open session reads this file, so it changes in one step.
   cp "$src" "$dst.$$"
   mv -f "$dst.$$" "$dst"
@@ -69,7 +79,7 @@ copy() {  # $REPO/claude/$1 -> $DEST/$1, a real file claudzilla rewrites at runt
 # settings.overrides.json (machine-local, never in the repo) wins over both.
 merge_settings() {  # $1: base to apply
   local base="$1" dst="$DEST/settings.json" tmp="$DEST/.settings.json.claudzilla" rec="$DEST/.claudzilla-base.json"
-  node -e '
+  KEYS=$(node -e '
 const fs=require("fs"),[base,dst,out,over,rec,ids]=process.argv.slice(1);
 const read=p=>fs.existsSync(p)?JSON.parse(fs.readFileSync(p,"utf8")):{};
 const isObj=v=>v&&typeof v=="object"&&!Array.isArray(v);
@@ -93,6 +103,9 @@ const prune=(mine,old,repo)=>{
 const SHIPPED="72e009b2da0fb53b faad713efe64f19d 510f0ef55d0112c9 3eb495136ea83b78".split(" ");
 let old=null;try{old=JSON.parse(fs.readFileSync(rec,"utf8"))}catch{}
 const b=read(base),d=read(dst);
+// a leaf value, by its path; an array entry is named by its content
+const leaves=(v,p,o)=>{if(Array.isArray(v))for(const x of v)leaves(x,p+"/"+canon(x),o);else if(isObj(v))for(const k in v)leaves(v[k],p+"/"+k,o);else o.push(p);return o};
+const had=new Set(leaves(d,"",[]));
 // v1.5 plugin ids: Claude Code moves their settings only while the old id is enabled, and the prune below drops it first
 // in the record too, or prune would keep the renamed keys as set by hand
 for(const o of [d.enabledPlugins,d.pluginConfigs,old?.enabledPlugins,old?.pluginConfigs])if(isObj(o))for(const r of ids.split(" ")){const[a,n]=r.split(":").map(x=>x+"@claudzilla");
@@ -108,13 +121,15 @@ if(isObj(m.hooks)&&!fs.existsSync(require("path").join(require("path").dirname(d
     return hooks.length===g.hooks.length?[g]:hooks.length?[{...g,hooks}]:[]});
   if(left.length||!groups.length)m.hooks[k]=left;else delete m.hooks[k]}
 fs.writeFileSync(out,JSON.stringify(m,null,2)+"\n");
-fs.copyFileSync(base,rec+".claudzilla")' \
-    "$base" "$dst" "$tmp" "$DEST/settings.overrides.json" "$rec" "$OLD_IDS"
+fs.copyFileSync(base,rec+".claudzilla");
+console.log(leaves(m,"",[]).filter(p=>!had.has(p)).length)' \
+    "$base" "$dst" "$tmp" "$DEST/settings.overrides.json" "$rec" "$OLD_IDS")
   if [ -f "$dst" ] && cmp -s "$tmp" "$dst"; then rm -f "$tmp"
   else
     [ -f "$dst" ] && save settings.json
     mv "$tmp" "$dst"
-    echo "settings.json merged"
+    SETTINGS_CHANGED=1
+    [ "$MODE" != uninstall ] || echo "settings.json merged"
   fi
   mv "$rec.claudzilla" "$rec"  # after settings.json, so a failed save or mv leaves the old record for prune
 }
@@ -372,7 +387,10 @@ console.log(msg.join(", "))' "$dst" "$tmp" "$PICKED") || rc=$?
          elif grep -qE 'command:panel|"command:margin"|"alt\+[gq]": *"command:claudzilla"' "$dst"; then echo "claudzilla: $dst is a symlink - move alt+h to command:margin-history and /claudzilla to alt+i yourself (see CONFIGURATION.md)" >&2
          else echo "claudzilla: $dst is a symlink - $verb alt+o/h/e/g/u/n/m (margin tabs), alt+k (card focus), alt+i (/claudzilla), alt+w (/claudzilla-worlds), alt+q (/folio-quote), alt+c (/folio-copy) and alt+s (/claudzilla-settings) yourself (see CONFIGURATION.md)" >&2; fi
        else [ -f "$dst" ] && save keybindings.json
-         mv "$tmp" "$dst"; echo "keybindings: $added"; fi ;;
+         mv "$tmp" "$dst"; SETTINGS_CHANGED=1
+         verb=${added//->/}; SHORTCUTS=$(((${#added} - ${#verb}) / 2))
+         # the kept-key note asks the user to act, so it is not only counted
+         case "$MODE $added" in "uninstall "*|*"kept for"*) echo "keybindings: $added" ;; esac; fi ;;
     3) if [ -n "$added" ]; then echo "keybindings: $added"; fi ;;
     *) rm -f "$tmp"; echo "claudzilla: $dst unreadable - add alt+o/h/e/g/u/n/m (margin tabs), alt+k (card focus), alt+i (/claudzilla), alt+w (/claudzilla-worlds), alt+q (/folio-quote), alt+c (/folio-copy) and alt+s (/claudzilla-settings) yourself (see CONFIGURATION.md)" >&2 ;;
   esac
@@ -407,7 +425,8 @@ deps() {
     base="https://nodejs.org/dist/latest-v${NODE_MAJOR}.x"
     read -r sum file < <(curl -fsSL "$base/SHASUMS256.txt" | grep " node-v[0-9.]*-$os-$arch\.tar\.gz\$") || true
     [ -n "${file:-}" ] || { echo "claudzilla: no node $NODE_MAJOR build for $os-$arch at $base - install node yourself" >&2; exit 1; }
-    tmp="$(mktemp -d)"; curl -fsSL "$base/$file" -o "$tmp/$file"
+    local bar=-s; [ ! -t 2 ] || bar=--progress-bar
+    tmp="$(mktemp -d)"; curl -fSL $bar "$base/$file" -o "$tmp/$file"
     got="$( (sha256sum "$tmp/$file" 2>/dev/null || shasum -a 256 "$tmp/$file") | cut -d' ' -f1)"
     [ "$got" = "$sum" ] || { rm -rf "$tmp"; echo "claudzilla: node checksum mismatch" >&2; exit 1; }
     dir="$HOME/.local/share/${file%.tar.gz}"
@@ -423,7 +442,7 @@ deps() {
 # After flag validation: a bad flag must not reach the network.
 deps_rtk() {
   command -v rtk >/dev/null && return 0
-  curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh | sh 7>&- 8>&-
   ! command -v rtk >/dev/null || record_or_warn files "$(command -v rtk)"
 }
 
@@ -462,7 +481,7 @@ if(!("ledger" in o)){o.ledger=false;fs.writeFileSync(f+".claudzilla",JSON.string
 # Third-party plugins/marketplaces are recorded only when absent before this run; claudzilla's own never are,
 # nor is claude-plugins-official (the user's other official plugins live there).
 # Unpicked plugins are uninstalled, not disabled: install skips present plugins, so a disabled one would never come back enabled.
-MARKETS_FAILED="" MARKETS_STALE="" PLUGINS_FAILED="" PLUGINS_UPDATED="" RUN_DIR=""
+MARKETS_FAILED="" MARKETS_STALE="" PLUGINS_FAILED="" PLUGINS_UPDATED="" MARKETS_WHY="" PLUGINS_WHY="" MARKETS_UNADDED="" PLUGINS_OLD=""
 PLUGIN_JOBS=4   # each job is a whole claude process
 WANT="" HAVE_P="" HAVE_IDS="" HAVE_M="" TRUST=1
 
@@ -479,17 +498,46 @@ side_by_side() {
   mkdir -p "$d"
   # .rc is written last and in one move: a .log without it means still running.
   printf '%s\n' "${ids[@]}" | xargs -n 1 -P "$j" sh -c 'd=$1; shift; for id; do :; done
-    claude "$@" </dev/null >"$d/$id.log" 2>&1; echo $? >"$d/$id.tmp"; mv "$d/$id.tmp" "$d/$id.rc"' sh "$d" "$@" || true
+    claude "$@" </dev/null >"$d/$id.log" 2>&1; echo $? >"$d/$id.tmp"; mv "$d/$id.tmp" "$d/$id.rc"' sh "$d" "$@" 7>&- 8>&- || true
 }
+# The checklist keeps the terminal on handles 7 and 8; a process claude leaves behind must not hold it open.
+run_claude() { claude "$@" 7>&- 8>&-; }
 exit_ok() { [ "$(cat "$1.rc" 2>/dev/null)" = 0 ]; }
+
+# The reason shown for a failure: git's first fatal line in claude's log, else its last non-empty line.
+last_line() {
+  local l r=''
+  [ ! -f "$1" ] || while IFS= read -r l || [ -n "$l" ]; do l=${l//[[:cntrl:]]/}; [ -z "${l// /}" ] || r=$l
+    case $l in "fatal: Could not read from remote repository.") ;; "fatal: "*)
+      r=${l#fatal: }; case $r in *": Could not "*) r="Could not ${r#*: Could not }" ;; esac; break ;;
+    esac; done < <(sed $'s/\e\\[[0-9;?]*[A-Za-z]//g' "$1")
+  printf '%s' "$r"
+}
+
+# "a", "a and b", "a, b and c"
+and_list() {
+  local out='' n=$#
+  while [ $# -gt 0 ]; do
+    if [ -z "$out" ]; then out=$1; elif [ $# = 1 ]; then out="$out and $1"; else out="$out, $1"; fi
+    shift
+  done
+  printf '%s' "$out"
+}
+market_name() { case $1 in claude-plugins-official) echo official ;; *) echo "$1" ;; esac; }
+# Pack size of a plain clone, measured 2027-01-02; 0: none kept, the checklist shows no bar.
+market_bytes() { case $1 in caveman) echo 8001767 ;; ponytail) echo 10773971 ;; claude-plugins-official) echo 9883113 ;; *) echo 0 ;; esac; }
+# Seconds the run still needs after the downloads: 4 to connect each marketplace, 5 for the installs, 2 for the checks.
+fixed_secs() { echo $((4 * $1 + 7)); }
+# Marketplaces a first install expects, until claude's list is read: how many and their bytes.
+AHEAD_N=0 AHEAD_BYTES=0
 
 marketplaces() {
   command -v claude >/dev/null || return 0
   local ids='try{for(const p of JSON.parse(require("fs").readFileSync(0,"utf8")))console.log(p.id||p.name)}catch{process.exit(1)}'
-  local k n src mine ours=0 there=""
+  local k n src mine ours=0 there="" i=0 total=0 added="" checked=0 why log="$UI_DIR/market.log"
   # A list we cannot read must not make everything look new: record nothing, still install.
-  HAVE_P=$(claude plugin list --json </dev/null 2>/dev/null) && HAVE_IDS=$(node -e "$ids" <<<"$HAVE_P" 2>/dev/null) || TRUST=0
-  HAVE_M=$(claude plugin marketplace list --json </dev/null 2>/dev/null | node -e "$ids" 2>/dev/null) || TRUST=0
+  HAVE_P=$(run_claude plugin list --json </dev/null 2>/dev/null) && HAVE_IDS=$(node -e "$ids" <<<"$HAVE_P" 2>/dev/null) || TRUST=0
+  HAVE_M=$(run_claude plugin marketplace list --json </dev/null 2>/dev/null | node -e "$ids" 2>/dev/null) || TRUST=0
   [ "$TRUST" = 1 ] || { HAVE_P=""; echo "claudzilla: cannot read claude's plugin lists - installing, but not recording plugins as ours" >&2; }
   WANT=$(node -e '
 const m=require(process.argv[1]),b=require(process.argv[2]),on=new Set([...process.argv.slice(3),"primer"]),seen=new Set();
@@ -498,41 +546,67 @@ for(const[p,v]of Object.entries(m))for(const id of v.plugins||[]){
   console.log("P",id);const n=id.split("@")[1],s=(b.extraKnownMarketplaces||{})[n]?.source;
   if(n!="claudzilla"&&s&&!seen.has(n)){seen.add(n);console.log("M",n,(s.repo||s.url)+(s.ref?"#"+s.ref:""))}}' "$REPO/parts.json" "$REPO/settings.base.json" $PICKED)
   while read -r k n src; do case $k in
+    M) total=$((total + 1)) ;;
+    P) case $n in *@claudzilla) ours=1 ;; esac ;;
+  esac; done <<<"$WANT"
+  total=$((total + ours))
+  local left=0 bytes=0
+  while read -r k n src; do
+    [ "$k" != M ] || in_lines "$HAVE_M" "$n" || { left=$((left + 1)); bytes=$((bytes + $(market_bytes "$n"))); }
+  done <<<"$WANT"
+  if [ "$left" -gt 0 ]; then : > "$UI_DIR/ahead"; else rm -f "$UI_DIR/ahead"; fi
+  while read -r k n src; do case $k in
     M) if in_lines "$HAVE_M" "$n"; then there="$there $n"
        else
+         left=$((left - 1)); bytes=$((bytes - $(market_bytes "$n")))
+         ui_item "$i" "$total" "$(market_name "$n")" downloading
+         ui_load "$i" "$total" "$(market_name "$n")" "$DEST/plugins/marketplaces/*/.git/objects/pack/*pack*" "$(market_bytes "$n")" about "$bytes" "$(fixed_secs "$left")"
          mine=0; [ "$n" = claude-plugins-official ] || ! claim marketplaces "$n" || mine=1
-         if claude plugin marketplace add "$src" >/dev/null 2>&1 </dev/null; then echo "marketplace: $src"
+         if run_claude plugin marketplace add "$src" >"$log" 2>&1 </dev/null; then added="$added $(market_name "$n")"
          else
-           echo "  ! $src failed - retry: claude plugin marketplace add $src" >&2
+           why=$(last_line "$log"); MARKETS_WHY="$MARKETS_WHY, $(market_name "$n") failed${why:+: $why}"
+           echo "  ! $src failed${why:+: $why} - retry: claude plugin marketplace add $src" >&2
            [ "$mine" = 0 ] || record_or_warn marketplaces "$n" del
-           [ "$TRUST" = 0 ] || MARKETS_FAILED="$MARKETS_FAILED $n"
+           # with unreadable lists its plugins are still tried, so the end names the source itself
+           if [ "$TRUST" = 0 ]; then MARKETS_UNADDED="$MARKETS_UNADDED $(market_name "$n")"; else MARKETS_FAILED="$MARKETS_FAILED $n"; fi
          fi
-       fi ;;
-    P) case $n in *@claudzilla) ours=1 ;; esac ;;
+       fi
+       i=$((i + 1)) ;;
   esac; done <<<"$WANT"
   # claudzilla's own plugins load in place from this clone, so a pull updates them; no version bump.
   if [ "$ours" = 1 ]; then
-    if claude plugin marketplace add "$REPO" >/dev/null 2>&1 </dev/null; then echo "marketplace: $REPO"
+    ui_item "$i" "$total" claudzilla "this clone"
+    if run_claude plugin marketplace add "$REPO" >"$log" 2>&1 </dev/null; then in_lines "$HAVE_M" claudzilla || added="$added claudzilla"
     elif [ "$TRUST" = 1 ] && ! in_lines "$HAVE_M" claudzilla; then
-      MARKETS_FAILED="$MARKETS_FAILED claudzilla"; echo "  ! $REPO failed - retry: claude plugin marketplace add $REPO" >&2
+      why=$(last_line "$log"); MARKETS_WHY="$MARKETS_WHY, claudzilla failed${why:+: $why}"
+      MARKETS_FAILED="$MARKETS_FAILED claudzilla"; echo "  ! $REPO failed${why:+: $why} - retry: claude plugin marketplace add $REPO" >&2
     fi
     ! in_lines "$HAVE_M" claudzilla || there="$there claudzilla"
   fi
   # A marketplace just added is current; the user's other marketplaces are not ours to refresh.
-  if [ "$TRUST" = 0 ]; then claude plugin marketplace update >/dev/null 2>&1 </dev/null || true
+  if [ "$TRUST" = 0 ]; then run_claude plugin marketplace update >"$log" 2>&1 </dev/null || true
   else
-    side_by_side "$RUN_DIR/refresh" "$PLUGIN_JOBS" $there -- plugin marketplace update
+    set -- $there
+    ui_jobs "$UI_DIR/refresh" $# checking
+    side_by_side "$UI_DIR/refresh" "$PLUGIN_JOBS" $there -- plugin marketplace update
     for n in $there; do
-      exit_ok "$RUN_DIR/refresh/$n" ||
-        { MARKETS_STALE="$MARKETS_STALE $n"; echo "  ! $n not refreshed - its plugins were not checked" >&2; }
+      if exit_ok "$UI_DIR/refresh/$n"; then checked=$((checked + 1))
+      else
+        MARKETS_STALE="$MARKETS_STALE $n"; MARKETS_WHY="$MARKETS_WHY, $(market_name "$n") not checked"
+        echo "  ! $n not refreshed - its plugins were not checked" >&2
+      fi
     done
   fi
+  if [ -n "$MARKETS_WHY" ]; then UI_STATE=warn UI_RESULT=${MARKETS_WHY#, }
+  elif [ -n "$added" ]; then added=${added# }; UI_RESULT=${added// /, }
+  elif [ "$checked" -gt 0 ]; then UI_RESULT="$checked checked"
+  else UI_RESULT="nothing to change"; fi
 }
 
 # $1: claude's plugin list JSON, empty when unreadable. Prints "new|both|update|keep <id>" per picked plugin.
 plugin_plan() {
   node -e '
-const fs=require("fs"),{spawnSync}=require("child_process"),[parts,list,rec,repo,...picked]=process.argv.slice(1);
+const fs=require("fs"),{spawnSync}=require("child_process"),[parts,rec,repo,...picked]=process.argv.slice(1),list=fs.readFileSync(0,"utf8");
 const on=new Set([...picked,"primer"]);
 let have=null;try{const j=JSON.parse(list);if(Array.isArray(j))have=j}catch{}
 let done={};try{done=JSON.parse(fs.readFileSync(rec,"utf8")).plugins||{}}catch{}
@@ -546,20 +620,23 @@ const kind=id=>{
   if(market!=="claudzilla")return"update";
   return same(name,(done[id]||[]).find?.(x=>x?.scope==="user")?.gitCommitSha)?"keep":"update"};
 for(const[p,v]of Object.entries(require(parts)))if(on.has(p))for(const id of v.plugins||[])console.log(kind(id),id)' \
-    "$REPO/parts.json" "$1" "$DEST/plugins/installed_plugins.json" "$REPO" $PICKED
+    "$REPO/parts.json" "$DEST/plugins/installed_plugins.json" "$REPO" $PICKED <<<"$1"   # the list can pass the 128 KB an argument holds
 }
 
-plugin_failed() {  # $1: id; reads plugins()'s claimed
-  PLUGINS_FAILED="$PLUGINS_FAILED $1"; echo "  ! $1 failed - retry: claude plugin install $1 && claude plugin update $1" >&2
+plugin_failed() {  # $1: id, $2: claude's log, $3: "not updated" when it is installed; reads plugins()'s claimed
+  local why w=${3:-failed}; why=$(last_line "$2")
+  PLUGINS_WHY="$PLUGINS_WHY, ${1%@*} $w${why:+: $why}"
+  [ "$w" = failed ] || PLUGINS_OLD="$PLUGINS_OLD $1"
+  PLUGINS_FAILED="$PLUGINS_FAILED $1"; echo "  ! $1 $w${why:+: $why} - retry: claude plugin install $1 && claude plugin update $1" >&2
   case " $claimed " in *" $1 "*) record_or_warn plugins "$1" del ;; esac
 }
 
-# $1 $2: plugin list JSON before and after; stdin: "<kind> <id>" per tried id
+# $1 $2: files with the plugin list JSON before and after; stdin: "<kind> <id>" per tried id
 plugin_check() {
   node -e '
-const[a,b]=process.argv.slice(1),user=(j,id)=>j.find(p=>p.id===id&&(p.scope??"user")==="user");
+const fs=require("fs"),[a,b]=process.argv.slice(1).map(f=>fs.readFileSync(f,"utf8")),user=(j,id)=>j.find(p=>p.id===id&&(p.scope??"user")==="user");
 const now=JSON.parse(b);if(!Array.isArray(now))process.exit(1);
-for(const l of require("fs").readFileSync(0,"utf8").split("\n")){
+for(const l of fs.readFileSync(0,"utf8").split("\n")){
   const[k,id]=l.split(" ");if(!id)continue;
   const e=user(now,id);if(!e){console.log("missing",id);continue}
   if(k==="new"&&e.enabled===false)console.log("off",id);
@@ -568,54 +645,100 @@ for(const l of require("fs").readFileSync(0,"utf8").split("\n")){
 }
 
 plugins() {
-  command -v claude >/dev/null || { echo "plugins skipped: install Claude Code, then re-run install.sh" >&2; return 0; }
-  local plan k a o n v claimed="" install="" tried="" after res="" log="$RUN_DIR/install"
+  command -v claude >/dev/null || { echo "plugins skipped: install Claude Code, then re-run install.sh" >&2; UI_STATE=warn UI_RESULT=skipped; return 0; }
+  local plan k a o n v w claimed="" inplace="" install="" upd="" tried="" after res="" log="$UI_DIR/install" i=0 count=0
   plan=$(plugin_plan "$HAVE_P")
+  mkdir -p "$log"
   # every record is claimed here, before any install runs: only this process may write the record
   while read -r k a; do
     case $k in new|both) ;; *) continue ;; esac
-    case " $MARKETS_FAILED " in *" ${a#*@} "*) PLUGINS_FAILED="$PLUGINS_FAILED $a"; echo "  ! $a skipped - its marketplace was not added" >&2; continue ;; esac
+    case " $MARKETS_FAILED " in *" ${a#*@} "*) PLUGINS_FAILED="$PLUGINS_FAILED $a"; PLUGINS_WHY="$PLUGINS_WHY, ${a%@*} skipped"; echo "  ! $a skipped - its marketplace was not added" >&2; continue ;; esac
     case $a in *@claudzilla) ;; *) in_lines "$HAVE_IDS" "$a" || ! claim plugins "$a" || claimed="$claimed $a" ;; esac
-    install="$install $a"; tried="$tried$k $a"$'\n'
+    install="$install $a"; tried="$tried$k $a"$'\n'; count=$((count + 1))
   done <<<"$plan"
   if [ "$TRUST" = 0 ]; then
-    for a in $install; do claude plugin install "$a" </dev/null || plugin_failed "$a"; done
-  else side_by_side "$log" "$PLUGIN_JOBS" $install -- plugin install; fi
+    for a in $install; do
+      ui_item "$i" "$count" "${a%@*}" installing; i=$((i + 1))
+      run_claude plugin install "$a" >"$log/$a.log" 2>&1 </dev/null || plugin_failed "$a" "$log/$a.log"
+    done
+  else ui_jobs "$log" "$count"; side_by_side "$log" "$PLUGIN_JOBS" $install -- plugin install; fi
   # update moves a plugin to the version the marketplace offers (the `ref` tag when pinned)
+  i=0 count=0
   while read -r k a; do
     case $k in both|update) ;; *) continue ;; esac
     case " $PLUGINS_FAILED " in *" $a "*) continue ;; esac
     case " $MARKETS_FAILED $MARKETS_STALE " in *" ${a#*@} "*) continue ;; esac
     [ "$k" = both ] || tried="$tried$k $a"$'\n'
-    claude plugin update "$a" >/dev/null </dev/null || plugin_failed "$a"
+    [ "$k" != update ] || inplace="$inplace $a"
+    upd="$upd $a"; count=$((count + 1))
   done <<<"$plan"
+  for a in $upd; do
+    ui_item "$i" "$count" "${a%@*}" updating; i=$((i + 1))
+    run_claude plugin update "$a" >"$UI_DIR/update.log" 2>&1 </dev/null && continue
+    # a "both" whose side-by-side install failed has nothing to update: still missing
+    w="not updated"
+    case " $inplace " in *" $a "*) ;; *) [ "$TRUST" = 0 ] || exit_ok "$log/$a" || w="" ;; esac
+    plugin_failed "$a" "$UI_DIR/update.log" "$w"
+  done
   if [ "$TRUST" = 1 ] && [ -n "$tried" ]; then
     # A list we cannot read leaves the exit codes to decide, with nothing installed again.
-    after=$(claude plugin list --json </dev/null 2>/dev/null) && res=$(plugin_check "$HAVE_P" "$after" <<<"$tried" 2>/dev/null) || after=""
+    printf '%s' "$HAVE_P" >"$UI_DIR/before.json"
+    after=$UI_DIR/after.json
+    run_claude plugin list --json </dev/null >"$after" 2>/dev/null && res=$(plugin_check "$UI_DIR/before.json" "$after" <<<"$tried" 2>/dev/null) || after=""
     for a in $install; do
       if in_lines "$res" "missing $a"; then continue; fi
-      if [ -n "$after" ] || exit_ok "$log/$a"; then echo "plugin: $a"
-      else cat "$log/$a.log" >&2 || true; plugin_failed "$a"; fi
+      [ -n "$after" ] || exit_ok "$log/$a" || plugin_failed "$a" "$log/$a.log"
     done
     while read -r k a v; do case $k in
       missing)  # once more, alone: installs side by side can lose one
-        if claude plugin install "$a" >"$RUN_DIR/retry.log" 2>&1 </dev/null; then echo "plugin: $a"
-        else cat "$RUN_DIR/retry.log" >&2; case " $PLUGINS_FAILED " in *" $a "*) ;; *) plugin_failed "$a" ;; esac; fi ;;
-      off) claude plugin enable "$a" >/dev/null 2>&1 </dev/null || echo "  ! $a is off - switch it on: claude plugin enable $a" >&2 ;;
-      updated) PLUGINS_UPDATED="$PLUGINS_UPDATED${a%@*} $v"$'\n' ;;
+        if ! run_claude plugin install "$a" >"$UI_DIR/retry.log" 2>&1 </dev/null; then
+          PLUGINS_OLD=${PLUGINS_OLD/ $a/}
+          case " $PLUGINS_FAILED " in *" $a "*) ;; *) plugin_failed "$a" "$UI_DIR/retry.log" ;; esac
+        fi ;;
+      off) run_claude plugin enable "$a" >"$UI_DIR/enable.log" 2>&1 </dev/null || echo "  ! $a is off - switch it on: claude plugin enable $a" >&2 ;;
+      updated) in_lines "$tried" "both $a" || PLUGINS_UPDATED="$PLUGINS_UPDATED${a%@*} $v"$'\n' ;;
     esac; done <<<"$res"
   fi
+  local removed=0
   while read -r k a n; do case $k in
     D) case $a in
-         *@claudzilla) ! in_lines "$HAVE_IDS" "$a" || claude plugin uninstall "$a" >/dev/null 2>&1 </dev/null || true ;;
-         *) ! recorded plugins "$a" || ! claude plugin uninstall "$a" >/dev/null 2>&1 </dev/null || record_or_warn plugins "$a" del ;;
+         *@claudzilla) if in_lines "$HAVE_IDS" "$a" && run_claude plugin uninstall "$a" >/dev/null 2>&1 </dev/null; then removed=$((removed + 1)); fi ;;
+         *) if recorded plugins "$a" && run_claude plugin uninstall "$a" >/dev/null 2>&1 </dev/null; then removed=$((removed + 1)); record_or_warn plugins "$a" del; fi ;;
        esac ;;
   esac; done <<<"$WANT"
   # a failed new id leaves the old record as the only copy (it still loads via `renames`)
   for o in $OLD_IDS; do n="${o#*:}@claudzilla"; o="${o%%:*}@claudzilla"
     case " $PLUGINS_FAILED " in *" $n "*) continue ;; esac
-    ! in_lines "$HAVE_IDS" "$o" || claude plugin uninstall "$o" >/dev/null 2>&1 </dev/null || true
+    ! in_lines "$HAVE_IDS" "$o" || run_claude plugin uninstall "$o" >/dev/null 2>&1 </dev/null || true
   done
+  plugins_result "$plan" "$removed"
+}
+
+# $1: the plan, $2: plugins removed. A failed id counts only as failed.
+plugins_result() {
+  local k a v new=0 same=0 out="" ups
+  ups=()
+  while read -r k a; do
+    case " $PLUGINS_FAILED " in *" $a "*) continue ;; esac
+    case $k in
+      new|both) new=$((new + 1)) ;;
+      *) case " $MARKETS_FAILED $MARKETS_STALE " in *" ${a#*@} "*) continue ;; esac
+         v=$'\n'$PLUGINS_UPDATED
+         case $v in
+           *$'\n'"${a%@*} "*) v=${v#*$'\n'"${a%@*} "}; v=${v%%$'\n'*}
+             # claudzilla's own plugins carry a commit sha as their version
+             if [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then ups[${#ups[@]}]="${a%@*} $v"; else ups[${#ups[@]}]=${a%@*}; fi ;;
+           *) same=$((same + 1)) ;;
+         esac ;;
+    esac
+  done <<<"$1"
+  [ "$new" = 0 ] || out=", $new installed"
+  [ "${#ups[@]}" = 0 ] || out="$out, $(and_list "${ups[@]}") updated, $same unchanged"
+  [ "$2" = 0 ] || out="$out, $2 removed"
+  out="$out$PLUGINS_WHY"
+  for a in $MARKETS_STALE; do out="$out, $(market_name "$a") not checked"; done
+  [ -z "$PLUGINS_WHY$MARKETS_STALE" ] || UI_STATE=warn
+  UI_RESULT=${out#, }; [ -n "$UI_RESULT" ] || UI_RESULT="nothing to change"
 }
 
 # Claude Code picks colour depth before settings.json env applies, and WSL
@@ -637,41 +760,72 @@ truecolor() {
 FONT_URL="${CLAUDZILLA_FONT_URL:-https://raw.githubusercontent.com/romkatv/powerlevel10k-media/145eb9fbc2f42ee408dacd9b22d8e6e0e553f83d}"
 FONT_FACE="MesloLGS NF"
 
-font() {
-  local dir sum style f tmp got new=0 ans="${CLAUDZILLA_FONT:-}" basic="$DEST/.claudzilla-basic-glyphs"
-  case "$(uname -s)" in Darwin) dir="$HOME/Library/Fonts" ;; *) dir="$HOME/.local/share/fonts" ;; esac
+# The font question, asked before the checklist: FONT_ANS is yes, no, asked (left to Claude) or skip (nothing to do).
+FONT_DIR="" FONT_ANS=skip
+font_ask() {
+  local f ans="${CLAUDZILLA_FONT:-}" basic="$DEST/.claudzilla-basic-glyphs"
+  case "$(uname -s)" in Darwin) FONT_DIR="$HOME/Library/Fonts" ;; *) FONT_DIR="$HOME/.local/share/fonts" ;; esac
   # Ask once: a "no" is remembered by the marker, which also switches the HUD to basic symbols.
   [ -z "$ans" ] && [ -e "$basic" ] && return 0
-  if [ -z "$ans" ] && [ ! -f "$dir/$FONT_FACE Regular.ttf" ]; then
+  if [ -z "$ans" ] && [ ! -f "$FONT_DIR/$FONT_FACE Regular.ttf" ]; then
     # Installed another way (distro package, Nerd Fonts release, brew): nothing to do.
     # Not on WSL: there the font must still reach Windows, which draws the terminal.
     if [ -z "${WSL_DISTRO_NAME:-}" ]; then
       case "$(fc-list : family 2>/dev/null)" in *'MesloLGS N'*) return 0 ;; esac
-      for f in "$dir"/MesloLGS{\ NF,NerdFont}* /Library/Fonts/MesloLGS{\ NF,NerdFont}*; do [ -e "$f" ] && return 0; done
+      for f in "$FONT_DIR"/MesloLGS{\ NF,NerdFont}* /Library/Fonts/MesloLGS{\ NF,NerdFont}*; do [ -e "$f" ] && return 0; done
     fi
     if [ "$FONT_NEW" = 1 ]; then ans=yes   # HUD newly chosen this run = the "y" answer, after the guard above
     elif ! has_tty; then   # no terminal, e.g. Claude ran the install: let Claude ask in a dialog
       echo "font: $FONT_FACE not installed - no terminal to ask. Claude: ask the user with AskUserQuestion (install the recommended font, or use basic symbols), then run: CLAUDZILLA_FONT=yes $REPO/install.sh (or CLAUDZILLA_FONT=no)"
-      return 0
+      FONT_ANS=asked; return 0
     fi
     printf 'claudzilla: install font %s so the statusline and margin draw their symbols (recommended)? [Y/n] ' "$FONT_FACE"
     read -r ans <"$TTY" || true; ans="${ans:-y}"
   fi
-  case "$ans" in [nN]*|0|false|off)
-    : > "$basic"; echo "font: skipped - statusline and margin use basic symbols; restart Claude (re-run with CLAUDZILLA_FONT=yes to install)"; return 0 ;;
+  case "$ans" in [nN]*|0|false|off) FONT_ANS=no ;; *) FONT_ANS=yes ;; esac
+}
+
+font_failed() { UI_STATE=warn UI_RESULT=$1 FONT_MISSING=1; }
+FONT_MISSING=0
+
+font_missing() {  # a download is still ahead for the font
+  local s
+  [ "$FONT_ANS" = yes ] || return 1
+  for s in Regular Bold Italic "Bold Italic"; do [ -f "$FONT_DIR/$FONT_FACE $s.ttf" ] || return 0; done
+  return 1
+}
+
+font() {
+  local dir=$FONT_DIR sum style f tmp got new=0 i=0 s after seen basic="$DEST/.claudzilla-basic-glyphs"
+  UI_RESULT="nothing to change"
+  case $FONT_ANS in
+    skip) return 0 ;;
+    asked) UI_RESULT="not installed, see above"; return 0 ;;
+    no) [ -e "$basic" ] || UI_RESULT="basic symbols"
+      : > "$basic"; echo "font: skipped - statusline and margin use basic symbols; restart Claude (re-run with CLAUDZILLA_FONT=yes to install)"; return 0 ;;
   esac
   rm -f "$basic"
-  mkdir -p "$dir" || { echo "font: cannot create $dir" >&2; return 0; }
+  mkdir -p "$dir" || { echo "font: cannot create $dir" >&2; font_failed "cannot create $dir"; return 0; }
   while IFS='|' read -r sum style; do
     f="$dir/$FONT_FACE $style.ttf"
+    ui_item "$i" 4 "$style" downloading; i=$((i + 1))
     [ -f "$f" ] && continue
     tmp="$(mktemp "$dir/.font.XXXXXX")"   # same filesystem: mv is atomic
-    if ! curl -fsSL "$FONT_URL/${FONT_FACE// /%20}%20${style// /%20}.ttf" -o "$tmp" 2>/dev/null; then
-      rm -f "$tmp"; echo "font: download failed - $FONT_FACE not in $dir" >&2; return 0
+    rm -f "$UI_DIR/head"
+    # later: the missing styles after this one, about 2.6 MB each, then the marketplaces
+    after=0 seen=0
+    for s in Regular Bold Italic "Bold Italic"; do
+      if [ "$s" = "$style" ]; then seen=1
+      elif [ "$seen" = 1 ] && [ ! -f "$dir/$FONT_FACE $s.ttf" ]; then after=$((after + 1)); fi
+    done
+    ui_load $((i - 1)) 4 "$style" "$tmp" "$UI_DIR/head" exact $((AHEAD_BYTES + after * 2600000)) "$(fixed_secs "$AHEAD_N")"
+    if ! curl -fsSL -D "$UI_DIR/head" "$FONT_URL/${FONT_FACE// /%20}%20${style// /%20}.ttf" -o "$tmp" 2>/dev/null; then
+      rm -f "$tmp"; echo "font: download failed - $FONT_FACE not in $dir" >&2; font_failed "$style download failed"; return 0
     fi
     got="$( (sha256sum "$tmp" 2>/dev/null || shasum -a 256 "$tmp") | cut -d' ' -f1)" || true
-    if [ "$got" != "$sum" ]; then rm -f "$tmp"; echo "font: $FONT_FACE $style checksum mismatch - skipped" >&2; return 0; fi
-    mv "$tmp" "$f" || { rm -f "$tmp"; echo "font: cannot write $f" >&2; return 0; }; new=1
+    if [ "$got" != "$sum" ]; then rm -f "$tmp"; echo "font: $FONT_FACE $style checksum mismatch - skipped" >&2; font_failed "$style checksum mismatch"; return 0; fi
+    mv "$tmp" "$f" || { rm -f "$tmp"; echo "font: cannot write $f" >&2; font_failed "cannot write $style"; return 0; }; new=1
+    UI_RESULT=$FONT_FACE
     record_or_warn files "$f"
   done <<'EOF'
 d97946186e97f8d7c0139e8983abf40a1d2d086924f2c5dbf1c29bd8f2c6e57d|Regular
@@ -679,7 +833,11 @@ b6c0199cf7c7483c8343ea020658925e6de0aeb318b89908152fcb4d19226003|Bold
 6f357bcbe2597704e157a915625928bca38364a89c22a4ac36e7a116dcd392ef|Italic
 56b4131adecec052c4b324efb818dd326d586dbc316fc68f98f1cae2eb8d1220|Bold Italic
 EOF
-  [ "$new" = 0 ] || ! command -v fc-cache >/dev/null || fc-cache -f "$dir" >/dev/null 2>&1 || true
+  # the last file's bar must not stay up while the cache rebuilds
+  if [ "$new" = 1 ] && command -v fc-cache >/dev/null; then
+    ui_item 4 4 "font cache" updating
+    fc-cache -f "$dir" >/dev/null 2>&1 || true
+  fi
   if [ -n "${WSL_DISTRO_NAME:-}" ]; then font_windows "$dir"
   elif [ "$new" = 1 ]; then echo "font: $FONT_FACE -> $dir - set it as your terminal font where the terminal runs"; fi
 }
@@ -846,8 +1004,102 @@ delete j.install;if(Object.keys(j).length)fs.writeFileSync(f,JSON.stringify(j,nu
   [ "$bad" = 0 ] || exit 1
 }
 
+tools_step() {
+  ui_item 0 1 rtk downloading
+  deps_rtk
+  if command -v rtk >/dev/null; then UI_RESULT="rtk installed"; else UI_STATE=warn UI_RESULT="rtk not found after its installer"; fi
+}
+
+files_step() {
+  local f n=0
+  for f in $(part_links $PICKED); do
+    case $f in claudzilla-themes) link "$f" themes ;; *) link "$f" ;; esac
+  done
+  for f in $(part_copies $PICKED); do copy "$f"; done
+  if picked core; then [ -e "$DEST/CLAUDE.local.md" ] || : > "$DEST/CLAUDE.local.md"; fi
+  UI_RESULT="nothing to change"
+  [ $((LINKED + SAVED)) = 0 ] || UI_RESULT="$LINKED linked"
+  [ "$SAVED" = 0 ] || UI_RESULT="$UI_RESULT, $SAVED of yours backed up"
+}
+
+settings_step() {  # $1: base to apply; links go only after the settings that used them
+  local p
+  ui_item 0 2 settings.json merging
+  merge_settings "$1"
+  drop_retired
+  rm -f "$DEST/.settings.base.claudzilla"
+  for p in $ALL_PARTS; do picked "$p" || unlink_part "$p"; done
+  ui_item 1 2 keybindings.json "adding shortcuts"
+  PICKED="$PICKED primer" keybindings
+  if picked hud; then truecolor; fi
+  if picked core; then stamp_rules || echo "claudzilla: rule dates not saved - /rule-review skips undated rules until the next install" >&2; fi
+  if picked ponytail; then ponytail_defaults || echo "claudzilla: could not save ponytail's defaults - its band stays shown" >&2; fi
+  if [ $((KEYS + SHORTCUTS)) -gt 0 ]; then UI_RESULT="$KEYS keys and $SHORTCUTS shortcuts added, yours kept"
+  elif [ "$SETTINGS_CHANGED" = 1 ]; then UI_RESULT="updated, yours kept"
+  else UI_RESULT="nothing to change"; fi
+}
+
+# What the user must act on after the steps.
+notes() {
+  if [ -d "$BACKUP" ]; then echo "replaced files backed up -> $BACKUP"; moved_warn; fi
+  [ "$OFFLINE" = 1 ] || case ":$ORIG_PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "note: add ~/.local/bin to PATH (node/rtk live there)" ;; esac
+}
+
+# The headline when live; failure advice and today's two lines when plain.
+finish() {
+  local a n=0 missing old unchecked headline="" advice="" again="$REPO/install.sh"
+  missing=() old=()
+  for a in $PLUGINS_FAILED; do
+    case " $PLUGINS_OLD " in *" $a "*) old[${#old[@]}]=${a%@*} ;; *) missing[${#missing[@]}]=${a%@*} ;; esac
+  done
+  unchecked=$MARKETS_STALE
+  [ "${#missing[@]}" -gt 0 ] || unchecked="$MARKETS_STALE $MARKETS_FAILED"
+  [ "$FONT_MISSING" = 0 ] || missing[${#missing[@]}]=$FONT_FACE
+  unchecked=$(for a in $unchecked; do market_name "$a"; done)
+  if [ "${#missing[@]}" -gt 0 ]; then
+    a=is; [ "${#missing[@]}" = 1 ] || a=are
+    headline="$(and_list "${missing[@]}") $a missing"
+  fi
+  if [ "${#old[@]}" -gt 0 ]; then
+    a=was; [ "${#old[@]}" = 1 ] || a=were
+    headline="${headline:+$headline, }$(and_list "${old[@]}") $a not updated"
+  fi
+  if [ -n "$unchecked" ]; then
+    a=was; [ "$(wc -w <<<"$unchecked")" -le 1 ] || a=were
+    headline="${headline:+$headline, }$(and_list $unchecked) $a not checked"
+  fi
+  for a in $MARKETS_UNADDED; do headline="${headline:+$headline, }the $a source was not added"; done
+  if [ "$OFFLINE" != 1 ] && ! command -v claude >/dev/null; then
+    headline="the plugins are missing" advice="Install Claude Code, then run this again: $again"
+  elif [ -n "$headline" ]; then advice="Run this again when you are online: $again"; fi
+  while read -r a; do [ -z "$a" ] || n=$((n + 1)); done <<<"$PLUGINS_UPDATED"
+  if [ "$UI_MODE" = plain ]; then
+    ui_close ok "" ""
+    [ -z "$headline" ] || echo "claudzilla: $headline. $advice"
+    echo "claudzilla installed -> $DEST (from $REPO)"
+    echo "New here? Start claude and type /claudzilla tour"
+    return
+  fi
+  a=updates; [ "$n" != 1 ] || a=update
+  a="Restart ${UI_B}claude${UI_R} to use the $n $a"
+  if [ -n "$headline" ]; then
+    [ "$n" = 0 ] || advice="$advice"$'\n'"     $a"
+    ui_close warn "Ready, but $headline" "$advice"
+  elif [ "$n" -gt 0 ]; then ui_close ok "Ready in $((SECONDS - UI_OPENED)) s" "$a"
+  else ui_close ok "Ready in $((SECONDS - UI_OPENED)) s" "Start ${UI_B}claude${UI_R}, then type ${UI_T}/claudzilla tour${UI_R}"; fi
+}
+
+# Picked plugins, how many marketplaces other than this clone they need, and those by name.
+plugin_counts() {
+  node -e '
+const m=require(process.argv[1]),b=require(process.argv[2]),on=new Set([...process.argv.slice(3),"primer"]);
+const ids=Object.entries(m).filter(([p])=>on.has(p)).flatMap(([,v])=>v.plugins||[]);
+const src=new Set(ids.map(i=>i.split("@")[1]).filter(n=>n!="claudzilla"&&(b.extraKnownMarketplaces||{})[n]?.source));
+console.log(ids.length,src.size,...src)' "$REPO/parts.json" "$REPO/settings.base.json" $PICKED
+}
+
 main() {
-  local base f p a flagged=0 custom=0 fresh=0 ran=0 un=0 other=0 val=0
+  local base steps f a np ns names="" flagged=0 custom=0 fresh=0 ran=0 un=0 other=0 val=0
   [ -f "$DEST/.claudzilla-base.json" ] || fresh=1
   for a; do
     [ "$val" = 0 ] || { val=0; continue; }
@@ -873,28 +1125,44 @@ main() {
   # The font question is auto-answered only when the HUD is newly chosen this run.
   case " $ADD " in *" hud "*) ran=1 ;; esac
   if picked hud && { [ "$FULL" = 1 ] || [ "$ran" = 1 ] || { [ "$fresh" = 1 ] && [ "$CHOSEN" = 1 ]; }; }; then FONT_NEW=1; fi
-  [ "$OFFLINE" = 1 ] || ! picked rtk || deps_rtk
   check_settings
-  for f in $(part_links $PICKED); do
-    case $f in claudzilla-themes) link "$f" themes ;; *) link "$f" ;; esac
-  done
-  for f in $(part_copies $PICKED); do copy "$f"; done
-  if picked core; then [ -e "$DEST/CLAUDE.local.md" ] || : > "$DEST/CLAUDE.local.md"; fi
   base=$(base_for $PICKED) || exit 1
-  merge_settings "$base"
-  drop_retired
-  rm -f "$DEST/.settings.base.claudzilla"
-  for p in $ALL_PARTS; do picked "$p" || unlink_part "$p"; done
-  PICKED="$PICKED primer" keybindings
-  if picked hud; then truecolor; fi
-  if picked hud || picked margin; then font; fi
-  if picked core; then stamp_rules || echo "claudzilla: rule dates not saved - /rule-review skips undated rules until the next install" >&2; fi
-  if picked ponytail; then ponytail_defaults || echo "claudzilla: could not save ponytail's defaults - its band stays shown" >&2; fi
-  [ "$OFFLINE" = 1 ] || { RUN_DIR=$(mktemp -d); marketplaces; plugins; rm -rf "$RUN_DIR"; }
-  [ -d "$BACKUP" ] && echo "replaced files backed up -> $BACKUP" && moved_warn
-  [ "$OFFLINE" = 1 ] || case ":$ORIG_PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "note: add ~/.local/bin to PATH (node/rtk live there)" ;; esac
-  echo "claudzilla installed -> $DEST (from $REPO)"
-  echo "New here? Start claude and type /claudzilla tour"
+  if picked hud || picked margin; then font_ask; fi
+  steps=()
+  if [ "$OFFLINE" != 1 ] && picked rtk && ! command -v rtk >/dev/null; then steps[${#steps[@]}]="tools|Tools|download rtk"; fi
+  steps[${#steps[@]}]="files|Files|link rules, hooks and skills"
+  steps[${#steps[@]}]="settings|Settings|merge yours with claudzilla's"
+  if picked hud || picked margin; then steps[${#steps[@]}]="font|Font|download $FONT_FACE"; fi
+  if [ "$OFFLINE" != 1 ]; then
+    a="check the plugin sources" f="update what changed"
+    if [ "$fresh" = 1 ]; then
+      read -r np ns names <<<"$(plugin_counts)"   # sources: claude must download them
+      a="download $ns plugin sources" f="install $np plugins"
+      [ "$ns" != 1 ] || a="download 1 plugin source"
+      [ "$ns" != 0 ] || a="add the plugin source"
+      [ "$np" != 1 ] || f="install 1 plugin"
+    fi
+    ! command -v claude >/dev/null || steps[${#steps[@]}]="market|Marketplaces|$a"
+    steps[${#steps[@]}]="plugins|Plugins|$f"
+  fi
+  UI_VERSION=$(git -C "$REPO" describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || :)
+  ui_open "${steps[@]}"
+  if [ "$fresh" = 1 ] && [ "$OFFLINE" != 1 ] && command -v claude >/dev/null; then
+    AHEAD_N=$ns
+    for a in $names; do AHEAD_BYTES=$((AHEAD_BYTES + $(market_bytes "$a"))); done
+  fi
+  if [ "$AHEAD_N" -gt 0 ] || font_missing; then : > "$UI_DIR/ahead"; fi
+  case ${steps[0]} in tools*) ui_step tools tools_step ;; esac
+  ui_step files files_step
+  ui_step settings settings_step "$base"
+  if picked hud || picked margin; then ui_step font font; fi
+  if [ "$OFFLINE" != 1 ]; then
+    if command -v claude >/dev/null; then ui_step market marketplaces; fi
+    ui_step plugins plugins
+  fi
+  ui_check
+  ui_hold notes
+  finish
 }
 
 main "$@"
