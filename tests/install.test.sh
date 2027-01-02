@@ -24,9 +24,10 @@ new_stub() {  # fake claude logs argv, prints list/mlist; fake rtk keeps deps of
 #!/bin/sh
 d=$(dirname "$0")
 echo "$*" >> "$d/log"
+(: >&7) 2>/dev/null || (: >&8) 2>/dev/null && echo "$*" >> "$d/leak"
 [ "$*" != "plugin install ponytail@ponytail" ] || cp "$HOME/.claude/.claudzilla-installed.json" "$d/rec" 2>/dev/null
 [ ! -e "$d/nap" ] || case "$1 $2 $3" in "plugin install "*|"plugin marketplace update") echo "start $*" >> "$d/log"; sleep 1; echo "end $*" >> "$d/log" ;; esac
-grep -qxF "$*" "$d/fail" 2>/dev/null && exit 1
+grep -qxF "$*" "$d/fail" 2>/dev/null && { cat "$d/why" 2>/dev/null; exit 1; }
 case "$1 $2 $3" in
   "plugin list"*) l=$(cat "$d/list")
     if [ -s "$d/added" ]; then l=${l%]}; while read -r i; do [ "$l" = "[" ] || l="$l,"; o=; ! grep -qxF "$i" "$d/off" 2>/dev/null || o=',"enabled":false'; l="$l{\"id\":\"$i\"$o}"; done < "$d/added"; l="$l]"; fi
@@ -347,7 +348,7 @@ check_eq "prune: removed key deleted when unchanged" undefined "$(q "$S" .x)"
 check_eq "prune: removed key kept when changed" 2 "$(q "$S" .y)"
 check "record: rewritten as base" cmp -s "$R" "$REPO/settings.base.json"
 run_install "$H"
-check "prune: rerun is a no-op" bash -c "! grep -q 'settings.json merged' '$H/install.log'"
+check "prune: rerun is a no-op" grep -qx 'ok Settings: nothing to change' "$H/install.log"
 HV=$(new_home); mkdir -p "$HV/.claude"
 node -e '
 const fs=require("fs"),b=JSON.parse(fs.readFileSync(process.argv[1],"utf8")),h=process.argv[2];
@@ -451,7 +452,7 @@ check "tabkeys: own alt+i keeps guide on alt+g" [ "$(key "$K" Chat alt+g)$(key "
 tk '{"bindings":[{"context":"Global","bindings":{"Meta+I":"app:x"}},{"context":"Chat","bindings":{"alt+g":"command:claudzilla"}}]}'
 check_eq "tabkeys: own alt+i (alias, Global) keeps guide on alt+g" '"command:claudzilla"' "$(key "$K" Chat alt+g)"
 tk '{"bindings":[{"context":"Chat","bindings":{"alt+q":"command:claudzilla"}}]}'
-check "tabkeys: guide on alt+q moves to alt+i, quote takes alt+q" bash -c "[ '$(key "$K" Chat alt+i)' = '\"command:claudzilla\"' ] && [ '$(key "$K" Chat alt+q)' = '\"command:folio-quote\"' ] && grep -q 'alt+q -> alt+i' '$K/install.log'"
+check "tabkeys: guide on alt+q moves to alt+i, quote takes alt+q" bash -c "[ '$(key "$K" Chat alt+i)' = '\"command:claudzilla\"' ] && [ '$(key "$K" Chat alt+q)' = '\"command:folio-quote\"' ] && grep -q '^ok Settings: .* shortcuts added' '$K/install.log'"
 tk '{"bindings":[{"context":"Chat","bindings":{"alt+i":"chat:x","alt+q":"command:claudzilla"}}]}'
 check "tabkeys: own alt+i keeps guide on alt+q" [ "$(key "$K" Chat alt+q)$(key "$K" Chat alt+i)" = '"command:claudzilla""chat:x"' ]
 check "keys: guide kept on alt+q names the quote" grep -q 'alt+q kept for /claudzilla; bind command:folio-quote yourself' "$K/install.log"
@@ -575,6 +576,17 @@ H=$(new_home)
 check "bootstrap: exit 0" [ "$rc" -eq 0 ]
 check "bootstrap: cloned" [ -f "$H/claudzilla/settings.base.json" ]
 check "bootstrap: links point at clone" [ "$(readlink "$H/.claude/CLAUDE.md")" = "$H/claudzilla/claude/CLAUDE.md" ]
+# a clone from before install-ui.sh, as the current folder
+H=$(new_home); O="$H/claudzilla"; mkdir "$O"; cp "$REPO/settings.base.json" "$O/"
+(cd "$O" && clean_env HOME="$H" CLAUDZILLA_OFFLINE=1 CLAUDZILLA_REPO="$REPO" CLAUDZILLA_DIR="$H/new" bash -s -- --add hud < "$REPO/install.sh" >"$H/install.log" 2>&1); rc=$?
+check "bootstrap from an old clone: exit 0, runs from a fresh one" eval '[ "$rc" -eq 0 ] && [ "$(readlink "$H/.claude/hooks/claudzilla-update.sh")" = "$H/new/claude/hooks/claudzilla-update.sh" ]'
+# a current clone with install-ui.sh deleted: pull restores nothing, so it must not exec itself again and again
+H=$(new_home); git clone -q "$REPO" "$H/claudzilla"; cp "$REPO/install.sh" "$H/claudzilla/"; rm "$H/claudzilla/install-ui.sh"
+gone_ui() { grep -qF "claudzilla: $H/claudzilla/install-ui.sh is missing - restore it: git -C $H/claudzilla checkout -- install-ui.sh" "$H/install.log"; }
+clean_env HOME="$H" CLAUDZILLA_OFFLINE=1 perl -e 'alarm 15; exec @ARGV' bash "$H/claudzilla/install.sh" >"$H/install.log" 2>&1; rc=$?
+check "checklist file gone, run directly: exit 1 and says so" eval '[ "$rc" -eq 1 ] && gone_ui'
+(cd "$H" && clean_env HOME="$H" CLAUDZILLA_OFFLINE=1 perl -e 'alarm 15; exec @ARGV' bash < "$REPO/install.sh" >"$H/install.log" 2>&1); rc=$?
+check "checklist file gone, piped: exit 1 and says so" eval '[ "$rc" -eq 1 ] && gone_ui'
 
 # --- home path with a space ---
 H="$(new_home)/sp ace"; mkdir -p "$H"; run_install "$H"
@@ -829,6 +841,7 @@ check "font declined: yes later clears marker" [ ! -e "$K/.claude/.claudzilla-ba
 # no terminal (Claude's Bash tool): don't guess, hand the question to Claude
 Q=$(new_home); seedbase "$Q"; notty env -u CLAUDE_CONFIG_DIR -u WSL_DISTRO_NAME -u CLAUDZILLA_TTY -u CLAUDZILLA_FONT HOME="$Q" CLAUDZILLA_OFFLINE=1 PATH="$TMP/nofc:$PATH" bash "$REPO/install.sh" >"$Q/install.log" 2>&1 </dev/null; rc=$?
 check "font no tty: exit 0" [ "$rc" -eq 0 ]
+check "font no tty: result does not contradict the message" grep -qx 'ok Font: not installed, see above' "$Q/install.log"
 check "font no tty: nothing downloaded" bash -c "! grep -q 'download failed' '$Q/install.log'"
 check "font no tty: not recorded as declined" [ ! -e "$Q/.claude/.claudzilla-basic-glyphs" ]
 check "font no tty: tells Claude to ask via AskUserQuestion" grep -q "AskUserQuestion.*CLAUDZILLA_FONT=yes $REPO/install.sh" "$Q/install.log"
@@ -961,7 +974,7 @@ check_eq "new install: installs only" "13 0 0" "$(calls '^plugin install ') $(ca
 fresh; all_there "$HEAD"; pinst "$H" "$S"
 check_eq "same version: no install" 0 "$(calls '^plugin install ')"
 check_eq "same version: third-party updates only" "$third" "$(updates)"
-C="$TMP/clone"; git clone -q "$REPO" "$C"; cp "$REPO/install.sh" "$C/"; echo x > "$C/plugins/ballot/x"
+C="$TMP/clone"; git clone -q "$REPO" "$C"; cp "$REPO/install.sh" "$REPO/install-ui.sh" "$C/"; echo x > "$C/plugins/ballot/x"
 git -C "$C" add plugins/ballot/x; git -C "$C" -c user.name=t -c user.email=t@t commit -qm x
 fresh; all_there "$(git -C "$C" rev-parse HEAD~1)"; (REPO=$C; pinst "$H" "$S")
 check_eq "folder changed: only that own plugin updated" "plugin update ballot@claudzilla" "$(updates | grep '@claudzilla$')"
@@ -1007,7 +1020,7 @@ fresh; touch "$S/nap"; echo folio@claudzilla > "$S/lose"; pinst "$H" "$S"
 check "installs: at the same time" overlap "plugin install "
 check "lost install: installed again, alone, after the rest" retry_last
 check "lost install: not reported failed" bash -c "! grep -q 'folio@claudzilla failed' '$H/install.log'"
-check "installs: one line per plugin" grep -qx 'plugin: folio@claudzilla' "$H/install.log"
+check "installs: all counted" grep -qx 'ok Plugins: 13 installed' "$H/install.log"
 fresh; echo 'plugin install folio@claudzilla' > "$S/fail"; pinst "$H" "$S"; rc=$?
 check_eq "install fails twice: exit 0, two tries, one report" "0 2 1" "$rc $(calls '^plugin install folio@claudzilla$') $(grep -c 'folio@claudzilla failed' "$H/install.log")"
 fresh; echo folio@claudzilla > "$S/off"; pinst "$H" "$S"
@@ -1015,11 +1028,66 @@ check "new but off: switched on" called "plugin enable folio@claudzilla"
 fresh; all_there "$HEAD" folio@claudzilla 0000000000000000000000000000000000000000
 node -e 'const f=process.argv[1],fs=require("fs");fs.writeFileSync(f,JSON.stringify(JSON.parse(fs.readFileSync(f,"utf8")).map(p=>p.id==="folio@claudzilla"?{...p,enabled:false,version:"1.0.0"}:p)))' "$S/list"
 sed 's/"1.0.0"/"1.1.0"/' "$S/list" > "$S/newlist"
-clean_env HOME="$H" CLAUDZILLA_OFFLINE=0 PATH="$S:$PATH" bash -x "$REPO/install.sh" >"$H/install.log" 2>&1
+pinst "$H" "$S"
 check "switched off stays off" bash -c "! grep -q 'plugin enable' '$S/log'"
-check "updated: new version noted" grep -q "PLUGINS_UPDATED=.*folio 1\.1\.0" "$H/install.log"
+check "updated: new version noted" grep -qx 'ok Plugins: folio 1.1.0 updated, 12 unchanged' "$H/install.log"
 fresh; touch "$S/nap"; all_there "$HEAD"; echo '[{"name":"caveman"},{"name":"ponytail"}]' > "$S/mlist"; pinst "$H" "$S"
 check "refreshes too: at the same time" overlap "plugin marketplace update "
+
+# --- plain step lines ---
+has_line() { grep -qxF -- "$1" "$H/install.log"; }
+steps() { grep -oE '^(ok|!!) [A-Za-z]+' "$H/install.log" | tr '\n' ,; }
+closing() { [ "$(tail -2 "$H/install.log")" = "claudzilla installed -> $H/.claude (from $REPO)"$'\n'"New here? Start claude and type /claudzilla tour" ]; }
+fresh; H=$(new_home); mkdir -p "$H/$FD"; for s in "${STYLES[@]}"; do echo x > "$H/$FD/MesloLGS NF $s.ttf"; done
+PATH="$TMP/linux:$PATH" pinst "$H" "$S" --full   # a menu prompt would share the first step's line
+check_eq "plain new install: steps in order" 'ok Files,ok Settings,ok Font,ok Marketplaces,ok Plugins,' "$(steps)"
+check "plain new install: counts" grep -qE '^ok Settings: [0-9]+ keys and [1-9][0-9]* shortcuts added, yours kept$' "$H/install.log"
+check "plain new install: files" grep -qE '^ok Files: [1-9][0-9]* linked$' "$H/install.log"
+check "plain new install: sources" has_line 'ok Marketplaces: official, caveman, ponytail, claudzilla'
+check "plain new install: plugins" has_line 'ok Plugins: 13 installed'
+check "plain new install: no escape" bash -c "! grep -q $'\e' '$H/install.log'"
+check "plain new install: closing lines last" closing
+check "claude gets no spare handle" [ ! -e "$S/leak" ]
+PATH="$TMP/linux:$PATH" pinst "$H" "$S"
+check "plain re-run: files" has_line 'ok Files: nothing to change'
+check "plain re-run: settings" has_line 'ok Settings: nothing to change'
+check "plain re-run: font" has_line 'ok Font: nothing to change'
+fresh; echo 'plugin marketplace add DietrichGebert/ponytail#v5.3.3' > "$S/fail"; pinst "$H" "$S"
+check "plain failure: marketplaces" has_line '!! Marketplaces: ponytail failed'
+check "plain failure: plugins" has_line '!! Plugins: 12 installed, ponytail skipped'
+check "plain failure: run again" grep -qF "$REPO/install.sh" "$H/install.log"
+check "plain failure: closing lines last" closing
+fresh; echo 'plugin install folio@claudzilla' > "$S/fail"; printf 'noise\n\033[31mno network\033[0m\n\033[0m\n' > "$S/why"; pinst "$H" "$S"
+check "plain failure: reason" has_line '!! Plugins: 12 installed, folio failed: no network'
+check "plain failure: reason in the warning too" grep -qF '! folio@claudzilla failed: no network - retry:' "$H/install.log"
+check "plain failure: claude output only in the reason" bash -c "! grep -q noise '$H/install.log'"
+fresh; echo '[{"id":"caveman@caveman","installPath":"/nonexistent/claudzilla"}]' > "$S/list"; echo 'plugin update caveman@caveman' > "$S/fail"; pinst "$H" "$S"
+check "update failed after install: not counted installed" has_line '!! Plugins: 12 installed, caveman not updated'
+fresh; all_there "$HEAD"; echo 'plugin update caveman@caveman' > "$S/fail"; pinst "$H" "$S"
+check "update failed: result says not updated" has_line '!! Plugins: caveman not updated'
+check "update failed: closing says not updated, not missing" eval 'grep -q "^claudzilla: .*caveman was not updated. Run this again" "$H/install.log" && ! grep -qE "caveman (is|and .* are) missing" "$H/install.log"'
+check "update failed: retry hint" grep -qF '! caveman@caveman not updated - retry: claude plugin install caveman@caveman && claude plugin update caveman@caveman' "$H/install.log"
+fresh; echo '[{"id":"caveman@caveman","installPath":"/nonexistent/claudzilla"}]' > "$S/list"; printf 'plugin install caveman@caveman\nplugin update caveman@caveman\n' > "$S/fail"; pinst "$H" "$S"
+check "files gone, reinstall fails: missing" grep -qE '^claudzilla: caveman (is|and .* are) missing' "$H/install.log"
+printf '%s\n' "Adding marketplace failed" "fatal: unable to access 'https://invalid.invalid/.git/': Could not resolve host: invalid.invalid" "" "SSH: failed" "git@github.com: Permission denied (publickey). " "fatal: Could not read from remote repository." "" "Please make sure you have the correct access rights" "and the repository exists." > "$TMP/gitwhy"
+fresh; echo 'plugin install folio@claudzilla' > "$S/fail"; cp "$TMP/gitwhy" "$S/why"; pinst "$H" "$S"
+check "reason: git's first fatal line" has_line '!! Plugins: 12 installed, folio failed: Could not resolve host: invalid.invalid'
+fresh; echo 'plugin install folio@claudzilla' > "$S/fail"; tail -4 "$TMP/gitwhy" > "$S/why"; pinst "$H" "$S"
+check "reason: only git's closing lines, the last one" has_line '!! Plugins: 12 installed, folio failed: and the repository exists.'
+fresh; echo 'plugin install folio@claudzilla' > "$S/fail"; printf 'fatal: Authentication failed\nbye\n' > "$S/why"; pinst "$H" "$S"
+check "reason: fatal prefix dropped" has_line '!! Plugins: 12 installed, folio failed: Authentication failed'
+fresh; all_there "$HEAD"; node -e 'const f=process.argv[1],fs=require("fs");fs.writeFileSync(f,JSON.stringify([...JSON.parse(fs.readFileSync(f,"utf8")),{id:"mine@other",pad:"x".repeat(150000)}]))' "$S/list"; pinst "$H" "$S"; rc=$?
+check "list over 140 KB: exit 0, plugins checked" eval '[ "$rc" -eq 0 ] && [ "$(wc -c < "$S/list")" -gt 143360 ] && has_line "ok Plugins: nothing to change"'
+fresh; printf 'plugin list --json\nplugin marketplace add DietrichGebert/ponytail#v5.3.3\n' > "$S/fail"; pinst "$H" "$S"
+check "unreadable list, marketplace fails: the end names it" grep -q '^claudzilla: .*the ponytail source was not added' "$H/install.log"
+H=$(new_home); inst "$H" --remove hud,margin
+check "unpicked steps: no Font line" bash -c "grep -q '^ok Files' '$H/install.log' && ! grep -q 'Font:' '$H/install.log'"
+NC=$(mktemp -d "$TMP/nocl.XXXX"); for t in node bash env sh cat rm mkdir dirname readlink date uname perl find sed grep cmp mv tail cp ls ln tr basename mktemp curl tar git xargs locale stty; do ln -s "$(command -v $t)" "$NC/$t" 2>/dev/null; done; printf '#!/bin/sh\n' > "$NC/rtk"; chmod +x "$NC/rtk"
+H=$(new_home); clean_env HOME="$H" CLAUDZILLA_OFFLINE=0 PATH="$NC" "$NC/bash" "$REPO/install.sh" >"$H/install.log" 2>&1; rc=$?
+check_eq "no claude: exit 0" 0 "$rc"
+check "no claude: no Marketplaces line" bash -c "! grep -q 'Marketplaces' '$H/install.log'"
+check "no claude: plugins skipped" has_line '!! Plugins: skipped'
+check "no claude: advice" grep -q 'install Claude Code, then re-run install.sh' "$H/install.log"
 }
 
 sec_uninstall() {
@@ -1210,6 +1278,20 @@ check "rename: second run no old uninstall" bash -c "! grep -q 'plugin uninstall
 S=$(new_stub); H=$(new_home); seedbase "$H"; echo '[{"id":"panel@claudzilla"}]' > "$S/list"; echo 'plugin install margin@claudzilla' > "$S/fail"; pinst "$H" "$S"
 check "rename: setup tried the failing install" grep -qx 'plugin install margin@claudzilla' "$S/log"
 check "rename: old plugin kept when new id install fails" bash -c "! grep -q 'plugin uninstall panel@claudzilla' '$S/log'"
+}
+
+# finish and plugin_counts, taken out of install.sh
+sec_finish() {
+fn() { awk -v n="$1() {" 'index($0,n)==1{on=1; if(/}$/){print;exit}} on{print; if(/^}/)exit}' "$REPO/install.sh"; }
+eval "$(for f in finish and_list market_name plugin_counts; do fn "$f"; done)"
+DEST=/d UI_MODE=live UI_B='' UI_R='' UI_T='' OFFLINE=1 FONT_MISSING=0 MARKETS_STALE="" MARKETS_FAILED="" MARKETS_UNADDED="" PLUGINS_FAILED="" PLUGINS_OLD="" PLUGINS_UPDATED=""
+ui_close() { printf '%s|%s|%s\n' "$1" "$2" "$3"; }
+SECONDS=100 UI_OPENED=93; out=$(finish)
+check "ready time counts from the checklist's start" grep -qE '^ok\|Ready in [78] s\|' <<<"$out"
+PLUGINS_FAILED=" a@m" PLUGINS_UPDATED=$'b 1.0.1\n'; out=$(finish)
+check "one failed, one updated: both hints" eval 'has "$out" "Run this again" && has "$out" "Restart claude to use the 1 update"'
+PICKED=core; read -r np ns names <<<"$(plugin_counts)"
+check "counts: the picked marketplaces by name" eval '[ "$ns" = "$(wc -w <<<"$names")" ] && [ "$ns" -lt 3 ]'
 }
 
 sec_ponytail() {
