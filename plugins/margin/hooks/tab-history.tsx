@@ -87,7 +87,7 @@ export async function draw($: EngineInterface, ctx: HistoryCtx): Promise<TabDraw
   // One element per row, dividers too, so the list scrolls by rows under the header.
   // A ! command's ! in the shell prompt's color, faint as its row.
   const row = (prompt: Prompt, color: string | undefined) => {
-    const display = flat(prompt.display)
+    const display = flat(prompt.shown ?? prompt.display)
     // "!cmd" reads "! cmd", as the shell prompt draws it.
     const text = fit(display.startsWith('!') ? `! ${display.slice(1).trimStart()}` : display, room).padEnd(room)
     if (!text.startsWith('!')) return <Text color={color}>{text}</Text>
@@ -101,7 +101,7 @@ export async function draw($: EngineInterface, ctx: HistoryCtx): Promise<TabDraw
     ...(rows[i]?.marker === 'Compacted' ? [{ day: false, node: divider('Compacted', '=', HUD.compacted, DIM.compacted) }] : []),
     { day: false, node: (
     <Box>
-      <Button key={`reuse:${i}`} plain onPress={() => ctx.reuse(prompt.display)}>
+      <Button key={`reuse:${i}`} plain onPress={() => ctx.reuse(prompt.shown ?? prompt.display)}>
         <Text color={HUD.idle}>↻ </Text>
       </Button>
       <Button key={`jump:${i}`} plain onPress={() => (rows[i]?.isLive ? ctx.jump(prompt) : $.ui.toast(GONE))}>

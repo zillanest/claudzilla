@@ -10,6 +10,7 @@ A side pane that opens on its Overview tab, at session start as the last session
 
 <img src="../../.github/assets/notes.png" alt="The Notes tab: a Markdown release checklist drawn with headings, checkboxes, a table, a quote and a code card" width="430"> <img src="../../.github/assets/memory.png" alt="The Memory tab: four memory cards with their names, descriptions and types" width="430">
 
+- **Handoff:** a prompt another plugin sent as you is listed too. Of primer's handoff note, the row and `↻` give only your ask, or the whole note when you gave none.
 - **Click a prompt:** the chat scrolls to it.
 - **`↻`:** puts the prompt back in the prompt box.
 - **`⟲ rewind`:** opens the `/rewind` picker.

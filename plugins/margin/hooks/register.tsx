@@ -757,7 +757,15 @@ export const gone = (
 }
 // The History tab's reads, and which prompts they leave live.
 const readHistory = async ($: EngineInterface) => {
-  const all = await pastPrompts($)
+  const [typed, modSent] = await Promise.all([pastPrompts($), sentPrompts($)])
+  const all = [
+    ...typed,
+    ...modSent.flatMap((one): Prompt[] => {
+      if (!('sent' in one)) return []
+      if (!one.note) return [one]
+      return [one.display ? { display: one.note + HANDOFF_ASK + one.display, timestamp: one.timestamp, shown: one.display } : { display: one.note, timestamp: one.timestamp }]
+    }),
+  ].sort((a, b) => b.timestamp - a.timestamp)
   const prompts = all.slice(0, MAX_PROMPTS)
   // A failed read marks nothing (see gone) instead of blanking the tab.
   const queued = await midTurn($)
