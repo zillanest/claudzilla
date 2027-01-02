@@ -2,7 +2,7 @@ import { atom, update } from 'claude-code'
 import type { Elements, EngineInterface, RenderPropsOf, RenderSurface } from 'claude-code'
 
 import type { Intent, Modal, Overview, Tab } from '../types'
-import { bursarOn } from './meters'
+import { bursarOn, maskOn } from './meters'
 import type { GuessMap } from './meters'
 import { scrollWindow } from './modal'
 import type { Frame } from './modal'
@@ -203,6 +203,13 @@ export async function readBursar($: EngineInterface): Promise<boolean> {
   return configDir($)
     .then(dir => $.fs.read(`${dir}/claudzilla.json`))
     .then(text => bursarOn(JSON.parse(text)))
+    .catch(() => false)
+}
+// experimental.mask in the user's claudzilla.json.
+export async function readMask($: EngineInterface): Promise<boolean> {
+  return configDir($)
+    .then(dir => $.fs.read(`${dir}/claudzilla.json`))
+    .then(text => maskOn(JSON.parse(text)))
     .catch(() => false)
 }
 export async function readEstimateMap($: EngineInterface): Promise<GuessMap | undefined> {

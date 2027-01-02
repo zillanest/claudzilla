@@ -1064,6 +1064,11 @@ new_session; printf '{"type":"user","message":{"content":"why is mcp__margin__in
 check "prompt: no intent call yet, no panel reminder" silent hook UserPromptSubmit prompt=q "transcript_path=$IX"
 printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__margin__intent","input":{}}]}}\n' >> "$IX"
 check "prompt: intent called, panel reminder" has "$(hook UserPromptSubmit prompt=q "transcript_path=$IX")" 'call `mcp__margin__intent`'
+printf '{"experimental":{"mask":true}}' > "$CLAUDE_CONFIG_DIR/claudzilla.json"
+check "prompt: mask on names type" has "$(hook UserPromptSubmit prompt=q "transcript_path=$IX")" '`type`'
+rm -f "$CLAUDE_CONFIG_DIR/claudzilla.json"
+out=$(hook UserPromptSubmit prompt=q "transcript_path=$IX")
+check "prompt: mask off has no type" [ "${out#*\`type\`}" = "$out" ]
 : > "$IX"
 check "prompt: panel reminder kept once seen" has "$(hook UserPromptSubmit prompt=q "transcript_path=$IX")" 'call `mcp__margin__intent`'
 out=$(hook UserPromptSubmit 'prompt=<task-notification>x</task-notification>' "transcript_path=$IX")
