@@ -804,7 +804,19 @@ const readHistory = async ($: EngineInterface) => {
 // Kept for up to READ_TTL, or until a prompt is sent: a chat scroll redraws the pane many times a
 // second, and every read grows with the chat.
 const READ_TTL = 1000
-let historyRead: { key: string; at: number; reads: ReturnType<typeof readHistory> } | undefined
+let historyRead: { key: string; at: number; reads: ReturnType<typeof readHistory>; isCut?: boolean } | undefined
+// A newer draw cancels an older one's reads, which then come back empty or throw: the live draw reads again.
+export const historyReads = async ($: EngineInterface, signal: AbortSignal) => {
+  const key = `${await $.session.id()}:${await read($, submitted)}`
+  const at = await $.clock.now()
+  const start = () => {
+    const one: NonNullable<typeof historyRead> = { key, at, reads: readHistory($).finally(() => (one.isCut = signal.aborted)) }
+    return (historyRead = one)
+  }
+  const kept = historyRead?.key === key && at - historyRead.at < READ_TTL ? historyRead : start()
+  await kept.reads.catch(() => undefined)
+  return kept.isCut && !signal.aborted ? start().reads : kept.reads
+}
 
 // The divider the last notch moved, with its pointer row and time: it moves off the pointer, so notches on that
 // row less than WHEEL_HOLD ms apart keep moving it.
@@ -1995,12 +2007,7 @@ export const register: Register = (on, options) => {
     } else if (current === 'History') {
       out = await drawHistory($, {
         ...ctx,
-        reads: async () => {
-          const key = `${await $.session.id()}:${await read($, submitted)}`
-          const at = await $.clock.now()
-          if (historyRead?.key !== key || at - historyRead.at >= READ_TTL) historyRead = { key, at, reads: readHistory($) }
-          return historyRead.reads
-        },
+        reads: () => historyReads($, next.signal),
         rowTimes: keys => rowTimes($, keys),
         rowIds,
         settledAt: () => settleAt,
