@@ -1292,7 +1292,7 @@ check "ready time counts from the checklist's start" grep -qE '^ok\|Ready in [78
 PLUGINS_FAILED=" a@m" PLUGINS_UPDATED=$'b 1.0.1\n'; out=$(finish)
 check "one failed, one updated: both hints" eval 'has "$out" "Run this again" && has "$out" "Restart claude to use the 1 update"'
 PICKED=core; read -r np ns names <<<"$(plugin_counts)"
-check "counts: the picked marketplaces by name" eval '[ "$ns" = "$(wc -w <<<"$names")" ] && [ "$ns" -lt 3 ]'
+check "counts: the picked marketplaces by name" eval '[ "$ns" -eq "$(wc -w <<<"$names")" ] && [ "$ns" -lt 3 ]'
 }
 
 sec_ponytail() {

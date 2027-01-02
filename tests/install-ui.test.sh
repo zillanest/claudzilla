@@ -83,7 +83,8 @@ check_eq "jobs: running names" "     b               installing, with c" "$(line
 load() { ( set -euo pipefail; ui_colours; UI_DIR=$S UI_MODE=live; rm -f "$S/dl"; ui_load 1 4 caveman "$S/dl" "$2" "$3" 0 7
   [ "$1" = - ] || head -c "$1" /dev/zero > "$S/dl"; ui_measure "$S" 0; ui_frame "$S" 0 3 ) | strip | sed -n "${n:-11}p"; }
 # cells <load args>: filled cells of the item's bar (without colour the empty ones differ).
-cells() { local l; l=$(NO_COLOR=1 load "$@"); l=${l//[!━]/}; echo ${#l}; }
+# No [!━]: macOS sorts ━ and ─ as equal, so a bracket matches both.
+cells() { local l e; l=$(NO_COLOR=1 load "$@"); e=${l//━/}; echo $(( ${#l} - ${#e} )); }
 reset; st s.mk 'run||'
 check "exact: megabytes" has "$(load 1800000 2600000 exact)" "  1.8 of 2.6 MB"
 check_eq "exact: 11 cells" 11 "$(cells 1800000 2600000 exact)"
