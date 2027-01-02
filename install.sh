@@ -462,46 +462,111 @@ if(!("ledger" in o)){o.ledger=false;fs.writeFileSync(f+".claudzilla",JSON.string
 # Third-party plugins/marketplaces are recorded only when absent before this run; claudzilla's own never are,
 # nor is claude-plugins-official (the user's other official plugins live there).
 # Unpicked plugins are uninstalled, not disabled: install skips present plugins, so a disabled one would never come back enabled.
-plugins() {
-  command -v claude >/dev/null || { echo "plugins skipped: install Claude Code, then re-run install.sh" >&2; return 0; }
+MARKETS_FAILED="" MARKETS_STALE="" PLUGINS_FAILED=""
+WANT="" HAVE_P="" HAVE_IDS="" HAVE_M="" TRUST=1
+
+in_lines() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) ;; *) return 1 ;; esac; }
+recorded() { node -e 'process.exit((require(process.argv[1])[process.argv[2]]||[]).includes(process.argv[3])?0:1)' "$DEST/.claudzilla-installed.json" "$1" "$2" 2>/dev/null; }
+# Record before the call, so a kill halfway still leaves --uninstall the entry; succeeds only when this run added it.
+claim() { [ "$TRUST" = 1 ] && ! recorded "$1" "$2" && record_or_warn "$1" "$2"; }
+
+marketplaces() {
+  command -v claude >/dev/null || return 0
   local ids='try{for(const p of JSON.parse(require("fs").readFileSync(0,"utf8")))console.log(p.id||p.name)}catch{process.exit(1)}'
-  local have_p have_m plan k a b o ours=0 trust=1
+  local k n src mine ours=0 there=""
   # A list we cannot read must not make everything look new: record nothing, still install.
-  have_p=$(claude plugin list --json </dev/null 2>/dev/null | node -e "$ids" 2>/dev/null) || trust=0
-  have_m=$(claude plugin marketplace list --json </dev/null 2>/dev/null | node -e "$ids" 2>/dev/null) || trust=0
-  [ "$trust" = 1 ] || echo "claudzilla: cannot read claude's plugin lists - installing, but not recording plugins as ours" >&2
-  plan=$(node -e '
+  HAVE_P=$(claude plugin list --json </dev/null 2>/dev/null) && HAVE_IDS=$(node -e "$ids" <<<"$HAVE_P" 2>/dev/null) || TRUST=0
+  HAVE_M=$(claude plugin marketplace list --json </dev/null 2>/dev/null | node -e "$ids" 2>/dev/null) || TRUST=0
+  [ "$TRUST" = 1 ] || { HAVE_P=""; echo "claudzilla: cannot read claude's plugin lists - installing, but not recording plugins as ours" >&2; }
+  WANT=$(node -e '
 const m=require(process.argv[1]),b=require(process.argv[2]),on=new Set([...process.argv.slice(3),"primer"]),seen=new Set();
 for(const[p,v]of Object.entries(m))for(const id of v.plugins||[]){
   if(!on.has(p)){console.log("D",id);continue}
   console.log("P",id);const n=id.split("@")[1],s=(b.extraKnownMarketplaces||{})[n]?.source;
   if(n!="claudzilla"&&s&&!seen.has(n)){seen.add(n);console.log("M",n,(s.repo||s.url)+(s.ref?"#"+s.ref:""))}}' "$REPO/parts.json" "$REPO/settings.base.json" $PICKED)
-  while read -r k a b; do case $k in
-    M) case $'\n'"$have_m"$'\n' in *$'\n'"$a"$'\n'*) ;; *)
-         if claude plugin marketplace add "$b" >/dev/null 2>&1 </dev/null; then echo "marketplace: $b"; [ "$trust" = 0 ] || [ "$a" = claude-plugins-official ] || record_or_warn marketplaces "$a"
-         else echo "  ! $b failed - retry: claude plugin marketplace add $b" >&2; fi ;; esac ;;
-    P) case $a in *@claudzilla) ours=1 ;; esac ;;
-  esac; done <<<"$plan"
+  while read -r k n src; do case $k in
+    M) if in_lines "$HAVE_M" "$n"; then there="$there $n"
+       else
+         mine=0; [ "$n" = claude-plugins-official ] || ! claim marketplaces "$n" || mine=1
+         if claude plugin marketplace add "$src" >/dev/null 2>&1 </dev/null; then echo "marketplace: $src"
+         else
+           echo "  ! $src failed - retry: claude plugin marketplace add $src" >&2
+           [ "$mine" = 0 ] || record_or_warn marketplaces "$n" del
+           [ "$TRUST" = 0 ] || MARKETS_FAILED="$MARKETS_FAILED $n"
+         fi
+       fi ;;
+    P) case $n in *@claudzilla) ours=1 ;; esac ;;
+  esac; done <<<"$WANT"
   # claudzilla's own plugins load in place from this clone, so a pull updates them; no version bump.
-  if [ "$ours" = 1 ]; then claude plugin marketplace add "$REPO" >/dev/null 2>&1 </dev/null && echo "marketplace: $REPO" || true; fi
-  claude plugin marketplace update >/dev/null 2>&1 </dev/null || true
-  local failed=
-  while read -r k a b; do case $k in
-    P) case $'\n'"$have_p"$'\n' in *$'\n'"$a"$'\n'*) had=1 ;; *) had=0 ;; esac
-       # install skips plugins already present; update moves them to the version the marketplace offers (the `ref` tag when pinned).
-       if claude plugin install "$a" </dev/null && claude plugin update "$a" >/dev/null </dev/null; then
-         [ "$had" = 1 ] || [ "$trust" = 0 ] || case $a in *@claudzilla) ;; *) record_or_warn plugins "$a" ;; esac
-       else failed="$failed $a"; echo "  ! $a failed - retry: claude plugin install $a && claude plugin update $a" >&2; fi ;;
+  if [ "$ours" = 1 ]; then
+    if claude plugin marketplace add "$REPO" >/dev/null 2>&1 </dev/null; then echo "marketplace: $REPO"
+    elif [ "$TRUST" = 1 ] && ! in_lines "$HAVE_M" claudzilla; then
+      MARKETS_FAILED="$MARKETS_FAILED claudzilla"; echo "  ! $REPO failed - retry: claude plugin marketplace add $REPO" >&2
+    fi
+    ! in_lines "$HAVE_M" claudzilla || there="$there claudzilla"
+  fi
+  # A marketplace just added is current; the user's other marketplaces are not ours to refresh.
+  if [ "$TRUST" = 0 ]; then claude plugin marketplace update >/dev/null 2>&1 </dev/null || true
+  else
+    for n in $there; do
+      claude plugin marketplace update "$n" >/dev/null 2>&1 </dev/null ||
+        { MARKETS_STALE="$MARKETS_STALE $n"; echo "  ! $n not refreshed - its plugins were not checked" >&2; }
+    done
+  fi
+}
+
+# $1: claude's plugin list JSON, empty when unreadable. Prints "new|both|update|keep <id>" per picked plugin.
+plugin_plan() {
+  node -e '
+const fs=require("fs"),{spawnSync}=require("child_process"),[parts,list,rec,repo,...picked]=process.argv.slice(1);
+const on=new Set([...picked,"primer"]);
+let have=null;try{const j=JSON.parse(list);if(Array.isArray(j))have=j}catch{}
+let done={};try{done=JSON.parse(fs.readFileSync(rec,"utf8")).plugins||{}}catch{}
+// the same test as the doctor (commitState in claude/hooks/doctor.mjs): an unknown commit counts as changed
+const same=(name,sha)=>/^[0-9a-f]+$/i.test(sha||"")&&spawnSync("git",["-C",repo,"diff","--quiet",sha,"HEAD","--","plugins/"+name]).status===0;
+const kind=id=>{
+  if(!have)return"both";
+  const e=have.find(p=>p.id===id&&(p.scope??"user")==="user"),[name,market]=id.split("@");
+  if(!e)return"new";
+  if(e.installPath&&!fs.existsSync(e.installPath))return"both";
+  if(market!=="claudzilla")return"update";
+  return same(name,(done[id]||[]).find?.(x=>x?.scope==="user")?.gitCommitSha)?"keep":"update"};
+for(const[p,v]of Object.entries(require(parts)))if(on.has(p))for(const id of v.plugins||[])console.log(kind(id),id)' \
+    "$REPO/parts.json" "$1" "$DEST/plugins/installed_plugins.json" "$REPO" $PICKED
+}
+
+plugin_failed() {  # $1: id; reads plugins()'s claimed
+  PLUGINS_FAILED="$PLUGINS_FAILED $1"; echo "  ! $1 failed - retry: claude plugin install $1 && claude plugin update $1" >&2
+  case " $claimed " in *" $1 "*) record_or_warn plugins "$1" del ;; esac
+}
+
+plugins() {
+  command -v claude >/dev/null || { echo "plugins skipped: install Claude Code, then re-run install.sh" >&2; return 0; }
+  local plan k a o n claimed=""
+  plan=$(plugin_plan "$HAVE_P")
+  while read -r k a; do
+    case $k in new|both) ;; *) continue ;; esac
+    case " $MARKETS_FAILED " in *" ${a#*@} "*) PLUGINS_FAILED="$PLUGINS_FAILED $a"; echo "  ! $a skipped - its marketplace was not added" >&2; continue ;; esac
+    case $a in *@claudzilla) ;; *) in_lines "$HAVE_IDS" "$a" || ! claim plugins "$a" || claimed="$claimed $a" ;; esac
+    claude plugin install "$a" </dev/null || plugin_failed "$a"
+  done <<<"$plan"
+  # update moves a plugin to the version the marketplace offers (the `ref` tag when pinned)
+  while read -r k a; do
+    case $k in both|update) ;; *) continue ;; esac
+    case " $PLUGINS_FAILED " in *" $a "*) continue ;; esac
+    case " $MARKETS_STALE " in *" ${a#*@} "*) continue ;; esac
+    claude plugin update "$a" >/dev/null </dev/null || plugin_failed "$a"
+  done <<<"$plan"
+  while read -r k a n; do case $k in
     D) case $a in
-         *@claudzilla) case $'\n'"$have_p"$'\n' in *$'\n'"$a"$'\n'*) claude plugin uninstall "$a" >/dev/null 2>&1 </dev/null || true ;; esac ;;
-         *) node -e 'process.exit((require(process.argv[1]).plugins||[]).includes(process.argv[2])?0:1)' "$DEST/.claudzilla-installed.json" "$a" 2>/dev/null \
-              && { ! claude plugin uninstall "$a" >/dev/null 2>&1 </dev/null || record_or_warn plugins "$a" del; } ;;
+         *@claudzilla) ! in_lines "$HAVE_IDS" "$a" || claude plugin uninstall "$a" >/dev/null 2>&1 </dev/null || true ;;
+         *) ! recorded plugins "$a" || ! claude plugin uninstall "$a" >/dev/null 2>&1 </dev/null || record_or_warn plugins "$a" del ;;
        esac ;;
-  esac; done <<<"$plan"
+  esac; done <<<"$WANT"
   # a failed new id leaves the old record as the only copy (it still loads via `renames`)
   for o in $OLD_IDS; do n="${o#*:}@claudzilla"; o="${o%%:*}@claudzilla"
-    case " $failed " in *" $n "*) continue ;; esac
-    case $'\n'"$have_p"$'\n' in *$'\n'"$o"$'\n'*) claude plugin uninstall "$o" >/dev/null 2>&1 </dev/null || true ;; esac
+    case " $PLUGINS_FAILED " in *" $n "*) continue ;; esac
+    ! in_lines "$HAVE_IDS" "$o" || claude plugin uninstall "$o" >/dev/null 2>&1 </dev/null || true
   done
 }
 
@@ -777,7 +842,7 @@ main() {
   if picked hud || picked margin; then font; fi
   if picked core; then stamp_rules || echo "claudzilla: rule dates not saved - /rule-review skips undated rules until the next install" >&2; fi
   if picked ponytail; then ponytail_defaults || echo "claudzilla: could not save ponytail's defaults - its band stays shown" >&2; fi
-  [ "$OFFLINE" = 1 ] || plugins
+  [ "$OFFLINE" = 1 ] || { marketplaces; plugins; }
   [ -d "$BACKUP" ] && echo "replaced files backed up -> $BACKUP" && moved_warn
   [ "$OFFLINE" = 1 ] || case ":$ORIG_PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "note: add ~/.local/bin to PATH (node/rtk live there)" ;; esac
   echo "claudzilla installed -> $DEST (from $REPO)"
