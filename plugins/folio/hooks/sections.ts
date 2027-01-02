@@ -1,3 +1,5 @@
+import { TICKS } from './markdown'
+
 export type Section = { heading: string; text: string }
 export type SectionCut = { preamble: string; sections: Section[]; end: string }
 
@@ -24,7 +26,8 @@ export function cutSections(text: string): SectionCut | undefined {
   let endAt = lines.length
   while (endAt - 1 > last) {
     const l = lines[endAt - 1]!.trim()
-    if (l && !END.test(l) && !ITALIC.test(l)) break
+    // A star in a code span is text, not the end of the italic.
+    if (l && !END.test(l) && !ITALIC.test(l.replace(TICKS, 'x'))) break
     endAt--
   }
   return {

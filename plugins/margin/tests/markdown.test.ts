@@ -631,6 +631,24 @@ test('marks nest in bold, italic, strike and link text', () => {
   expect(mdRows('~~a `b` c~~', 80)).toEqual([{ indent: 0, spans: [{ text: 'a ', strike: true }, { text: 'b', strike: true, code: true }, { text: ' c', strike: true }] }])
 })
 
+test('a closing mark inside a code span does not end the mark around it', () => {
+  const marked = (md: string, code: string, style: object) =>
+    expect(mdRows(md, 80)).toEqual([{ indent: 0, spans: [{ text: 'a ', ...style }, { text: code, ...style, code: true }, { text: ' c', ...style }, { text: ' d' }] }])
+  marked('*a `/tmp/x*` c* d', '/tmp/x*', { italic: true })
+  marked('**a `src/**` c** d', 'src/**', { bold: true })
+  marked('***a `x***` c*** d', 'x***', { bold: true, italic: true })
+  marked('~~a `x~~y` c~~ d', 'x~~y', { strike: true })
+  marked('_a `x_ y` c_ d', 'x_ y', { italic: true })
+  marked('__a `x__ y` c__ d', 'x__ y', { bold: true })
+  marked('*a ``x`*`` c* d', 'x`*', { italic: true })
+})
+
+test('a lone or escaped backtick does not hide a closing mark', () => {
+  expect(mdRows('*a ` b* c', 80)).toEqual([{ indent: 0, spans: [{ text: 'a ` b', italic: true }, { text: ' c' }] }])
+  expect(mdRows('*a \\` b* `c`', 80)).toEqual([{ indent: 0, spans: [{ text: 'a ` b', italic: true }, { text: ' ' }, { text: 'c', code: true }] }])
+  expect(mdRows('*a ` b* ``c``', 80)).toEqual([{ indent: 0, spans: [{ text: 'a ` b', italic: true }, { text: ' ' }, { text: 'c', code: true }] }])
+})
+
 test('adjacent code spans stay apart; a space keeps only the marks both sides share', () => {
   expect(mdRows('`a.ts` `b.ts`', 80)).toEqual([{ indent: 0, spans: [{ text: 'a.ts', code: true }, { text: ' ' }, { text: 'b.ts', code: true }] }])
   expect(mdRows('**a `b` c**', 80)).toEqual([{ indent: 0, spans: [{ text: 'a ', bold: true }, { text: 'b', bold: true, code: true }, { text: ' c', bold: true }] }])
