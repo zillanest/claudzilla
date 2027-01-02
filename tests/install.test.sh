@@ -581,7 +581,8 @@ H=$(new_home); O="$H/claudzilla"; mkdir "$O"; cp "$REPO/settings.base.json" "$O/
 (cd "$O" && clean_env HOME="$H" CLAUDZILLA_OFFLINE=1 CLAUDZILLA_REPO="$REPO" CLAUDZILLA_DIR="$H/new" bash -s -- --add hud < "$REPO/install.sh" >"$H/install.log" 2>&1); rc=$?
 check "bootstrap from an old clone: exit 0, runs from a fresh one" eval '[ "$rc" -eq 0 ] && [ "$(readlink "$H/.claude/hooks/claudzilla-update.sh")" = "$H/new/claude/hooks/claudzilla-update.sh" ]'
 # a current clone with install-ui.sh deleted: pull restores nothing, so it must not exec itself again and again
-H=$(new_home); git clone -q "$REPO" "$H/claudzilla"; cp "$REPO/install.sh" "$H/claudzilla/"; rm "$H/claudzilla/install-ui.sh"
+# CI checks out without a branch, and pull needs one
+H=$(new_home); git clone -q "$REPO" "$H/src" 2>/dev/null; git -C "$H/src" checkout -qB main; git clone -q "$H/src" "$H/claudzilla"; cp "$REPO/install.sh" "$H/claudzilla/"; rm "$H/claudzilla/install-ui.sh"
 gone_ui() { grep -qF "claudzilla: $H/claudzilla/install-ui.sh is missing - restore it: git -C $H/claudzilla checkout -- install-ui.sh" "$H/install.log"; }
 clean_env HOME="$H" CLAUDZILLA_OFFLINE=1 perl -e 'alarm 15; exec @ARGV' bash "$H/claudzilla/install.sh" >"$H/install.log" 2>&1; rc=$?
 check "checklist file gone, run directly: exit 1 and says so" eval '[ "$rc" -eq 1 ] && gone_ui'
