@@ -29,6 +29,11 @@
   - Name after scope is agreed. Scope grows before push → `git branch -m` to fit; type too.
 - Parallel tasks on same repo → `git worktree add ../repo-<slug> -b <branch>`. Not stash-juggling.
 - Rebase local, merge shared. Never rebase pushed history others use.
+- Own branch merged → clean up in the same turn, no ask, from the main clone. Only what this job made; never a long-lived branch (`main`, `develop`, `release/*`).
+  - Stop its test sessions and servers, then the worktree: `git status --short --ignored` in it, because `git worktree remove` deletes ignored files without a warning. Build output, caches, installed packages, `.superpowers/` → drop. Local specs, plans, notes → copy to the main clone; a different file of that name there → save beside it, never over it. Anything else (`.env`) → ask. Removal refused → ask; `--force` only on a throwaway worktree you made in the temp folder.
+  - Then the branch, local + remote: `git fetch`, then check both tips, `<branch>` and `origin/<branch>`. Each is the merged PR's head (`gh pr view <n> --json state,headRefOid`) or already in the base (`git merge-base --is-ancestor <tip> <base>`) → delete with `-D`; else → ask. A passing `-d` proves nothing: it may compare with the branch's own remote.
+  - Then its scratch files and backup branches (`-D` is fine for a backup once the PR is merged).
+  - Unmerged, uncommitted or someone else's → list it, ask.
 
 ## Message content — brief + structured
 

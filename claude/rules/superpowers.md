@@ -40,7 +40,7 @@ Shape:
 
 ## Overrides
 
-- git.md wins on push / PR. Skill commits = automation (git.md Commits): local, reorganized before push.
+- git.md wins on push / PR / cleanup after a merge. Skill commits = automation (git.md Commits): local, reorganized before push.
 - TDD: keep red-first order; test count per Ponytail (smallest check that fails).
 - Skill asks questions (`blueprint` included) → this beats its one-open-question-per-message flow: ask only what changes the design and the request, code or repo can't answer; the rest take a sane default, listed as one `Assumed:` line the user can correct. Open question with no options yet → plain text. Otherwise one `Decision — <topic>` table per reply (ballot draws the card), or two in `blueprint` (no card, so end with `**Picks:**`), with Recommend + Why; next question after the answer. Never `AskUserQuestion`. Nothing design-changing left → present the design.
 - `brainstorming` would trigger, another skill names it, or plan mode wants a brainstorm first → `blueprint`. A hook denies Claude's Skill call to `superpowers:brainstorming`; the user typing it still runs it.

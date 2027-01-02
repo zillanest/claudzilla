@@ -747,12 +747,12 @@ const SESSION_RE = /claude\.ai\/code\/session|Claude-Session:/;
 const HEREDOC_RE = /<<-?\s*['"]?(\w+)['"]?([^\n]*)\n([\s\S]*?)\n\s*\1\b/;
 const WHY = {
   pushVerify: "Run superpowers:verification-before-completion this turn before push/PR (superpowers.md Order). Then run its check (tests, build); only a command run after the skill counts.",
-  prSkill: "Opening or editing a PR: invoke the pr skill first (git.md:68).",
+  prSkill: "Opening or editing a PR: invoke the pr skill first (git.md:73).",
   forcePush: "Force push not allowed; use --force-with-lease only if the user asked (git.md:7).",
   discard: "Discards work. Ask the user; if approved they run `! <cmd>` (git.md:8).",
   hookBypass: "Don't skip git hooks to clear a failing check; fix the cause or ask the user (git.md:9).",
   mainCommit: "Branch first: git switch -c <type>/<slug>. Solo repo that commits to main: set \"allowMain\": true in .claude/claudzilla.local.json (git.md:6).",
-  sessionLink: "No Claude session link (git.md:64).",
+  sessionLink: "No Claude session link (git.md:69).",
   envStaged: "`.env` staged; unstage it (git.md:22).",
   worktreePath: "Worktree goes at ../<repo>-<slug> (git.md:30).",
   quoteGlob: "zsh expands * before grep runs and stops with \"no matches found\". Escape it: --include=\\*.ts",
