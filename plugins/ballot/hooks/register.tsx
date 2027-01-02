@@ -43,8 +43,8 @@ const DOES = /(?:→\s*I|\band\s+I(?:['’]ll|\s+will|(?=\s+run\b)))\s+/.source
 const SAY = new RegExp(String.raw`\bsay\s+[\x60"]?(?:go\b|\w+[\x60"]?,?\s+${DOES})`, 'i')
 // "say W. I'll X" reads as "say W and I'll X": only the I'll right after the word, and not a "say so" fallback.
 const JOIN = /(\bsay\s+(?!so\b)(?:"[^"]{1,30}"|\x60[^\x60]{1,30}\x60|\w+))\.\s+(I['’]ll)\b/i
-// Ticks would show raw; a second sentence or ", or ..." is another ask.
-const cut = (s: string) => s.replace(/`/g, '').split(/(?<=[.?])(?<!\b(?:e\.g|i\.e)\.)\s|,\s+or\b/)[0]!
+// Ticks would show raw; a second sentence, a part after ";" (not inside parentheses) or ", or ..." is another ask.
+const cut = (s: string) => s.replace(/`/g, '').split(/(?<=[.?])(?<!\b(?:e\.g|i\.e)\.)\s|;\s(?![^(]*\))|,\s+or\b/)[0]!
 
 // Claude's words sent as the person's: I and you swap; "we" is both of them.
 const SWAP: Record<string, string> = {
