@@ -205,7 +205,7 @@ const triggerText = (text) => unquote(text).replace(TDD_ASK, "");
 const fresh = () => ({ skills: [], checked: false, debug: false, debugNudged: false, writingNudged: [], edited: false, ended: false, flags: [], judged: "", panel: false, reportFrom: -1 });
 // Per user and private, because tmpdir is shared on Linux: another user's planted dir or symlink would get our writes or plant state.
 // colophon and folio use the same dir and check.
-function stateDir() {
+export function stateDir() {
   const uid = process.getuid?.();
   const dir = join(tmpdir(), `claudzilla-rules-${uid ?? "u"}`);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
