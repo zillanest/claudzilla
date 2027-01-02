@@ -1450,6 +1450,45 @@ test('↻ puts the prompt, line breaks kept, back in the prompt box', async ($, 
   expect(filled).toEqual(['older\nprompt'])
 })
 
+test("History lists a mod's prompt sent as the user: of a handoff the ask, else its heading", async ($, on) => {
+  on('clock.now', () => ({ value: 0 }))
+  const filled: string[] = []
+  const note = '# Handoff from chat-0\n\nWritten 2026-11-16.\n\n## Chain\n\n- 1 chat-0: Old goal'
+  const handoff = `${note}\n\n## User's ask\n\nadd a dark theme`
+  const sent = (content: string, second: number, origin: object) => JSON.stringify({ type: 'user', origin, timestamp: `2026-11-16T08:45:0${second}Z`, message: { content } })
+  const mod = { kind: 'plugin', name: 'primer', asUser: true }
+  const chat = [sent(note, 1, mod), sent(handoff, 2, mod), sent('from another mod', 0, { ...mod, name: 'picks' }), sent('from a peer', 3, { kind: 'peer', body: 'from a peer' })].join('\n')
+  const typed = JSON.stringify({ display: 'typed after', timestamp: Date.parse('2026-11-16T08:45:04Z'), sessionId: 'chat-1' })
+  on('env.get', () => ({ value: '/home/me' }))
+  on('session.id', () => ({ value: 'chat-1' }))
+  on('session.messages', (_, e) => ({
+    value: ['from another mod', note, handoff, 'from a peer', 'typed after'].map(text => (e.as === 'api' ? { role: 'user', content: [{ type: 'text', text }] } : { role: 'user', text, toolUses: [] })),
+  }))
+  on('process.run', (_, e) =>
+    ran(isHistoryGrep(e.argv) ? typed : e.argv[0] === 'find' ? '/home/me/projects/p/chat-1.jsonl\n' : e.argv.includes('"asUser":true') ? chat : ''),
+  )
+  on('prompt.fill', (_, e) => {
+    filled.push(e.text)
+    return { isFilled: true }
+  })
+
+  const ui = await $.ui.mount({ plugin: 'margin', surface: 'terminal', component: 'Pane', props, requestId: 'margin' })
+  await ui.press({ key: 'History' })
+  await ui.redraw()
+
+  expect((await ui.find({ key: 'jump:0' }))?.text).toContain('typed after')
+  expect((await ui.find({ key: 'jump:1' }))?.text).toMatch(/^\d\d:\d\d  add a dark theme\s*$/)
+  expect((await ui.find({ key: 'jump:2' }))?.text).toContain('# Handoff from chat-0')
+  expect((await ui.find({ key: 'jump:3' }))?.text).toContain('from another mod')
+  expect(await ui.find({ key: 'jump:4' })).toBeUndefined()
+  // Matched to the chat by the whole note: neither dim nor under a Rewound line.
+  expect(await ui.find({ type: 'Text', text: 'Rewound' })).toBeUndefined()
+  expect((await ui.find({ type: 'Text', text: /^add a dark theme\s*$/ }))?.props.color).not.toBe('#4f5c68')
+  await ui.press({ key: 'reuse:1' })
+  await ui.press({ key: 'reuse:2' })
+  expect(filled).toEqual(['add a dark theme', note])
+})
+
 test('jumping to a prompt the chat cannot find says so', async ($, on) => {
   const toasts: string[] = []
   on('clock.now', () => ({ value: 1_000_000 }))

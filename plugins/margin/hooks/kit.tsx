@@ -232,7 +232,8 @@ export const nf = (code: number, plain: string) => (basicNow ? plain : String.fr
 
 export type Els = Elements[RenderSurface]
 // `typed`: history's own text, set when a paste placeholder in it was swapped for the paste.
-export type Prompt = { display: string; timestamp: number; typed?: string }
+// `shown`: what the row and ↻ give in place of `display`, which matches the chat: a handoff's ask, without its note.
+export type Prompt = { display: string; timestamp: number; typed?: string; shown?: string }
 // Counts UTF-16 units, not cells: a wide glyph (CJK, emoji) can still overflow by one.
 export const fit = (text: string, room: number) => (text.length > room ? `${text.slice(0, room - 1)}…` : text)
 export const clock = (ms: number) => new Date(ms).toTimeString().slice(0, 5)

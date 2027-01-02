@@ -426,6 +426,7 @@ From the moment you submit until Claude reports, the status row shows `planning`
 
 **History** lists this chat's prompts, newest first:
 
+- A prompt a plugin sent as you is listed too. A `/claudzilla handoff` shows what you typed after it, or the note's first line when you typed nothing.
 - Click a prompt to scroll the chat to it.
 - `↻` puts the prompt back in the prompt box, to edit or send again.
 - `⟲ rewind` opens the `/rewind` menu. See *Stop and undo* (`/claudzilla undo`).
