@@ -113,6 +113,11 @@ test('parse: "say <word> and I\'ll X" gives X; an option letter gives "B: X"', (
   expect(parse("**Next:** if anything looks off, say so. I'll wait.")).toBeNull()
 })
 
+test('parse: a ";" ends the act, except inside parentheses', () => {
+  expect(parse('**Next:** say "go" and I\'ll commit and open the PR; "test" opens a session first.')).toMatchObject({ title: 'Commit and open the PR?', go: 'commit and open the PR' })
+  expect(parse("**Next:** say go and I'll add tests (one passes; one fails), then push; CI runs after.")?.go).toBe('add tests (one passes; one fails), then push')
+})
+
 test('parse: a leading condition before the word to say still asks', () => {
   expect(parse('**Next:** when `fix/intent-reminder` is merged, say "apply branch-name rule".')?.go).toBe('apply branch-name rule')
 })
@@ -186,7 +191,7 @@ test('parse: the go detail is sent in the person\'s voice, I and you swapped; th
   expect(go('help you fix the test.')).toBe('help me fix the test')
   expect(go('send you the diff.')).toBe('send me the diff')
   expect(go('merge it and notify you once CI passes.')).toBe('merge it and notify me once CI passes')
-  expect(go("ship it; I'll update you after the merge.")).toBe("ship it; you'll update me after the merge")
+  expect(go("ship it, and I'll update you after the merge.")).toBe("ship it, and you'll update me after the merge")
   expect(go('split it between you and me.')).toBe('split it between me and you')
   // A Roman numeral after a numbered word is no pronoun; after a name it still is.
   expect(go('start Phase I tests.')).toBe('start Phase I tests')
@@ -878,7 +883,7 @@ test('handoff span: a say offer before the span keeps its word', async ($, on) =
   const shown = shownOf(on)
   await $.turn.complete(done('Done.\n\n**Next:** say "go" and I\'ll fix 1A; or run `/claudzilla handoff x` for a fresh session.'))
   await $.turn.complete(done('Done.\n\n**Next:** say `go` and I\'ll fix 1A; or run `/claudzilla handoff x` for a fresh session.'))
-  expect(shown).toEqual(Array(2).fill('fix 1A; or run /claudzilla handoff x for a fresh session'))
+  expect(shown).toEqual(Array(2).fill('fix 1A'))
 })
 
 test('handoff span: cleared on a typed prompt', async ($, on) => {
