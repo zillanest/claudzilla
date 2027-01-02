@@ -44,13 +44,13 @@ const linkable = (href: string) => {
 }
 
 // A link target that names a file: no scheme, not an anchor, not `//host`.
-const fileTarget = (target: string) => !linkable(target) && !/^[a-z][a-z0-9+.-]*:/i.test(target) && !/^(#|\/\/)/.test(target)
+export const fileTarget = (target: string) => !linkable(target) && !/^[a-z][a-z0-9+.-]*:/i.test(target) && !/^(#|\/\/)/.test(target)
 
 // A backslash before ASCII punctuation draws that character as text, as in CommonMark. A code span opens and
 // closes on backtick runs of one length, and keeps its backslashes.
 // shortcut: _ and __ marks over 1000 characters draw as text, so an unclosed opener scans at most that far; upgrade: a delimiter scanner
 const MARK =
-  /\\([!-/:-@[-`{-~])|(`+)([\s\S]+?)\2(?!`)|\*\*\*([\s\S]+?)\*\*\*|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\[([^\]]+)\]\((?:<([^<>]+)>|([^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'))?\)|<(https?:\/\/[^\s<>]+)>|(?<![\p{L}\p{N}])__(?!\s)([\s\S]{1,1000}?)(?<!\s)__(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_(?!\s)([\s\S]{1,1000}?)(?<!\s)_(?![\p{L}\p{N}])|(?<![\w*])\*(?!\s)((?:\*\*[^*]+?\*\*|[^*])+?)\*(?![\w*])|(?<![\p{L}\p{N}])(https?:\/\/(?:[^\s<>\\]|\\(?!\n))+)/gu
+  /\\([!-/:-@[-`{-~])|(`+)([\s\S]+?)\2(?!`)|\*\*\*([\s\S]+?)\*\*\*|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\[((?:[^[\]]|\[[^[\]]*\])+)\]\((?:<([^<>]+)>|([^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'))?\)|<(https?:\/\/[^\s<>]+)>|(?<![\p{L}\p{N}])__(?!\s)([\s\S]{1,1000}?)(?<!\s)__(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_(?!\s)([\s\S]{1,1000}?)(?<!\s)_(?![\p{L}\p{N}])|(?<![\w*])\*(?!\s)((?:\*\*[^*]+?\*\*|[^*])+?)\*(?![\w*])|(?<![\p{L}\p{N}])(https?:\/\/(?:[^\s<>\\]|\\(?!\n))+)/gu
 
 // An escape, a code span (its ticks in group 1) or a backtick run that opens none.
 // shortcut: a lone backtick in a URL or link text can pair with a later one, upgrade: a delimiter scanner

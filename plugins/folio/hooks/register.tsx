@@ -1258,7 +1258,9 @@ async function drawText(
     )
     return { ...r, spans }
   }
-  const pressableRow = (r: Row, chunk: Chunk) => r.spans.some(sp => (sp.code && chunk?.has(sp.whole ?? sp.text)) || !!sp.href || (plainSpan(sp) && answered(sp.text)))
+  // A Markdown link's target says where it goes, whatever its label.
+  const fileOf = (sp: Row['spans'][number], chunk: Chunk) => (sp.file ? chunk?.get(sp.file) : sp.code ? chunk?.get(sp.whole ?? sp.text) : undefined)
+  const pressableRow = (r: Row, chunk: Chunk) => r.spans.some(sp => !!fileOf(sp, chunk) || !!sp.href || (plainSpan(sp) && answered(sp.text)))
   // Draws a row's spans: a ref or file link is a Button, a web link a hover-scoped Text holding a Link, the rest Text. `base` keeps each key unique per drawn row.
   // The chat row drawn here: a section row by its id, else the reply's own row.
   const row = String((e as { props: { id?: string } }).props.id ?? e.requestId)
@@ -1266,7 +1268,8 @@ async function drawText(
   const uses = new Map<string, number>()
   const pieceOf = (base: string, holder: string, chunk: Chunk, lit = false, look = { dim: false, quote: false }) => {
     const piece = (sp: Row['spans'][number], k: number): any => {
-      if (plainSpan(sp) && answered(sp.text)) {
+      const l = fileOf(sp, chunk)
+      if (!l && plainSpan(sp) && answered(sp.text)) {
         return refParts(sp.text).map((part, m) => {
           const hit = typeof part === 'string' ? undefined : opts.refs!(part)
           if (typeof part === 'string' || !hit) return piece({ ...sp, text: typeof part === 'string' ? part : part.text }, k * 100 + m)
@@ -1306,7 +1309,6 @@ async function drawText(
           )
         })
       }
-      const l = sp.code ? chunk?.get(sp.whole ?? sp.text) : undefined
       if (l) {
         const key = capKey(`link:${base}:${k}`)
         const hover = { ...HOT, scope: key }

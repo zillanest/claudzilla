@@ -579,6 +579,54 @@ test('a file link press in a folio paragraph still opens margin', async ($, on) 
   expect(shown).toEqual([{ path: '/r/a.ts', line: 65 }])
 })
 
+for (const [where, text] of [
+  ['paragraph', 'ready: [plan.md](/r/docs/plan.md), 33 tasks'],
+  ['list item', '- ready: [plan.md](/r/docs/plan.md)'],
+  ['quote', '> ready: [plan.md](/r/docs/plan.md)'],
+  ['table cell', '| # | file |\n|---|---|\n| 1 | [plan.md](/r/docs/plan.md) |'],
+]) {
+  test(`a Markdown file link in a ${where} draws its label as a file link that opens margin`, async ($, on) => {
+    const shown: unknown[] = []
+    on('engine.create', async (_$, e, next) => ({ ...(await next(e)), margin: { show: async (a: unknown) => { shown.push(a) } } }))
+    files(on, { '/r/docs/plan.md': 'file' })
+    const ui = await fullReply($, `md-${where.replace(' ', '-')}`, text)
+    expect(await ui.find({ type: 'Markdown' })).toBeUndefined()
+    expect((await colored(ui, '#6cb6a8')).map(leafText)).toEqual(['plan.md'])
+    const key = (await ui.findAll({ type: 'Button' })).map((b: any) => b.props.key).find((k: string) => k?.startsWith('link:'))
+    await ui.press({ key })
+    expect(shown).toEqual([{ path: '/r/docs/plan.md' }])
+  })
+}
+
+test('a Markdown file link whose label holds brackets draws the whole label', async ($, on) => {
+  files(on, { '/r/app/[id]/page.tsx': 'file', '/r/a.ts': 'file' })
+  const ui = await fullReply($, 'md-brackets', 'see [app/[id]/page.tsx](/r/app/[id]/page.tsx) and [`arr[0]`](/r/a.ts)')
+  expect((await colored(ui, '#6cb6a8')).map(leafText)).toEqual(['app/[id]/page.tsx', 'arr[0]'])
+})
+
+// In fullscreen a heading is its section's fold button, so nothing in it links.
+test('a Markdown file link in a heading outside fullscreen is pressable', async ($, on) => {
+  files(on, { '/r/a.ts': 'file' })
+  const ui = await mount($, 'md-head', { text: '## See [the code](/r/a.ts#L4)\n\nx', isFirstOfReply: true })
+  const md = await ui.find({ type: 'Markdown' })
+  expect(md?.props.text).toContain('[the code](file:///r/a.ts#L4)')
+  expect(md?.props.pressableLinks).toEqual(['file:///r/a.ts#L4'])
+})
+
+test('a Markdown link to a missing file stays with the engine', async ($, on) => {
+  files(on, {})
+  const text = 'see [plan.md](/r/gone.md)'
+  const ui = await fullReply($, 'md-gone', text)
+  expect(await ui.find({ type: 'Text', text })).toBeDefined()
+  expect(await colored(ui, '#6cb6a8')).toHaveLength(0)
+})
+
+test('a code-span label and a ref-like label both draw as the file link', async ($, on) => {
+  files(on, { '/r/a.ts': 'file' })
+  const ui = await fullReply($, 'md-label', 'see [`a.ts`](/r/a.ts) and [Fix 2](/r/a.ts:9)\n\n### Fixes\n\n| # | fix |\n|---|---|\n| **2** | x |')
+  expect((await colored(ui, '#6cb6a8')).map(leafText)).toEqual(['a.ts', 'Fix 2'])
+})
+
 // A session in /repo with margin's memory folder under /cfg and its notes folder under the repo.
 const MEMORY = '/cfg/projects/-repo/memory'
 const NOTES = '/repo/.claude/notes'
