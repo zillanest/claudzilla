@@ -316,6 +316,8 @@ printf 1 > a.txt; git add a.txt; git -c user.name=t -c user.email=t@t commit -qm
 git -c user.name=t -c user.email=t@t stash -q; printf 3 > a.txt; printf u > u.txt
 new_session; hook UserPromptSubmit prompt=ship >/dev/null
 check "push: no verification -> deny" denied "$(sh_ 'git push')"
+for c in 'git push origin --delete feat/x' 'git push -q origin -d feat/x'; do check "push: delete only, no verification -> allowed: $c" silent sh_ "$c"; done
+for c in 'git push origin --delete feat/x && git push' 'git push -o --delete origin main'; do check "push: sends commits, no verification -> deny: $c" denied "$(sh_ "$c")"; done
 check "gh pr create: no verification -> deny" denied "$(sh_ 'gh pr create --fill')"
 check "gh repo create --push: no verification -> deny" denied "$(sh_ 'gh repo create my-repo --public --push')"
 check "gh repo new --push: no verification -> deny" denied "$(sh_ 'gh repo new my-repo --private --push')"
