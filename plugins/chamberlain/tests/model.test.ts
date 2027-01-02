@@ -61,9 +61,10 @@ test('rowsFrom: counts and section order', () => {
 })
 test('rowsFrom: stage from the current release', () => {
   const stage = (release: string) => Object.fromEntries(rowsFrom(DESCRIBE, EXPERIMENTAL, release).filter(r => r.section === 'EXPERIMENTAL').map(r => [r.path.slice(13), r.stage?.word]))
-  expect(stage('v1.11.0')).toEqual({ baton: 'trial', bursar: 'new', envoy: 'trial', steward: 'proven', stylus: 'trial', vigil: 'trial' })
-  expect(stage('v1.12.3')).toEqual({ baton: 'trial', bursar: 'trial', envoy: 'trial', steward: 'proven', stylus: 'trial', vigil: 'new' })
+  expect(stage('v1.11.0')).toEqual({ baton: 'trial', bursar: 'new', envoy: 'trial', mask: 'trial', steward: 'proven', stylus: 'trial', vigil: 'trial' })
+  expect(stage('v1.12.3')).toEqual({ baton: 'trial', bursar: 'trial', envoy: 'trial', mask: 'trial', steward: 'proven', stylus: 'trial', vigil: 'new' })
   expect(stage('v1.14.0')).toMatchObject({ envoy: 'new' })
+  expect(stage('v1.15.0')).toMatchObject({ mask: 'new' })
   // Turned on by default in this release: proven at once.
   expect(stage('v1.13.0')).toMatchObject({ baton: 'proven' })
   // 1.10 sorts after 1.9 by number, not by text.

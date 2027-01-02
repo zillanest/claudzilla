@@ -511,6 +511,14 @@ export const EXPERIMENTAL = [
   "defaultSince": null
  },
  {
+  "id": "mask",
+  "description": "Offers a short text for one kind of work in the same chat, such as a detective for investigations.",
+  "on": false,
+  "default": false,
+  "since": "1.15",
+  "defaultSince": null
+ },
+ {
   "id": "steward",
   "description": "Picks, per task, whether to delegate to a subagent and at which model and effort.",
   "on": true,

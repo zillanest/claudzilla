@@ -75,7 +75,7 @@ fresh; cp "$REPO/claude/experimental/steward.md" "$REPO/claude/experimental/bato
 check_eq "list: default marks steward and baton only" 'alpha:false steward:true baton:true' "$(node "$SCRIPT" --list | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));const d=Object.fromEntries(l.map(f=>[f.id,f.default]));process.stdout.write(["alpha","steward","baton"].map(i=>i+":"+d[i]).join(" "))')"
 
 fresh; rm -f "$FEAT"/*.md; cp "$REPO"/claude/experimental/*.md "$FEAT/"
-check_eq "list: releases per feature" 'baton:1.10:1.13 bursar:1.11:null envoy:1.14:null steward:1.8:1.9 stylus:1.13:null vigil:1.12:null' "$(node "$SCRIPT" --list | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(l.map(f=>f.id+":"+f.since+":"+f.defaultSince).join(" "))')"
+check_eq "list: releases per feature" 'baton:1.10:1.13 bursar:1.11:null envoy:1.14:null mask:1.15:null steward:1.8:1.9 stylus:1.13:null vigil:1.12:null' "$(node "$SCRIPT" --list | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(l.map(f=>f.id+":"+f.since+":"+f.defaultSince).join(" "))')"
 check_eq "list: every feature has since, defaultSince set exactly when default" 'true' "$(node "$SCRIPT" --list | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(String(l.length>0&&l.every(f=>/^\d+\.\d+$/.test(f.since)&&(f.defaultSince===null)===!f.default&&(f.default?/^\d+\.\d+$/.test(f.defaultSince):true))))')"
 
 fresh; conf '{"experimental":{"stylus":true}}'; cp "$REPO/claude/experimental/stylus.md" "$FEAT/"
@@ -280,7 +280,8 @@ each_under_limit() {
   [ ${#main} -gt 0 ] && [ ${#main} -le $LIMIT ] && [ ${#sub} -le $LIMIT ] && [ ${#sub2} -le $LIMIT ] && [[ "$main" != *'Estimate counts the main chat'* ]] && [[ "$sub" == *'Estimate counts the main chat'* ]]
 }
 titled() { local f n=0; for f in "$RF"/*.md; do [ -f "$f" ] || return 1; [[ "$(head -n 1 "$f")" == "# "* ]] || return 1; n=1; done; [ $n -eq 1 ]; }
-valid_names() { [ -d "$RF" ] && [ -n "$(ls "$RF")" ] && [ -z "$(ls "$RF" | grep -Ev '^[a-z][A-Za-z0-9]*\.md$')" ]; }
+# folders hold a feature's extra texts
+valid_names() { local d=${1:-$RF}; [ -d "$d" ] && [ -n "$(ls "$d")" ] && [ -z "$(ls -p "$d" | grep -Ev '/$|^[a-z][A-Za-z0-9]*\.md$')" ]; }
 AR="$RF/steward.md"
 no_machine_parts() { [ -f "$AR" ] && ! grep -Eq 'effort-eval-results|\$[0-9]|20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]|nested|1 or 2 searches' "$AR"; }
 names_fallback() { grep -qF '`atlas`' "$AR" && grep -qF 'Explore' "$AR"; }
@@ -317,5 +318,17 @@ check "steward feature: names taster" names_taster
 check "steward feature: names notary without inline spec checker" names_notary
 check "steward feature: carries the authority lines" has_authority
 check "steward feature: carries the naming rule" grep -qF 'kebab case' "$AR"
+rm -rf "$TMP/names"; mkdir -p "$TMP/names/mask"; : >"$TMP/names/alpha.md"
+check "names check allows the folder" valid_names "$TMP/names"
+: >"$TMP/names/Bad-name.md"
+check "names check: still fails a bad file name" not valid_names "$TMP/names"
+mlist() { CLAUDE_CONFIG_DIR="$TMP/rcfg" node "$REPO/claude/hooks/experimental.mjs" --list; }
+check "mask: off by default" [ "$(mlist | node -e 'const f=JSON.parse(require("fs").readFileSync(0,"utf8")).find(f=>f.id==="mask");process.stdout.write(String(f&&f.on===false&&f.default===false))')" = true ]
+check_eq "mask: its folder is not an experiment" mask "$(mlist | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0,"utf8")).map(f=>f.id).filter(i=>i.startsWith("mask")).join(" "))')"
+check "mask: start text under 900" [ "$(node -e 'process.stdout.write(String(require("fs").readFileSync(process.argv[1],"utf8").length))' "$RF/mask.md")" -le 900 ]
+check "mask: detective text under 1100 bytes" [ "$(wc -c < "$RF/mask/investigate.md" | tr -d ' ')" -le 1100 ]
+check "mask: detective text covers other work asked for" grep -qF 'other work the user asks it for' "$RF/mask/investigate.md"
+rm -rf "$TMP/mcfg"; mkdir -p "$TMP/mcfg"; printf '{"experimental":{"mask":true,"steward":false,"baton":false}}' >"$TMP/mcfg/claudzilla.json"
+check "mask: subagent gets no text" silent env CLAUDE_CONFIG_DIR="$TMP/mcfg" node "$REPO/claude/hooks/experimental.mjs" --subagent SubagentStart
 
 summary experimental
