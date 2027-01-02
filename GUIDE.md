@@ -330,7 +330,7 @@ By default, the guard blocks these and tells Claude what to do instead:
 | Claude tries to | instead, Claude |
 |---|---|
 | commit on `main` or `master` | creates a branch first, named `<type>/<short-slug>` |
-| push or open a PR before verification | runs `verification-before-completion`, then a check |
+| push commits or open a PR before verification | runs `verification-before-completion`, then a check |
 | open or edit a PR without the `pr` skill | runs the `pr` skill: checks and description template |
 | commit with a subject that is not Conventional Commits | starts it with `feat:`, `fix:`, `refactor:`, `chore:`, `docs:` or `test:`, in 50 characters or fewer |
 | put a Claude session link in a commit or PR | removes the link |

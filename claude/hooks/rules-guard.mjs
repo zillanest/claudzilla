@@ -1116,7 +1116,8 @@ function checkGit(t, cwd, cmd, s, hits, branches, stale) {
       hit("forcePush", forceFlag(a) && held("forcePush", () => lostRemote(dir, a)));
       // Push's -n is a dry run, not a bypass.
       bypass(a.includes("--no-verify"));
-      return hit("pushVerify", !verified(s) && WHY.pushVerify);
+      // --delete sends no commits, so there is nothing to verify.
+      return hit("pushVerify", !a.some((x, k) => ["-d", "--delete"].includes(x) && !PUSH_VALUE.includes(a[k - 1])) && !verified(s) && WHY.pushVerify);
     case "reset": return discard(a.includes("--hard"));
     case "clean": return discard(a.some((x) => x === "--force" || /^-[a-zA-Z]*f/.test(x)));
     case "checkout": return discard(a.some((x) => ["--", ".", "-f", "--force"].includes(x)));
