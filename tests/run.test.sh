@@ -14,7 +14,7 @@ printf 'echo "shell suite"; exit 4\n' > "$R/tests/s.test.sh"
 cat > "$TMP/bin/claude" <<'S'
 #!/bin/sh
 echo "start $(ls "$3/tests" | tr '\n' ' ')$(ls "$3/..")" | tr '\n' ' ' >> "$LOG"; echo >> "$LOG"
-nice > "$LOG.nice"
+ps -o nice= -p $$ | tr -d " " > "$LOG.nice"
 [ -z "${LEAVE:-}" ] || { sleep 60 > /dev/null 2>&1 & echo $! > "$LEAVE"; }
 i=0; while [ -n "${HOLD:-}" ] && [ ! -e "$HOLD" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done
 echo end >> "$LOG"
@@ -23,7 +23,7 @@ S
 chmod +x "$TMP/bin/claude"; export PATH="$TMP/bin:$PATH"
 run() { bash "$R/tests/run.sh" "$@" > "$TMP/out" 2>&1; }
 order() { cut -d' ' -f1 "$LOG" | tr '\n' ' '; }
-low=$(($(nice) + 10)); [ $low -le 19 ] || low=19
+low=$(($(ps -o nice= -p $$) + 10)); [ $low -le 19 ] || low=19
 
 : > "$LOG"; run plugins/a x z
 check_eq "named files: only they and the helpers run, beside the other plugins" "start helper.ts x.test.ts z.test.tsx a b " "$(head -1 "$LOG")"
