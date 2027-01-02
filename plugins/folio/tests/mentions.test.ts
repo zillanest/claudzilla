@@ -33,6 +33,36 @@ test('spans inside a markdown link are skipped', () => {
   expect(mentions('[`a.ts:1`](https://x)')).toEqual([])
 })
 
+test('a markdown link to a file is a mention under its target', () => {
+  const found = mentions('[plan](/r/plan.md) [a](b/a.ts#L3-L9) [`c`](/r/c.ts:5) [d](</r/my d.md> "t") [e](e%20f.md#top) [l](LICENSE)')
+  expect(found.map(m => [m.span, m.path, m.line, m.to, m.bare])).toEqual([
+    ['/r/plan.md', '/r/plan.md', 1, undefined, true],
+    ['b/a.ts#L3-L9', 'b/a.ts', 3, 9, false],
+    ['/r/c.ts:5', '/r/c.ts', 5, undefined, false],
+    ['/r/my d.md', '/r/my d.md', 1, undefined, true],
+    ['e%20f.md#top', 'e f.md', 1, undefined, true],
+    ['LICENSE', 'LICENSE', 1, undefined, true],
+  ])
+})
+
+test('a #L40-45 target keeps its range', () => {
+  expect(mentions('[a](/r/a.ts#L40-45)').map(m => [m.line, m.to])).toEqual([[40, 45]])
+})
+
+test('web links, anchors, images and escaped or quoted links are no file mention', () => {
+  expect(mentions('[a](https://x/a.ts) [b](#b) [c](//h/c.ts) [d](mailto:d@e.fr) ![e](e.png) \\[f](f.ts) ``[g](g.ts)`` [h][i.ts]')).toEqual([])
+  expect(mentions('```\n[a](/r/a.ts)\n```')).toEqual([])
+})
+
+test('a follow-on :N span cites a markdown link\'s file', () => {
+  expect(mentions('[a](/r/a.ts), `:40`').map(m => [m.span, m.path, m.line])).toEqual([['/r/a.ts', '/r/a.ts', 1], [':40', '/r/a.ts', 40]])
+})
+
+test('linked points a markdown link at its href and keeps the label', () => {
+  const hrefs = new Map([['/r/a.ts:3', 'file:///r/a.ts#L3']])
+  expect(linked('[**a** x](/r/a.ts:3 "t") [b](/r/b.ts)', hrefs)).toBe('[**a** x](file:///r/a.ts#L3) [b](/r/b.ts)')
+})
+
 test('linked rewrites only spans with an href', () => {
   const hrefs = new Map([['a.ts:3', 'file:///r/a.ts#L3']])
   expect(linked('see `a.ts:3` and `b.ts`', hrefs)).toBe('see [`a.ts:3`](file:///r/a.ts#L3) and `b.ts`')

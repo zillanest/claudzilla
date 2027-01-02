@@ -1,4 +1,6 @@
-// `to`: the last line of a `path:N-M` range.
+import { fileTarget } from './markdown'
+
+// `span`: a code span's text or a Markdown link's target. `to`: the last line of a `path:N-M` range.
 export type Mention = { span: string; path: string; line: number; to?: number; bare: boolean }
 
 // `[text](url)` or `[text][ref]`, one bracket pair allowed in the text, or a ``double`` code span.
@@ -10,6 +12,10 @@ const PATH = /^([^\s:]+)(?::(\d+)(?:-(\d+)|:\d+)?)?$/
 // `:N` or `:N-M` after a cite on the same line: more lines of that file.
 const FOLLOW = /^:(\d+)(?:-(\d+))?$/
 const VERSION = /^v?\d+(\.\d+)+$/
+// A whole Markdown link: its `[text](`, then the target, bare or in `<>`, then an optional title.
+const TARGET = /^(\[.*\]\()(?:<([^<>]+)>|([^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'))?\)$/
+// A link target's path, then `:N`, `:N-M`, `:N:col`, `#LN`, `#LN-LM`, `#LN-M` or a heading's `#anchor`.
+const PLACE = /^([^#]+?)(?::(\d+)(?:-(\d+)|:\d+)?)?(?:#(?:L(\d+)(?:-L?(\d+))?)?.*)?$/
 
 // A link, a code span or a bare URL; the one group keeps them as the odd pieces of a split.
 const KEPT = new RegExp(`(${WHOLE}|\`[^\`\\n]+\`|https?:\\/\\/\\S+)`)
@@ -29,15 +35,30 @@ function eachLine(text: string, fn: (line: string) => string): string {
     .join('\n')
 }
 
-// Runs `fn` on each code span outside fences and links; its answer replaces the span.
-export const spans = (text: string, fn: (span: string) => string | undefined): string =>
-  eachLine(text, line => line.replace(SPAN, (all, link?: string, span?: string) => (link ? all : (fn(span!) ?? all))))
+// Runs `fn` on each code span outside fences and links, and `onFile` on each Markdown link to a file, never an image; the answer replaces the span or link.
+export const spans = (text: string, fn: (span: string) => string | undefined, onFile?: (target: string, open: string) => string | undefined): string =>
+  eachLine(text, line =>
+    line.replace(SPAN, (all, link: string | undefined, span: string | undefined, at: number) => {
+      if (!link) return fn(span!) ?? all
+      const [, open, angled, bare] = (onFile && !/[!\\]/.test(line[at - 1] ?? '') && link.match(TARGET)) || []
+      const target = angled ?? bare
+      return (target && fileTarget(target) && onFile!(target, open!)) || all
+    }),
+  )
 
 // Runs `fn` on the text outside fences, code spans, links and bare URLs.
 export const prose = (text: string, fn: (run: string) => string): string =>
   eachLine(text, line => line.split(KEPT).map((piece, i) => (i % 2 ? piece : fn(piece))).join(''))
 
-// Code spans that look like one file path.
+const decoded = (path: string) => {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+}
+
+// Code spans that look like one file path, and Markdown links to a file.
 export function mentions(text: string): Mention[] {
   const found: Mention[] = []
   const lineEnd = (to: string | undefined, line: number) => (to && Number(to) > line ? { to: Number(to) } : {})
@@ -52,18 +73,28 @@ export function mentions(text: string): Mention[] {
         last = path
       }
       return undefined
+    }, target => {
+      const [, path, n, nEnd, l, lEnd] = target.match(PLACE) ?? []
+      if (!path) return undefined
+      const line = l ?? n
+      last = decoded(path)
+      found.push({ span: target, path: last, line: line ? Number(line) : 1, ...lineEnd(l ? lEnd : nEnd, Number(line)), bare: !line })
+      return undefined
     })
     return row
   })
   return found
 }
 
-// Each span in `hrefs` as a markdown link to its href.
+// Each span or link target in `hrefs` as a markdown link to its href.
 export function linked(text: string, hrefs: Map<string, string>): string {
   return (
     spans(text, span => {
       const href = hrefs.get(span)
       return href ? `[\`${span}\`](${href})` : undefined
+    }, (target, open) => {
+      const href = hrefs.get(target)
+      return href && `${open}${href})`
     })
       // A follow-on `:N` link takes the space before it, so a one-digit line still presses on 3 cells.
       .replace(/ \[(`:\d[\d-]*`\]\(file:)/g, '[ $1')
